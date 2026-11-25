@@ -16,11 +16,7 @@ curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh
 irm https://cerium.nonlooped.xyz/install.ps1 | iex
 ```
 
-Pass `--nightly` or `--version <v>` to `install.sh` (`sh -s -- --nightly`), or `-Nightly` / `-Version <v>` when invoking `install.ps1` as a script, to install a specific release. Or install from npm with Node 24.11 or later:
-
-```sh
-npm install -g @cerium/host
-```
+Pass `--nightly` or `--version <v>` to `install.sh` (`sh -s -- --nightly`), or `-Nightly` / `-Version <v>` when invoking `install.ps1` as a script, to install a specific release.
 
 Then sign in and start the background service:
 
@@ -48,15 +44,11 @@ cerium-host logout --data-dir ~/.cerium-host
 
 Stop the host before changing its saved account, then start it again. Use the same data directory for sign-in and the daemon. The default is `~/.cerium`. Install and run under your own user account. Linux uses a systemd user unit and requests lingering for startup at boot. macOS uses a per-user LaunchAgent and Windows uses a scheduled task at user logon. Both need a signed-in OS session. Run the foreground command under your container's supervisor for a container installation.
 
-`cerium-host update --check` checks GitHub Releases. Standalone installs use `cerium-host update` to verify the archive digest, activate the new version and restart an installed service. A manually started foreground process picks up the release the next time it starts. Use `--channel nightly` or select a specific release with `--version`. For npm installs, the command prints the npm upgrade command. From a connected Cerium device, you can also check and apply a standalone host update in Settings → Updates. The host restarts after its agents finish and you confirm the update. Run `cerium-host --help` for the full command list.
+`cerium-host update --check` checks GitHub Releases. `cerium-host update` verifies the archive digest, activates the new version and restarts an installed service. A manually started foreground process picks up the release the next time it starts. Use `--channel nightly` or select a specific release with `--version`. From a connected Cerium device, you can also check and apply a host update in Settings → Updates. The host restarts after its agents finish and you confirm the update. Run `cerium-host --help` for the full command list.
 
 ## Build from this checkout
 
 ```sh
 bun run build:cli
 bun run package:cli -- --target=linux-x64 --version=1.2.3 --out=./out
-CERIUM_VERSION=1.2.3 bun run --cwd apps/cli build:npm
-npm pack ./apps/cli/out/npm
 ```
-
-The npm staging directory contains the bundled JavaScript, SQL migrations, license, and patched node-pty dependency. To publish that prepared directory use `npm publish ./apps/cli/out/npm --access public`.

@@ -502,7 +502,6 @@
                   aria-selected="true"
                   data-host-tab="unix"
                   data-host-prompt="$"
-                  data-host-runtime="x64 &amp; ARM64, Node 24 included"
                   data-host-command="curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh"
                 >
                   Linux &amp; macOS
@@ -515,26 +514,12 @@
                   tabindex="-1"
                   data-host-tab="windows"
                   data-host-prompt=">"
-                  data-host-runtime="x64 &amp; ARM64, Node 24 included"
                   data-host-command="irm https://cerium.nonlooped.xyz/install.ps1 | iex"
                 >
                   Windows
                 </button>
-                <button
-                  type="button"
-                  class="host-tab"
-                  role="tab"
-                  aria-selected="false"
-                  tabindex="-1"
-                  data-host-tab="npm"
-                  data-host-prompt="$"
-                  data-host-runtime="Node 24.11+"
-                  data-host-command="npm install -g @cerium/host"
-                >
-                  npm
-                </button>
               </div>
-              <span class="host-runtime" data-host-runtime-out>x64 &amp; ARM64, Node 24 included</span>
+              <span class="host-runtime">x64 &amp; ARM64, Node 24 included</span>
             </div>
             <div class="host-step">
               <p class="host-label">Install</p>

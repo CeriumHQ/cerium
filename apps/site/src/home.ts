@@ -55,7 +55,6 @@ const hostBox = document.querySelector<HTMLElement>("[data-host-install]");
 if (hostBox) {
   const tabs = [...hostBox.querySelectorAll<HTMLButtonElement>("[data-host-tab]")];
   const promptOut = hostBox.querySelector<HTMLElement>("[data-host-prompt-out]");
-  const runtimeOut = hostBox.querySelector<HTMLElement>("[data-host-runtime-out]");
   const cmdOut = hostBox.querySelector<HTMLElement>("[data-host-cmd-out]");
   const copyBtn = hostBox.querySelector<HTMLButtonElement>("[data-host-copy]");
   const selectHostTab = (id: string) => {
@@ -68,7 +67,6 @@ if (hostBox) {
     }
     const command = active.dataset["hostCommand"] ?? "";
     if (promptOut) promptOut.textContent = active.dataset["hostPrompt"] ?? "$";
-    if (runtimeOut) runtimeOut.textContent = active.dataset["hostRuntime"] ?? "";
     if (cmdOut) cmdOut.textContent = command;
     if (copyBtn) {
       copyBtn.dataset["copy"] = command;

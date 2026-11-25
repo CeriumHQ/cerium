@@ -127,12 +127,6 @@ curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh
 irm https://cerium.nonlooped.xyz/install.ps1 | iex
 ```
 
-Or install from npm (requires Node 24.11+):
-
-```sh
-npm install -g @cerium/host
-```
-
 Then sign in and install the background service (`systemd` on Linux, `launchd` on macOS, scheduled task on Windows):
 
 ```sh
