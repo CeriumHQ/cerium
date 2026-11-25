@@ -43,7 +43,13 @@ export function WebGate({ children }: { children: ReactNode }) {
         <a href="/" aria-label="Cerium home" className="rounded-lg">
           <CeriumBrand />
         </a>
-        <nav aria-label="Site" className="ml-auto flex items-center">
+        <nav aria-label="Site" className="ml-auto flex items-center gap-1">
+          <a
+            href="/remote/"
+            className="rounded-lg px-3.5 py-2 text-reading text-fg-secondary transition-colors duration-150 hover:bg-surface-raised hover:text-fg-primary max-md:text-[15px]"
+          >
+            How it works
+          </a>
           <a
             href="/downloads/"
             className="rounded-lg px-3.5 py-2 text-reading text-fg-secondary transition-colors duration-150 hover:bg-surface-raised hover:text-fg-primary max-md:text-[15px]"

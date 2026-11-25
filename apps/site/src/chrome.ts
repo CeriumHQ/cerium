@@ -25,11 +25,11 @@ const pointDownloads = () => {
   askProcessor(point);
 };
 
-/** The primary download buttons open the web app instead, which drives the visitor's computer. */
+/** On handhelds, route the primary CTA to the remote access landing page instead of a desktop installer. */
 const pointApp = () => {
   for (const text of document.querySelectorAll("[data-download-label]")) {
-    text.textContent = "Open web app";
-    text.closest("a")!.href = "/app/";
+    text.textContent = "Remote access";
+    text.closest("a")!.href = "/remote/";
   }
   for (const use of document.querySelectorAll("[data-system-mark] use"))
     use.setAttribute("href", "/icons.svg#mark-cerium");

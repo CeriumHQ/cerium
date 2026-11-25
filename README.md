@@ -11,9 +11,9 @@
 <h3>One thread. Every agent.</h3>
 
 <p>
-  Local-first desktop app and headless host CLI for running Claude Code, Codex, Cursor, OpenCode,
-  Muse Code, Antigravity, GitHub Copilot, Grok Build, and Devin together on the plans you already
-  pay for.
+  Let Claude Code delegate tests to Codex, docs to OpenCode, and diff reviews to Cursor inside a
+  single thread—running locally on the subscriptions you already pay for, with mid-task rate-limit
+  failover, interactive artifacts, and zero API markup.
 </p>
 
 <p>
@@ -24,7 +24,8 @@
 
 <p>
   <a href="#install"><b>Install</b></a> ·
-  <a href="#headless-cli"><b>Headless CLI</b></a> ·
+  <a href="#run-in-your-browser-or-on-a-server"><b>Browser UI &amp; CLI</b></a> ·
+  <a href="https://cerium.nonlooped.xyz/remote/"><b>Remote access</b></a> ·
   <a href="https://cerium.nonlooped.xyz">Website</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="#build-from-source">Build from source</a>
@@ -40,16 +41,17 @@
 
 ## Why Cerium
 
-Every coding agent has strengths. Instead of juggling terminals or routing through a wrapper with API markup, Cerium drives your local harnesses on your existing subscriptions and lets them work together in one thread.
+Other multi-agent apps put Claude Code and Codex in separate tabs or Kanban cards. Cerium lets them actually work together inside one conversation—driving your local CLIs directly on your existing subscriptions, with no proxy and no API markup.
 
-- **Multi-harness delegation** — A lead agent splits work across any harness you're signed in to, with scoped permissions. Helpers coordinate edits over Cerium's MCP bus, and every subagent transcript stays inspectable live.
-- **Cross-lab review & failover** — Have another lab's model review a diff before you commit, with line comments one click from sending back to the agent. Hit a rate limit mid-task? Continue on another harness with your history, changes, and plan intact.
-- **Interactive artifacts** — Agents render live HTML charts, timelines, and simulators directly in the thread. Adjust controls to test tradeoffs and send your settings straight back.
-- **Automations & CI recovery** — Start threads on a schedule, on GitHub events, or automatically when CI fails — pulling failed logs, fixing the break, and pushing again.
-- **Git, GitHub & checkpoints** — Durable git worktrees per thread, inline staging and commits, PR and issue workflows, and turn-level checkpoints that restore both conversation and files.
-- **Terminals, preview & computer use** — Per-thread shells, an inspectable browser preview agents can drive (element picking, viewports, light/dark), and opt-in cross-harness computer use with live per-agent cursors.
-- **Headless host & remote access** — Run Cerium 24/7 on a Linux, macOS, or Windows server with [`cerium-host`](#headless-cli) (x64 & ARM64, Node 24 bundled) and drive it from the web app, phone, or desktop app, with SSH-ready sign-in, background services, remote updates, and push notifications.
-- **Daily ergonomics** — Thread forking, `/btw` side questions, split panes, local Whisper dictation, `cerium` CLI, remote MCP server, a shared Hub for MCP servers, skills, and project instructions, and session import from Antigravity, Claude Code, Codex, Devin, GitHub Copilot, Grok Build, Muse, and OpenCode.
+- **Cross-harness delegation in one thread** — A lead agent splits work across any harness you're signed into, with scoped permissions. Helpers coordinate over an injected local MCP bus, and every subagent transcript stays inspectable live.
+- **Rate-limit failover without losing state** — Hit Anthropic's cap halfway through a refactor? Switch to Codex, Cursor, or OpenCode in the same thread—your history, file edits, and plan come with you.
+- **Cross-lab diff review** — Models miss their own blind spots. Point Codex at a patch Claude wrote before you commit; every finding quotes the exact diff lines and sends back to the lead agent in one click.
+- **Interactive HTML artifacts** — When prose isn't enough, agents render live charts, timelines, and simulators inline. Drag controls to test a tradeoff and send your chosen numbers straight back to the thread.
+- **Automations & CI recovery** — Trigger threads on a schedule, on GitHub events, or the moment a CI check fails—pulling the failed logs, fixing the break in a fresh git worktree, and pushing the patch.
+- **Worktrees, PRs & turn checkpoints** — Durable git worktrees per thread, inline staging/commits, PR and issue workflows, and turn-level checkpoints that rewind both conversation and files together.
+- **Terminals, browser preview & computer use** — Per-thread shells, an inspectable browser preview agents can drive (element picking, viewports, light/dark), and opt-in cross-harness computer use with live per-agent cursors.
+- **Browser UI, headless server & phone control** — Open Cerium locally in your browser with `cerium-host ui` (no account, no Electron binary), or run it 24/7 on a VPS/home box and steer it from your phone with push alerts, offline queueing, mobile diff review, and a touch terminal ([how remote access works](https://cerium.nonlooped.xyz/remote/)).
+- **One Hub across every harness** — Manage MCP servers, skills, and project instructions in one place, fork threads at any turn, ask `/btw` side questions, dictate offline with local Whisper, and import existing sessions from eight local CLIs.
 
 <p align="center">
   <img src=".github/media/artifact.webp" alt="An interactive artifact rendered inside a Cerium thread with live sliders, stats, and a job-queue timeline" width="100%" />
@@ -103,31 +105,25 @@ Adapters normalize each harness's stream into one append-only SQLite event log. 
 
 ## Install
 
-### Desktop app
+### Run in your browser or on a server
 
-Download the [latest stable release](https://github.com/CeriumHQ/cerium/releases/latest) (or via [cerium.nonlooped.xyz/downloads](https://cerium.nonlooped.xyz/downloads/)):
-
-- **Windows 11 (x64)** — Run `Cerium-Setup-<version>-x64.exe` _(unsigned; confirm Windows SmartScreen if prompted)_.
-- **macOS (Apple silicon)** — Open `Cerium-<version>-arm64.dmg` and drag Cerium to Applications _(unnotarized builds: open once, then allow in **System Settings → Privacy & Security**)_.
-- **Linux (x64)** — `chmod +x Cerium-<version>-x86_64.AppImage` and launch _(requires FUSE 2: `libfuse2`, or `libfuse2t64` on Ubuntu 24.04+)_.
-
-Nightly pre-releases are also published on [Releases](https://github.com/CeriumHQ/cerium/releases) for every change on `main`. Switch update channels anytime in **Settings → Updates**.
-
-### Headless CLI
-
-Run Cerium on a Linux, macOS, or Windows server, home workstation, or VPS (x64 & ARM64) and connect from the web app, phone, or desktop app. The standalone installer bundles Node 24 and verifies SHA-256 checksums:
+Fastest way to try Cerium on Linux, macOS, or Windows (x64 & ARM64)—bundles Node 24, verifies SHA-256 checksums, and opens the full workspace in your browser with **no account and no unsigned desktop installer**:
 
 ```sh
 # Linux & macOS (x64, ARM64)
 curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh
+cerium-host ui
 ```
 
 ```powershell
 # Windows PowerShell (x64, ARM64)
 irm https://cerium.nonlooped.xyz/install.ps1 | iex
+cerium-host ui
 ```
 
-Then sign in and install the background service (`systemd` on Linux, `launchd` on macOS, scheduled task on Windows):
+`cerium-host ui` serves Cerium on `127.0.0.1` (protected with a one-time bootstrap token and `SameSite=Strict` session cookie) and automatically attaches if a local `cerium-host` daemon is already running.
+
+To run Cerium 24/7 on a workstation, Mac mini, or VPS and steer it from your phone or any browser ([how remote access works](https://cerium.nonlooped.xyz/remote/)), sign in and install the background service (`systemd` on Linux, `launchd` on macOS, scheduled task on Windows):
 
 ```sh
 cerium-host login --name "Home server"
@@ -136,6 +132,22 @@ cerium-host status
 ```
 
 Over SSH, `cerium-host login` automatically uses the manual code handoff (`--no-browser`). Update anytime with `cerium-host update` (or remotely from **Settings → Updates**), pass `--nightly` to the installer for nightly builds, or launch the desktop app on the same machine to attach directly to a running local daemon. See [`apps/cli/README.md`](apps/cli/README.md) for the full command reference.
+
+### Desktop app
+
+Download the [latest stable release](https://github.com/CeriumHQ/cerium/releases/latest) (or via [cerium.nonlooped.xyz/downloads](https://cerium.nonlooped.xyz/downloads/)):
+
+- **Linux (x64)** — Native `.deb` (`cerium_<version>_amd64.deb` for Ubuntu/Debian), `.rpm` (`cerium-<version>.x86_64.rpm` for Fedora/RHEL), or self-updating AppImage (`chmod +x Cerium-<version>-x86_64.AppImage`, needs `libfuse2` / `libfuse2t64` on Ubuntu 24.04+).
+- **Windows 11 (x64)** — Run `Cerium-Setup-<version>-x64.exe` _(unsigned indie build; confirm Windows SmartScreen if prompted, or use `cerium-host ui` above)_.
+- **macOS (Apple silicon)** — Open `Cerium-<version>-arm64.dmg` and drag Cerium to Applications _(unnotarized indie build: open once, then allow in **System Settings → Privacy & Security**, or run `xattr -cr /Applications/Cerium.app`)_.
+
+Every desktop package and CLI archive is built in public GitHub Actions and ships with a verifiable [SLSA build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations):
+
+```sh
+gh attestation verify <downloaded-file> -R CeriumHQ/cerium
+```
+
+Nightly pre-releases are also published on [Releases](https://github.com/CeriumHQ/cerium/releases) for every change on `main`. Switch update channels anytime in **Settings → Updates**.
 
 ## Build from source
 

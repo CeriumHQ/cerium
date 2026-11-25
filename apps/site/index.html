@@ -3,18 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cerium — Run every coding agent in one thread</title>
+    <title>Cerium — One thread. Every coding agent.</title>
     <meta
       name="description"
-      content="Local-first desktop app and headless host CLI for Claude Code, Codex, Cursor, OpenCode, Muse Code, Antigravity, GitHub Copilot, Grok Build, and Devin on your existing subscriptions. Free and open source."
+      content="Let Claude Code delegate to Codex, Cursor, OpenCode, and five more local harnesses inside one thread—with mid-task failover, cross-lab diff review, interactive artifacts, and zero API markup."
     />
     <meta name="theme-color" content="#1b1a18" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://cerium.nonlooped.xyz/" />
-    <meta property="og:title" content="Cerium — Run every coding agent in one thread" />
+    <meta property="og:title" content="Cerium — One thread. Every coding agent." />
     <meta
       property="og:description"
-      content="Run Claude Code, Codex, Cursor, and six other local coding agents together in one thread — on your desktop or headless on a server."
+      content="Cross-harness delegation, mid-task rate-limit failover, cross-lab diff review, and interactive artifacts—running locally on the coding subscriptions you already pay for."
     />
     <meta property="og:site_name" content="Cerium" />
     <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
@@ -25,10 +25,10 @@
       content="Cerium's glass mark splitting one white beam into nine, one for each coding agent: Claude Code, Antigravity, Codex, Grok Build, Devin, Muse Code, GitHub Copilot, Cursor, and OpenCode."
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Cerium — Run every coding agent in one thread" />
+    <meta name="twitter:title" content="Cerium — One thread. Every coding agent." />
     <meta
       name="twitter:description"
-      content="Run Claude Code, Codex, Cursor, and six other local coding agents together in one thread — on your desktop or headless on a server."
+      content="Cross-harness delegation, mid-task rate-limit failover, cross-lab diff review, and interactive artifacts—running locally on the coding subscriptions you already pay for."
     />
     <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -40,7 +40,7 @@
         "name": "Cerium",
         "url": "https://cerium.nonlooped.xyz/",
         "image": "https://cerium.nonlooped.xyz/og.jpg",
-        "description": "Local-first desktop app and headless host CLI that runs Claude Code, Codex, Cursor, OpenCode, Muse Code, Antigravity, GitHub Copilot, Grok Build, and Devin together in one thread, on your existing subscriptions.",
+        "description": "Local-first desktop app, browser UI, and headless host CLI where Claude Code, Codex, Cursor, OpenCode, Muse Code, Antigravity, GitHub Copilot, Grok Build, and Devin collaborate inside one thread on your existing subscriptions.",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Windows 11, macOS, Linux",
         "license": "https://www.apache.org/licenses/LICENSE-2.0",
@@ -70,9 +70,9 @@
       <nav aria-label="Site">
         <a class="hide-narrow" href="#thread">How it works</a>
         <a class="hide-narrow" href="#harnesses">Harnesses</a>
-        <a class="hide-narrow" href="#headless">Headless CLI</a>
+        <a class="hide-narrow" href="#headless">CLI &amp; browser</a>
+        <a href="/remote/">Remote</a>
         <a class="hide-narrow" href="https://github.com/CeriumHQ/cerium">GitHub</a>
-        <a href="/app/">Web app</a>
         <a class="button button-solid" href="/downloads/">Download</a>
       </nav>
     </header>
@@ -139,8 +139,8 @@
           </h1>
           <div class="hero-foot" data-rise>
             <p class="lede">
-              A local-first desktop app and headless host CLI for Claude Code, Codex, Cursor, and six more
-              coding agents, on the subscriptions you already pay for.
+              Let Claude Code delegate tests to Codex, docs to OpenCode, and diff reviews to Cursor inside one
+              thread—on the subscriptions you already pay for, with zero API markup.
             </p>
             <div class="hero-actions">
               <a class="button button-solid" href="/downloads/" data-download>
@@ -149,10 +149,10 @@
               </a>
               <a class="button button-glass" href="#headless">
                 <svg aria-hidden="true"><use href="/icons.svg#mark-terminal" /></svg>
-                <span>Headless CLI</span>
+                <span>Run in browser</span>
               </a>
               <p class="hero-fact">
-                Free and open source (Apache 2.0) for Windows, macOS, Linux, and headless servers.
+                Free and open source (Apache 2.0). Desktop app, local browser UI, or 24/7 headless host.
               </p>
             </div>
           </div>
@@ -163,10 +163,11 @@
       <section class="band thread" id="thread" aria-labelledby="thread-title">
         <div class="wrap">
           <div class="head">
-            <h2 class="title" id="thread-title">Delegate across harnesses</h2>
+            <h2 class="title" id="thread-title">One prompt. A cross-lab team.</h2>
             <p class="lede">
-              Prompt a lead agent once. It assigns subtasks to any signed-in harness with scoped permissions,
-              while every subagent transcript stays open live.
+              Other workspaces stick agents in separate tabs. Cerium injects a local MCP bus so a lead agent
+              spawns helpers from any harness you're signed into, scopes their permissions, and keeps every
+              transcript inspectable live.
             </p>
           </div>
 
@@ -193,14 +194,176 @@
         </div>
       </section>
 
+      <!-- Three things a team does that one agent can't, each drawn as the app draws it. -->
+      <section class="band moves" aria-labelledby="moves-title">
+        <div class="wrap">
+          <div class="head">
+            <h2 class="title" id="moves-title">What one harness can't do alone</h2>
+            <p class="lede">
+              Catch blind spots with a rival model, tune tradeoffs with live controls instead of prose, and
+              recover broken CI before you even open your laptop.
+            </p>
+          </div>
+
+          <article class="move">
+            <div class="move-copy">
+              <h3 class="subtitle">Have another lab review the diff</h3>
+              <p>
+                Models miss their own blind spots. Point Codex at a patch Claude wrote before you commit—every
+                finding quotes the exact diff lines and sends back to the lead agent in one click.
+              </p>
+            </div>
+            <figure class="shot shot-card">
+              <picture>
+                <source
+                  media="(max-width: 700px)"
+                  srcset="./src/media/app/review-cerium-phone.webp"
+                  width="1140"
+                  height="2072"
+                  data-shot="review"
+                  data-phone
+                />
+                <img
+                  src="./src/media/app/review-cerium.webp"
+                  width="1478"
+                  height="1089"
+                  loading="lazy"
+                  data-shot="review"
+                  alt="Three files changed by a Claude turn, with GPT-6 Luna on Codex listing two findings quoting lines of src/queue.ts, each with Send to agent and Dismiss buttons."
+                />
+              </picture>
+            </figure>
+          </article>
+
+          <article class="move">
+            <div class="move-copy">
+              <h3 class="subtitle">Interactive artifacts, not walls of markdown</h3>
+              <p>
+                When prose isn't enough, agents render live HTML charts, timelines, and simulators inline.
+                Drag a slider to test a tradeoff, then send your chosen numbers straight back to the thread.
+              </p>
+            </div>
+            <div class="artifact pane" data-artifact>
+              <div class="knobs">
+                <label>
+                  <span>count<output data-out="count">6</output></span>
+                  <input type="range" min="1" max="12" value="6" data-knob="count" />
+                </label>
+                <label>
+                  <span>interval<output data-out="interval">60 ms</output></span>
+                  <input type="range" min="20" max="200" step="10" value="60" data-knob="interval" />
+                </label>
+                <label>
+                  <span>concurrency<output data-out="concurrency">6</output></span>
+                  <input type="range" min="1" max="8" value="6" data-knob="concurrency" />
+                </label>
+              </div>
+              <dl class="stats">
+                <div>
+                  <dt>24 jobs done in</dt>
+                  <dd><b data-stat="total">254</b> ms</dd>
+                  <dd data-stat="free">234 ms unlimited</dd>
+                </div>
+                <div>
+                  <dt>Peak starts per window</dt>
+                  <dd><b data-stat="peak">6</b> of <span data-stat="count">6</span></dd>
+                  <dd class="ok">within limit</dd>
+                </div>
+                <div>
+                  <dt>Max queue wait</dt>
+                  <dd><b data-stat="wait">209</b> ms</dd>
+                  <dd data-stat="last">job 24, queued at 0 ms</dd>
+                </div>
+              </dl>
+              <svg
+                class="chart"
+                data-chart
+                role="img"
+                aria-label="Timeline of 24 jobs starting under the rate limit"
+              ></svg>
+              <p class="legend">
+                <span class="l-run">Running</span><span class="l-start">Job start</span
+                ><span class="l-free">Unlimited finish</span>
+              </p>
+            </div>
+          </article>
+
+          <article class="move">
+            <div class="move-copy">
+              <h3 class="subtitle">Automations that fix failing CI</h3>
+              <p>
+                Trigger threads on a schedule, on GitHub events, or the moment a check fails. Cerium pulls the
+                failed logs, fixes the break in a fresh git worktree, and pushes the patch.
+              </p>
+            </div>
+            <figure class="shot shot-panel">
+              <img
+                src="./src/media/app/automation-cerium.webp"
+                width="880"
+                height="1444"
+                loading="lazy"
+                data-shot="automation"
+                alt="Fix failing CI automation triggered on CI failure, using a fresh worktree per run on Opus 5.5 with cross-lab review enabled."
+              />
+            </figure>
+          </article>
+
+          <dl class="rest">
+            <div>
+              <dt>Rate-limit failover</dt>
+              <dd>
+                Hit a cap halfway through a refactor? Switch harnesses mid-thread—your history, edits, and
+                plan carry straight over.
+              </dd>
+            </div>
+            <div>
+              <dt>Worktrees and checkpoints</dt>
+              <dd>
+                Isolated git worktrees per thread with inline staging, commits, and PRs. Turn checkpoints
+                rewind conversation and files together.
+              </dd>
+            </div>
+            <div>
+              <dt>Phone and web control</dt>
+              <dd>
+                Steer your desktop or server from any browser with push alerts, offline queueing, mobile diff
+                review, and a touch terminal. <a class="link" href="/remote/">See how remote works</a>.
+              </dd>
+            </div>
+            <div>
+              <dt>Terminals, preview, and computer use</dt>
+              <dd>
+                Per-thread shells, an inspectable browser preview agents can drive, and opt-in computer use
+                with live per-agent cursors.
+              </dd>
+            </div>
+            <div>
+              <dt>One Hub across every harness</dt>
+              <dd>
+                Manage MCP servers, skills, and project instructions from one screen, and import existing
+                sessions from eight local CLIs.
+              </dd>
+            </div>
+            <div>
+              <dt>Forks, <code>/btw</code>, and offline dictation</dt>
+              <dd>
+                Branch a thread at any turn, ask private <code>/btw</code> side questions, split panes, and
+                dictate locally with on-device Whisper.
+              </dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
       <!-- Which harnesses, and that each keeps its own sign-in. -->
       <section class="band harnesses" id="harnesses" aria-labelledby="harnesses-title">
         <div class="wrap split">
           <div class="split-copy">
-            <h2 class="title" id="harnesses-title">Nine harnesses, direct sign-in</h2>
+            <h2 class="title" id="harnesses-title">Nine harnesses. Zero markup.</h2>
             <p class="lede">
-              Install any of these locally and sign in as usual. Cerium detects them automatically, never
-              reads your tokens or API keys, and adds no proxy or markup.
+              Install the CLIs you already use and sign in with them directly. Cerium discovers them
+              automatically, never reads your tokens or API keys, and puts no proxy between your machine and
+              your providers.
             </p>
           </div>
           <table class="roster pane">
@@ -298,196 +461,36 @@
         </div>
       </section>
 
-      <!-- Three things a team does that one agent can't, each drawn as the app draws it. -->
-      <section class="band moves" aria-labelledby="moves-title">
-        <div class="wrap">
-          <div class="head">
-            <h2 class="title" id="moves-title">Built for multi-agent work</h2>
-            <p class="lede">
-              Review diffs across labs, inspect outputs with live controls, and trigger threads from schedules
-              or failing CI.
-            </p>
-          </div>
-
-          <article class="move">
-            <div class="move-copy">
-              <h3 class="subtitle">Cross-lab code review</h3>
-              <p>
-                Have Codex audit a patch Claude wrote before you commit. Every finding quotes the exact diff
-                lines so you can send any finding back to the agent in one click.
-              </p>
-            </div>
-            <figure class="shot shot-card">
-              <picture>
-                <source
-                  media="(max-width: 700px)"
-                  srcset="./src/media/app/review-cerium-phone.webp"
-                  width="1140"
-                  height="2072"
-                  data-shot="review"
-                  data-phone
-                />
-                <img
-                  src="./src/media/app/review-cerium.webp"
-                  width="1478"
-                  height="1089"
-                  loading="lazy"
-                  data-shot="review"
-                  alt="Three files changed by a Claude turn, with GPT-6 Luna on Codex listing two findings quoting lines of src/queue.ts, each with Send to agent and Dismiss buttons."
-                />
-              </picture>
-            </figure>
-          </article>
-
-          <article class="move">
-            <div class="move-copy">
-              <h3 class="subtitle">Interactive artifacts</h3>
-              <p>
-                Agents render live HTML charts, timelines, and simulators inline. Adjust the controls to test
-                a tradeoff, then send your chosen settings straight back.
-              </p>
-            </div>
-            <div class="artifact pane" data-artifact>
-              <div class="knobs">
-                <label>
-                  <span>count<output data-out="count">6</output></span>
-                  <input type="range" min="1" max="12" value="6" data-knob="count" />
-                </label>
-                <label>
-                  <span>interval<output data-out="interval">60 ms</output></span>
-                  <input type="range" min="20" max="200" step="10" value="60" data-knob="interval" />
-                </label>
-                <label>
-                  <span>concurrency<output data-out="concurrency">6</output></span>
-                  <input type="range" min="1" max="8" value="6" data-knob="concurrency" />
-                </label>
-              </div>
-              <dl class="stats">
-                <div>
-                  <dt>24 jobs done in</dt>
-                  <dd><b data-stat="total">254</b> ms</dd>
-                  <dd data-stat="free">234 ms unlimited</dd>
-                </div>
-                <div>
-                  <dt>Peak starts per window</dt>
-                  <dd><b data-stat="peak">6</b> of <span data-stat="count">6</span></dd>
-                  <dd class="ok">within limit</dd>
-                </div>
-                <div>
-                  <dt>Max queue wait</dt>
-                  <dd><b data-stat="wait">209</b> ms</dd>
-                  <dd data-stat="last">job 24, queued at 0 ms</dd>
-                </div>
-              </dl>
-              <svg
-                class="chart"
-                data-chart
-                role="img"
-                aria-label="Timeline of 24 jobs starting under the rate limit"
-              ></svg>
-              <p class="legend">
-                <span class="l-run">Running</span><span class="l-start">Job start</span
-                ><span class="l-free">Unlimited finish</span>
-              </p>
-            </div>
-          </article>
-
-          <article class="move">
-            <div class="move-copy">
-              <h3 class="subtitle">Automations and CI recovery</h3>
-              <p>
-                Trigger threads on a schedule, on GitHub events, or when CI fails. Cerium pulls the failed
-                logs, fixes the break in a fresh git worktree, and pushes again.
-              </p>
-            </div>
-            <figure class="shot shot-panel">
-              <img
-                src="./src/media/app/automation-cerium.webp"
-                width="880"
-                height="1444"
-                loading="lazy"
-                data-shot="automation"
-                alt="Fix failing CI automation triggered on CI failure, using a fresh worktree per run on Opus 5.5 with cross-lab review enabled."
-              />
-            </figure>
-          </article>
-
-          <dl class="rest">
-            <div>
-              <dt>Worktrees and checkpoints</dt>
-              <dd>
-                Isolated git worktrees per thread with inline staging, commits, and PRs. Turn checkpoints
-                restore conversation and files together.
-              </dd>
-            </div>
-            <div>
-              <dt>Mid-task failover</dt>
-              <dd>
-                Hit a rate limit and switch harnesses mid-thread. Your conversation history, file changes, and
-                plan come along.
-              </dd>
-            </div>
-            <div>
-              <dt>Terminals, preview, and computer use</dt>
-              <dd>
-                Per-thread shells, an inspectable browser preview agents can drive, and opt-in computer use
-                with live per-agent cursors.
-              </dd>
-            </div>
-            <div>
-              <dt>Phone and web access</dt>
-              <dd>
-                Optional sign-in syncs desktop and server threads to the web app, with push notifications when
-                an agent finishes or needs approval.
-              </dd>
-            </div>
-            <div>
-              <dt>Shared Hub and import</dt>
-              <dd>
-                Manage MCP servers, skills, and project instructions across harnesses, and import existing
-                sessions from eight CLIs.
-              </dd>
-            </div>
-            <div>
-              <dt>Forks, <code>/btw</code>, and dictation</dt>
-              <dd>
-                Fork threads at any turn, ask <code>/btw</code> side questions, work in split panes, and
-                dictate offline with local Whisper.
-              </dd>
-            </div>
-          </dl>
-        </div>
-      </section>
-
-      <!-- Headless host CLI for servers, workstations, and always-on setups. -->
+      <!-- Headless host CLI & local browser UI for servers, workstations, and zero-installer setups. -->
       <section class="band headless" id="headless" aria-labelledby="headless-title">
         <div class="wrap split">
           <div class="split-copy">
-            <h2 class="title" id="headless-title">Run headless on any server</h2>
+            <h2 class="title" id="headless-title">Run in your browser or on any server</h2>
             <p class="lede">
-              Install <code>cerium-host</code> on a VPS, home server, or workstation and drive your agents
-              from the web app, your phone, or the desktop app.
+              Install <code>cerium-host</code> once. Launch the full UI locally in your browser with no
+              account and no desktop installer—or run it 24/7 on a VPS or home box and steer it from
+              <a class="link" href="/remote/">your phone or web browser</a>.
             </p>
             <dl class="facts">
               <div>
-                <dt>Background service</dt>
+                <dt>Local browser mode</dt>
+                <dd>
+                  <code>cerium-host ui</code> opens Cerium on <code>127.0.0.1</code> with no sign-in and no
+                  Electron download. Attaches straight to an existing local daemon if one is running.
+                </dd>
+              </div>
+              <div>
+                <dt>24/7 background service</dt>
                 <dd>
                   Installs as a systemd user unit on Linux, LaunchAgent on macOS, or scheduled task on
-                  Windows.
+                  Windows, with automatic SSH sign-in handoff.
                 </dd>
               </div>
               <div>
-                <dt>SSH-ready sign-in</dt>
+                <dt>Verified &amp; self-updating</dt>
                 <dd>
-                  Automatic code handoff over SSH with <code>--no-browser</code>; the desktop app attaches to
-                  a local daemon automatically.
-                </dd>
-              </div>
-              <div>
-                <dt>Remote updates</dt>
-                <dd>
-                  Upgrade with <code>cerium-host update</code> or apply releases from Settings → Updates on
-                  any connected device.
+                  Bundles Node 24, checks SHA-256 digests, ships with GitHub build attestations, and updates
+                  via <code>cerium-host update</code> or from your phone.
                 </dd>
               </div>
             </dl>
@@ -522,7 +525,7 @@
               <span class="host-runtime">x64 &amp; ARM64, Node 24 included</span>
             </div>
             <div class="host-step">
-              <p class="host-label">Install</p>
+              <p class="host-label">1. Install</p>
               <div class="host-cmd">
                 <span class="host-line">
                   <span class="host-prompt" aria-hidden="true" data-host-prompt-out>$</span>
@@ -540,7 +543,24 @@
               </div>
             </div>
             <div class="host-step">
-              <p class="host-label">Sign in and start the background service</p>
+              <p class="host-label">2. Open locally in your browser (no account required)</p>
+              <div class="host-cmd">
+                <span class="host-line">
+                  <span class="host-prompt" aria-hidden="true">$</span>
+                  <code>cerium-host ui</code>
+                </span>
+                <button
+                  type="button"
+                  class="copy-button"
+                  data-copy="cerium-host ui"
+                  aria-label="Copy local browser command"
+                >
+                  Copy
+                </button>
+              </div>
+            </div>
+            <div class="host-step">
+              <p class="host-label">Or run 24/7 as a remote server</p>
               <div class="host-cmd host-cmd-multi">
                 <pre><code>cerium-host login
 cerium-host service install</code></pre>
@@ -548,7 +568,7 @@ cerium-host service install</code></pre>
                   type="button"
                   class="copy-button"
                   data-copy="cerium-host login&#10;cerium-host service install"
-                  aria-label="Copy quickstart commands"
+                  aria-label="Copy remote server commands"
                 >
                   Copy
                 </button>
@@ -556,10 +576,11 @@ cerium-host service install</code></pre>
             </div>
             <div class="host-foot">
               <span class="host-note"
-                >Verified with SHA-256. Pass <code>--nightly</code> for main builds.</span
+                >SHA-256 verified + GitHub attested. Pass <code>--nightly</code> for main builds.</span
               >
               <span class="host-links">
-                <a class="link" href="/downloads/#headless">All install options</a>
+                <a class="link" href="/remote/">Remote access</a>
+                <a class="link" href="/downloads/#headless">All options</a>
                 <a class="link" href="https://github.com/CeriumHQ/cerium/blob/main/apps/cli/README.md"
                   >CLI docs</a
                 >
@@ -719,24 +740,32 @@ cerium-host service install</code></pre>
       <section class="band local" aria-labelledby="local-title">
         <div class="wrap split">
           <div class="split-copy">
-            <h2 class="title" id="local-title">Local-first architecture</h2>
+            <h2 class="title" id="local-title">Nothing leaves unless you ask</h2>
             <p class="lede">
-              Cerium runs no agent loop of its own and proxies nothing. It coordinates your local harnesses
-              over an injected MCP bus and writes every event to SQLite.
+              Cerium runs no agent loop of its own and proxies zero model traffic. Each harness talks straight
+              to its own provider while an injected MCP bus coordinates them and logs every event to local
+              SQLite.
             </p>
             <dl class="facts">
               <div>
-                <dt>No telemetry</dt>
-                <dd>Zero usage analytics. Scrubbed crash reports can be turned off in Settings.</dd>
-              </div>
-              <div>
-                <dt>Local SQLite log</dt>
-                <dd>Every thread and subagent transcript stays on disk.</dd>
-              </div>
-              <div>
-                <dt>Optional sign-in</dt>
+                <dt>Zero telemetry</dt>
                 <dd>
-                  Used only to sync threads to the web app and phone.
+                  No usage analytics, no prompt collection. Scrubbed crash reports can be turned off in
+                  Settings.
+                </dd>
+              </div>
+              <div>
+                <dt>Verifiable builds</dt>
+                <dd>
+                  Every desktop package and CLI archive is built in public GitHub Actions with SLSA build
+                  provenance attestations.
+                </dd>
+              </div>
+              <div>
+                <dt>Optional remote sync</dt>
+                <dd>
+                  Sign in only if you want phone or browser access.
+                  <a class="link" href="/remote/">Remote access</a> ·
                   <a class="link" href="/privacy/">Privacy policy</a>
                 </dd>
               </div>
@@ -817,7 +846,7 @@ cerium-host service install</code></pre>
             >
           </h2>
           <div class="close-foot">
-            <p class="lede">Free and open source under Apache 2.0.</p>
+            <p class="lede">Free, local-first, and Apache 2.0.</p>
             <div class="close-actions">
               <a class="button button-solid" href="/downloads/" data-download>
                 <svg aria-hidden="true" data-system-mark><use href="/icons.svg#mark-windows" /></svg>
@@ -825,9 +854,9 @@ cerium-host service install</code></pre>
               </a>
               <a class="button button-glass" href="/downloads/#headless">
                 <svg aria-hidden="true"><use href="/icons.svg#mark-terminal" /></svg>
-                <span>Headless CLI</span>
+                <span>Run in browser</span>
               </a>
-              <a class="button button-glass" href="/downloads/">All platforms</a>
+              <a class="button button-glass" href="/remote/">Remote access</a>
             </div>
           </div>
         </div>
@@ -851,8 +880,9 @@ cerium-host service install</code></pre>
             <h2>Product</h2>
             <ul>
               <li><a href="/downloads/">Downloads</a></li>
-              <li><a href="/downloads/#headless">Headless CLI</a></li>
-              <li><a href="/app/">Web app</a></li>
+              <li><a href="/downloads/#headless">Browser UI &amp; CLI</a></li>
+              <li><a href="/remote/">Remote access</a></li>
+              <li><a href="/app/">Open web app</a></li>
               <li><a href="https://github.com/CeriumHQ/cerium/blob/main/CHANGELOG.md">Changelog</a></li>
             </ul>
           </div>

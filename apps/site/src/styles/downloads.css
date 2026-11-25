@@ -50,6 +50,17 @@
   text-wrap: pretty;
 }
 
+.system-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.system-actions .button {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .system .button svg {
   color: var(--fg-tertiary);
   transition: translate 200ms var(--ease-out);

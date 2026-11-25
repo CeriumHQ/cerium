@@ -51,9 +51,9 @@
       <nav aria-label="Site">
         <a class="hide-narrow" href="/#thread">How it works</a>
         <a class="hide-narrow" href="/#harnesses">Harnesses</a>
-        <a class="hide-narrow" href="#headless">Headless CLI</a>
+        <a class="hide-narrow" href="#headless">CLI &amp; browser</a>
+        <a href="/remote/">Remote</a>
         <a class="hide-narrow" href="https://github.com/CeriumHQ/cerium">GitHub</a>
-        <a href="/app/">Web app</a>
       </nav>
     </header>
 
@@ -61,9 +61,9 @@
       <section class="page-head" aria-labelledby="get-title">
         <h1 class="display page-title" id="get-title">Download Cerium</h1>
         <p class="lede">
-          Get the desktop app for Windows, macOS, or Linux, or install the
-          <a class="link" href="#headless">headless server CLI</a> on any x64 or ARM64 machine. Free and open
-          source under Apache 2.0.
+          Install the desktop app for Windows, macOS, or Linux—or run
+          <a class="link" href="#headless"><code>cerium-host ui</code></a> in your local browser with no
+          account and no OS installer warning. Free and Apache 2.0.
         </p>
       </section>
 
@@ -74,9 +74,13 @@
             <svg class="system-mark" aria-hidden="true"><use href="/icons.svg#mark-windows" /></svg>
             <h3 class="subtitle">Windows 11</h3>
             <p class="system-arch">x64</p>
-            <p class="system-note">Unsigned build. Confirm Windows SmartScreen if prompted.</p>
+            <p class="system-note">
+              Built in public GitHub Actions with SLSA provenance. Unsigned for now—confirm Windows
+              SmartScreen if prompted, or use
+              <a class="link" href="#headless"><code>cerium-host ui</code></a> in your browser.
+            </p>
             <a class="button button-glass" href="/download" data-build>
-              <svg aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>Installer
+              <svg aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>Installer (.exe)
             </a>
           </li>
           <li class="system" data-system="mac">
@@ -84,10 +88,12 @@
             <h3 class="subtitle">macOS</h3>
             <p class="system-arch">Apple silicon</p>
             <p class="system-note">
-              Unnotarized build. Open once, then allow in System Settings → Privacy &amp; Security.
+              Unnotarized indie build—open once, then allow in System Settings → Privacy &amp; Security (or
+              run
+              <a class="link" href="#headless"><code>cerium-host ui</code></a> in your browser).
             </p>
             <a class="button button-glass" href="/download/mac" data-build>
-              <svg aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>Disk image
+              <svg aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>Disk image (.dmg)
             </a>
           </li>
           <li class="system" data-system="linux">
@@ -95,26 +101,38 @@
             <h3 class="subtitle">Linux</h3>
             <p class="system-arch">x64</p>
             <p class="system-note">
-              Requires FUSE 2: <code>libfuse2</code> (<code>libfuse2t64</code> on Ubuntu 24.04+).
+              Native <code>.deb</code> (Ubuntu/Debian) and <code>.rpm</code> (Fedora/RHEL) packages, or a
+              self-updating AppImage (needs <code>libfuse2</code> / <code>libfuse2t64</code>).
             </p>
-            <a class="button button-glass" href="/download/linux" data-build>
-              <svg aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>AppImage
-            </a>
+            <div class="system-actions">
+              <a class="button button-glass" href="/download/deb" data-build>
+                <svg aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>.deb
+              </a>
+              <a class="button button-glass" href="/download/rpm" data-build>
+                <svg aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>.rpm
+              </a>
+              <a class="button button-glass" href="/download/linux" data-build>
+                <svg aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>AppImage
+              </a>
+            </div>
           </li>
         </ul>
         <p class="systems-note">
-          Latest stable release. Nightly builds from <code>main</code> are on
-          <a class="link" href="https://github.com/CeriumHQ/cerium/releases">GitHub Releases</a>. See the
+          Latest stable release. Verify any download with
+          <code>gh attestation verify &lt;file&gt; -R CeriumHQ/cerium</code>. Nightly builds from
+          <code>main</code> live on
+          <a class="link" href="https://github.com/CeriumHQ/cerium/releases">GitHub Releases</a>. Read the
           <a class="link" href="https://github.com/CeriumHQ/cerium/releases/latest">release notes</a>, or
           <a class="link" href="https://github.com/CeriumHQ/cerium#build-from-source">build from source</a>.
         </p>
       </section>
       <section class="host-cli" aria-labelledby="host-title" id="headless">
-        <h2 class="title" id="host-title">Headless server CLI</h2>
+        <h2 class="title" id="host-title">Browser UI &amp; headless CLI</h2>
         <p class="lede">
-          Run <code>cerium-host</code> on a Linux, macOS, or Windows server (x64 or ARM64) and connect from
-          the web app, phone, or desktop app. Standalone installers bundle Node 24 and verify SHA-256
-          checksums.
+          Use <code>cerium-host</code> to open the full Cerium workspace in your local browser with zero
+          sign-in, or leave it running 24/7 on a VPS or home server and connect from
+          <a class="link" href="/remote/">your phone or web browser</a>. Standalone builds bundle Node 24 and
+          verify SHA-256 checksums.
         </p>
         <dl class="host-commands pane">
           <div data-host-os="unix">
@@ -146,8 +164,27 @@
             </dd>
           </div>
         </dl>
-        <h3 class="subtitle">Start your host</h3>
-        <p>Sign in, then install Cerium as a 24/7 background service.</p>
+        <h3 class="subtitle">Run locally in your browser</h3>
+        <p>
+          Starts a local backend on <code>127.0.0.1</code> (or attaches to a running daemon) with no account
+          required.
+        </p>
+        <div class="host-quickstart">
+          <pre><code>cerium-host ui</code></pre>
+          <button
+            type="button"
+            class="copy-button"
+            data-copy="cerium-host ui"
+            aria-label="Copy local browser command"
+          >
+            Copy
+          </button>
+        </div>
+        <h3 class="subtitle" style="margin-top: 2rem">Or run 24/7 as a remote host</h3>
+        <p>
+          Sign in once, then install Cerium as a background service and drive it from
+          <a class="link" href="/remote/">any browser or phone</a>.
+        </p>
         <div class="host-quickstart">
           <pre><code>cerium-host login
 cerium-host service install</code></pre>
@@ -161,8 +198,8 @@ cerium-host service install</code></pre>
           </button>
         </div>
         <p class="systems-note">
-          Over SSH, <code>cerium-host login</code> uses manual code handoff automatically. Pass
-          <code>--nightly</code> for nightly builds, update with <code>cerium-host update</code>, or see the
+          Over SSH, <code>cerium-host login</code> switches to manual code handoff automatically. Pass
+          <code>--nightly</code> for nightly builds, update with <code>cerium-host update</code>, or read the
           <a class="link" href="https://github.com/CeriumHQ/cerium/blob/main/apps/cli/README.md"
             >full CLI reference</a
           >.
@@ -186,9 +223,10 @@ cerium-host service install</code></pre>
           <div>
             <h2>Product</h2>
             <ul>
-              <li><a href="/downloads/">Downloads</a></li>
-              <li><a href="/downloads/#headless">Headless CLI</a></li>
-              <li><a href="/app/">Web app</a></li>
+              <li><a href="/downloads/" aria-current="page">Downloads</a></li>
+              <li><a href="/downloads/#headless">Browser UI &amp; CLI</a></li>
+              <li><a href="/remote/">Remote access</a></li>
+              <li><a href="/app/">Open web app</a></li>
               <li><a href="https://github.com/CeriumHQ/cerium/blob/main/CHANGELOG.md">Changelog</a></li>
             </ul>
           </div>

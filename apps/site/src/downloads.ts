@@ -16,6 +16,9 @@ const mark = (arm: boolean) => {
     link.toggleAttribute("data-yours", yours);
     if (yours) link.closest("[data-system]")?.toggleAttribute("data-yours", true);
   }
+  if (linux && !arm) {
+    document.querySelector('[data-system="linux"]')?.toggleAttribute("data-yours", true);
+  }
 };
 
 mark(armGuess);

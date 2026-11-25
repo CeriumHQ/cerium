@@ -340,7 +340,8 @@ html.lenis body {
     background-color 150ms;
 }
 
-.bar nav a:not(.button):hover {
+.bar nav a:not(.button):hover,
+.bar nav a:not(.button)[aria-current="page"] {
   color: var(--fg-primary);
   background: var(--surface-hover);
 }
@@ -434,6 +435,7 @@ html.lenis body {
 }
 
 .foot-links a:hover,
+.foot-links a[aria-current="page"],
 .foot p a:hover {
   color: var(--fg-primary);
 }

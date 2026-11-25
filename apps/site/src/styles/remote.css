@@ -1,0 +1,725 @@
+/* Remote access: the app on a phone, how the phone reaches the machine, and the two ways to set one up.
+   The install box and the facts are the home page's own (sections.css). */
+
+@import "./base.css";
+@import "./page.css";
+@import "./sections.css";
+
+.remote code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 1px 0.3125rem;
+  border-radius: 0.3125rem;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--line-subtle);
+}
+
+.remote .host-cmd code {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.remote kbd {
+  font-family: var(--font-text);
+  font-size: 0.8125rem;
+  font-weight: 520;
+  padding: 1px 0.375rem;
+  border-radius: 0.3125rem;
+  background: var(--surface-raised);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.06),
+    inset 0 0 0 1px var(--line-subtle);
+  color: var(--fg-primary);
+  white-space: nowrap;
+}
+
+/* ── Hero: the words on the left, the app on a phone on the right. ── */
+
+.r-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 3rem clamp(2rem, 6vw, 6rem);
+  align-items: center;
+  padding-block: clamp(7.5rem, 17vh, 10rem) clamp(3rem, 8vh, 5rem);
+}
+
+.r-hero-copy {
+  display: grid;
+  justify-items: start;
+  gap: 1.5rem;
+}
+
+.r-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.25rem 0.75rem 0.25rem 0.625rem;
+  border-radius: 62.4375rem;
+  background: var(--surface-raised);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.06),
+    inset 0 0 0 1px var(--line-subtle);
+  color: var(--fg-secondary);
+  font-size: 0.8125rem;
+  font-weight: 520;
+}
+
+/* A connected machine, as the app marks one: a steady dot with a slow ring going out from it. */
+.r-live {
+  position: relative;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: var(--status-success);
+}
+
+.r-live::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  animation: ping 2.4s var(--ease-out) infinite;
+}
+
+@keyframes ping {
+  from {
+    opacity: 0.6;
+    scale: 1;
+  }
+  70%,
+  to {
+    opacity: 0;
+    scale: 2.6;
+  }
+}
+
+/* Two lines, each sized to hold the column without breaking. */
+.r-hero-title {
+  font-size: clamp(2.5rem, 0.5rem + 4.4vw, 4.5rem);
+  font-stretch: 112%;
+  line-height: 0.98;
+}
+
+.r-hero-title > span {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.r-hero-copy .lede {
+  max-width: 48ch;
+}
+
+.r-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+}
+
+.r-fact {
+  margin: -0.375rem 0 0;
+  color: var(--fg-tertiary);
+  font-size: 0.8125rem;
+}
+
+.r-hero-device {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 1.25rem;
+  isolation: isolate;
+}
+
+/* The theme's light, pooled behind the phone. */
+.r-hero-device::before {
+  content: "";
+  position: absolute;
+  inset: 8% -20% 18%;
+  z-index: -1;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--accent) 22%, transparent), transparent);
+  filter: blur(2rem);
+  pointer-events: none;
+}
+
+.r-views {
+  justify-self: center;
+}
+
+/* ── A phone: the app's glass pane, rounded to a handset, with a screen set into it. ── */
+
+.phone {
+  --bezel: 0.4375rem;
+  --round: 2.625rem;
+  width: min(100%, 20rem);
+  margin: 0;
+  padding: var(--bezel);
+  border-radius: var(--round);
+  border: 1px solid var(--line-subtle);
+  background: var(--pane-light), var(--surface-pane);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.1),
+    var(--shadow-raised),
+    0 3.125rem 6.25rem -2.5rem oklch(0 0 0 / 0.85);
+  transition: background-color 700ms var(--ease-out);
+}
+
+.phone-screen {
+  display: grid;
+  overflow: hidden;
+  border-radius: calc(var(--round) - var(--bezel));
+  background: var(--window);
+  box-shadow: inset 0 0 0 1px var(--line-subtle);
+  transition: background-color 700ms var(--ease-out);
+}
+
+/* The status strip the captures leave out, with the camera's pill in it. */
+.phone-status {
+  display: grid;
+  place-items: center;
+  height: 2rem;
+}
+
+.phone-status i {
+  width: 4.5rem;
+  height: 1.125rem;
+  border-radius: 62.4375rem;
+  background: oklch(0 0 0 / 0.88);
+  box-shadow: inset 0 0 0 1px oklch(1 0 0 / 0.06);
+}
+
+.phone img {
+  width: 100%;
+  height: auto;
+}
+
+.phone-view:not([hidden]) {
+  animation: screen-in 380ms var(--ease-out);
+}
+
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    translate: 0 0.375rem;
+  }
+}
+
+/* ── How the phone reaches the machine. ── */
+
+.tunnel {
+  margin: 0;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  transition: background-color 700ms var(--ease-out);
+}
+
+.tunnel-flow {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) minmax(6.5rem, 0.45fr) minmax(0, 1fr)
+    minmax(6.5rem, 0.45fr) minmax(0, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tunnel-node {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 0.25rem;
+  padding: 1.25rem;
+  border-radius: 0.75rem;
+  background: var(--surface-film);
+  box-shadow: var(--shadow-film);
+}
+
+/* The relay sits in the middle, lit with the theme's accent: it's the one piece that isn't yours. */
+.tunnel-node:nth-child(3) {
+  background:
+    radial-gradient(120% 90% at 50% 0%, color-mix(in oklab, var(--accent) 12%, transparent), transparent 70%),
+    var(--surface-film);
+  box-shadow:
+    var(--shadow-film),
+    inset 0 0 0 1px color-mix(in oklab, var(--accent) 28%, transparent);
+}
+
+.tunnel-icon {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  margin-bottom: 0.75rem;
+  border-radius: 0.625rem;
+  background: var(--surface-raised);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.06),
+    inset 0 0 0 1px var(--line-subtle);
+  color: var(--fg-primary);
+}
+
+.tunnel-node:nth-child(3) .tunnel-icon {
+  color: var(--accent-text);
+}
+
+.tunnel-icon svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tunnel-tier {
+  margin: 0;
+  color: var(--fg-tertiary);
+  font-size: 0.75rem;
+}
+
+.tunnel-name {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.tunnel-bits {
+  display: grid;
+  gap: 0.3125rem;
+  justify-self: stretch;
+  margin: 0.875rem 0 0;
+  padding: 0.875rem 0 0;
+  border-top: 1px solid var(--line-subtle);
+  list-style: none;
+  color: var(--fg-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.tunnel-bits li {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.tunnel-bits li::before {
+  content: "";
+  flex: none;
+  width: 0.3125rem;
+  height: 0.3125rem;
+  margin-top: 0.5em;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+/* A wire between two nodes, its label above it, and a packet going back and forth along it. */
+.tunnel-wire {
+  position: relative;
+  align-self: center;
+  height: 1px;
+  background: var(--line-strong);
+}
+
+.tunnel-wire span {
+  position: absolute;
+  inset: auto 0 0.625rem;
+  padding-inline: 0.625rem;
+  color: var(--fg-tertiary);
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.tunnel-wire i {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0.625rem var(--accent);
+  translate: -50% -50%;
+  animation: packet 2.8s var(--ease-out) infinite alternate;
+}
+
+.tunnel-wire:nth-child(4) i {
+  animation-delay: -1.4s;
+}
+
+@keyframes packet {
+  from {
+    left: 0;
+  }
+  to {
+    left: 100%;
+  }
+}
+
+.tunnel-ledger dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem clamp(1.25rem, 3vw, 2.5rem);
+  margin: 1.75rem 0 0;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line-subtle);
+}
+
+.tunnel-ledger dt {
+  margin-bottom: 0.25rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.tunnel-ledger dd {
+  margin: 0;
+  color: var(--fg-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* Stacked, the wires run down between the nodes, labelled beside them. */
+@media (max-width: 860px) {
+  .tunnel-flow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tunnel-wire {
+    justify-self: center;
+    width: 1px;
+    height: 3rem;
+  }
+  .tunnel-wire span {
+    inset: auto auto 50% 0.875rem;
+    padding: 0;
+    translate: 0 50%;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .tunnel-wire i {
+    top: 0;
+    left: 50%;
+    animation-name: packet-down;
+  }
+  .tunnel-ledger dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@keyframes packet-down {
+  from {
+    top: 0;
+  }
+  to {
+    top: 100%;
+  }
+}
+
+/* ── What works from the phone, beside the review as it looks there. ── */
+
+.r-split {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 3rem clamp(2rem, 6vw, 6rem);
+  align-items: start;
+}
+
+.r-split-copy {
+  display: grid;
+  gap: clamp(2rem, 5vh, 3rem);
+}
+
+.r-split-head {
+  display: grid;
+  gap: 1.125rem;
+}
+
+.caps {
+  display: grid;
+  gap: 1.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.caps li {
+  display: grid;
+  gap: 0.375rem;
+  padding-top: 1.125rem;
+  border-top: 1px solid var(--line-strong);
+}
+
+.caps h3 {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.caps p {
+  margin: 0;
+  max-width: 58ch;
+  color: var(--fg-secondary);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+/* The terminal's key bar, drawn as the app draws it, ctrl latched for the next key. */
+.caps .keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+}
+
+.keys kbd {
+  display: grid;
+  place-items: center;
+  min-width: 2.375rem;
+  height: 2rem;
+  padding: 0 0.625rem;
+  border-radius: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  box-shadow: var(--shadow-raised);
+}
+
+.keys kbd[data-latched] {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 40%, transparent);
+}
+
+.r-review {
+  position: sticky;
+  top: 6.5rem;
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  margin: 0;
+}
+
+/* The review is a card out of a thread, so the screen leaves a margin of the app around it. */
+.phone-card {
+  width: min(100%, 19rem);
+}
+
+.phone-card img {
+  padding: 0 0.625rem 0.625rem;
+}
+
+.r-review figcaption {
+  max-width: 32ch;
+  color: var(--fg-tertiary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: pretty;
+}
+
+/* ── Set up: two panes side by side, the desktop app's and the server's. ── */
+
+.paths {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+.path {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  overflow: hidden;
+  transition: background-color 700ms var(--ease-out);
+}
+
+.path.host-box {
+  grid-template-rows: none;
+  align-content: start;
+}
+
+.path.host-box .host-foot {
+  align-self: end;
+}
+
+.path-head {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+  padding: 1.5rem 1.25rem 1.25rem;
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.path-tag {
+  margin: 0 0 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 62.4375rem;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--line-subtle);
+  color: var(--fg-tertiary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.path-marks {
+  display: flex;
+  gap: 0.75rem;
+  margin: 0.25rem 0 0;
+  color: var(--fg-tertiary);
+}
+
+.path-marks svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.path-sub {
+  margin: 0;
+  color: var(--fg-secondary);
+  font-size: 0.875rem;
+}
+
+.steps {
+  margin: 0;
+  padding: 0.25rem 1.25rem;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  gap: 0.875rem;
+  padding: 1rem 0;
+  color: var(--fg-secondary);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  counter-increment: step;
+  text-wrap: pretty;
+}
+
+.steps li + li {
+  border-top: 1px solid var(--line-subtle);
+}
+
+.steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--line-subtle);
+  color: var(--fg-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.steps b {
+  color: var(--fg-primary);
+  font-weight: 600;
+}
+
+.path-foot {
+  padding: 1.25rem;
+  border-top: 1px solid var(--line-subtle);
+}
+
+.path-note {
+  margin: 0;
+  color: var(--fg-tertiary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* The signed-out way, set a shade apart from the remote setup above it. */
+.path-local {
+  background: color-mix(in oklab, var(--surface-sunken) 45%, transparent);
+}
+
+@media (max-width: 900px) {
+  .paths {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .path-head,
+  .steps,
+  .path-foot {
+    padding-inline: 1rem;
+  }
+  .path-foot .button {
+    width: 100%;
+  }
+}
+
+/* ── Close ── */
+
+.r-close-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 6fr) minmax(0, 6fr);
+  gap: 2.5rem clamp(2rem, 6vw, 6rem);
+  align-items: start;
+}
+
+.r-close-copy {
+  display: grid;
+  justify-items: start;
+  gap: 1.25rem;
+}
+
+.r-close-copy .r-actions {
+  margin-top: 0.5rem;
+}
+
+.r-close .facts {
+  margin: 0;
+}
+
+.r-close .facts div:last-child {
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+/* ── Narrow: everything in one column, the phone under the words. ── */
+
+@media (max-width: 860px) {
+  .r-hero,
+  .r-split,
+  .r-close-inner {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .r-hero-title {
+    font-size: clamp(2rem, 9vw, 4.25rem);
+  }
+  .r-review {
+    position: static;
+  }
+}
+
+@media (max-width: 560px) {
+  .r-actions .button {
+    flex: 1 1 auto;
+  }
+  .phone {
+    width: min(100%, 18.5rem);
+  }
+  .phone-card {
+    width: min(100%, 18rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .r-live::after,
+  .tunnel-wire i {
+    animation: none;
+    opacity: 0;
+  }
+}

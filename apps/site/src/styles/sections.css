@@ -381,7 +381,7 @@
 
 .samples {
   display: grid;
-  grid-template-columns: repeat(11, minmax(0, 1fr));
+  grid-template-columns: repeat(10, minmax(0, 1fr));
   gap: 0.625rem;
   margin-bottom: clamp(1.75rem, 4vh, 2.75rem);
 }
