@@ -4,6 +4,7 @@
 // Usage:
 //   node scripts/release.ts nightly --build=<n> [--notes=<file>]
 //   node scripts/release.ts stable [--commit=<sha>] [--version=<x.y.z>] [--notes=<file>]
+//   node scripts/release.ts changelog [--version=<x.y.z>] [--date=<YYYY-MM-DD>] [--file=<path>]
 //
 // A nightly covers the commits pushed since the previous release, published as
 // `<next version>-nightly.n<build, padded to six digits>` when one of them changes the app. The
@@ -13,11 +14,14 @@
 // may. A stable promotes the newest
 // nightly's commit, versioned from its Conventional Commits since the last stable: a breaking change
 // bumps the major (the minor before 1.0), a feature the minor, any other change that ships the
-// patch. Its notes are the CHANGELOG.md entries added since the last stable. The plan is printed and,
-// on GitHub Actions, written to $GITHUB_OUTPUT as `publish`, `version`, `tag`, `title` and `commit`.
+// patch. Its notes come from that version's section in CHANGELOG.md when present, or the Unreleased
+// entries added since the last stable. `changelog` moves entries already shipped in stable tags (or
+// all Unreleased entries when `--version` is given) out of Unreleased into versioned sections. The
+// plan is printed and, on GitHub Actions, written to $GITHUB_OUTPUT as `publish`, `version`, `tag`,
+// `title` and `commit`.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 export interface Version {
@@ -83,20 +87,30 @@ export const bumpVersion = ({ major, minor, patch }: Version, bump: Bump): Versi
   return { major, minor: minor + 1, patch: 0 };
 };
 
-/** The entries under each heading of the changelog's Unreleased section, continuation lines included. */
-export const unreleasedEntries = (changelog: string): Map<string, string[]> => {
+const standardHeadings = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"] as const;
+
+const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const sectionEntries = (
+  changelog: string,
+  matchesHeading: (line: string) => boolean,
+): Map<string, string[]> => {
   const sections = new Map<string, string[]>();
-  let unreleased = false;
+  let active = false;
   let entries: string[] | undefined;
   for (const line of changelog.split(/\r?\n/)) {
     if (line.startsWith("## ")) {
-      unreleased = /^## \[?unreleased\]?/i.test(line);
+      active = matchesHeading(line);
       entries = undefined;
-    } else if (!unreleased) {
+    } else if (!active) {
       continue;
     } else if (line.startsWith("### ")) {
-      entries = [];
-      sections.set(line.slice(4).trim(), entries);
+      const heading = line.slice(4).trim();
+      entries = sections.get(heading);
+      if (entries === undefined) {
+        entries = [];
+        sections.set(heading, entries);
+      }
     } else if (entries !== undefined && line.startsWith("- ")) {
       entries.push(line);
     } else if (entries !== undefined && entries.length > 0 && /^\s+\S/.test(line)) {
@@ -106,14 +120,98 @@ export const unreleasedEntries = (changelog: string): Map<string, string[]> => {
   return sections;
 };
 
-/** The Unreleased entries `after` has and `before` hadn't, as markdown grouped by heading. */
-export const newEntries = (before: string, after: string): string => {
-  const known = new Set([...unreleasedEntries(before).values()].flat());
-  return [...unreleasedEntries(after)]
-    .map(([heading, entries]) => [heading, entries.filter((entry) => !known.has(entry))] as const)
+/** The entries under each heading of the changelog's Unreleased section, continuation lines included. */
+export const unreleasedEntries = (changelog: string): Map<string, string[]> =>
+  sectionEntries(changelog, (line) => /^## \[?unreleased\]?/i.test(line));
+
+/** The entries under a specific version heading (`## [x.y.z]` or `## x.y.z`). */
+export const versionEntries = (changelog: string, version: string): Map<string, string[]> => {
+  const pattern = new RegExp(`^## \\[?v?${escapeRegExp(version)}\\]?(?:\\s|$)`);
+  return sectionEntries(changelog, (line) => pattern.test(line));
+};
+
+/** Formats grouped changelog entries as markdown, ordering standard Keep a Changelog headings first. */
+export const formatSections = (sections: ReadonlyMap<string, readonly string[]>): string => {
+  const ordered = [
+    ...standardHeadings.filter((heading) => sections.has(heading)),
+    ...[...sections.keys()].filter((heading) => !(standardHeadings as readonly string[]).includes(heading)),
+  ];
+  return ordered
+    .map((heading) => [heading, sections.get(heading) ?? []] as const)
     .filter(([, entries]) => entries.length > 0)
     .map(([heading, entries]) => `### ${heading}\n\n${entries.join("\n")}`)
     .join("\n\n");
+};
+
+const subtractEntries = (
+  after: ReadonlyMap<string, readonly string[]>,
+  before: ReadonlyMap<string, readonly string[]>,
+): Map<string, string[]> => {
+  const known = new Set([...before.values()].flat());
+  const remaining = new Map<string, string[]>();
+  for (const [heading, entries] of after) {
+    const added = entries.filter((entry) => !known.has(entry));
+    if (added.length > 0) remaining.set(heading, added);
+  }
+  return remaining;
+};
+
+/** The Unreleased entries `after` has and `before` hadn't, as markdown grouped by heading. */
+export const newEntries = (before: string, after: string): string =>
+  formatSections(subtractEntries(unreleasedEntries(after), unreleasedEntries(before)));
+
+/** Release notes for `version`: its explicit section in `after`, else new Unreleased entries. */
+export const releaseNotes = (before: string, after: string, version: string): string => {
+  const explicit = formatSections(versionEntries(after, version));
+  if (explicit !== "" && formatSections(versionEntries(before, version)) === "") return explicit;
+  return newEntries(before, after);
+};
+
+export interface ArchivedRelease {
+  readonly version: string;
+  readonly date: string;
+  readonly body: string;
+}
+
+/**
+ * Rewrites `CHANGELOG.md`'s Unreleased section with `remainingUnreleased` and inserts `archived`
+ * versioned sections (newest first) directly underneath it, preserving preamble and older sections.
+ */
+export const rewriteChangelog = (
+  changelog: string,
+  remainingUnreleased: ReadonlyMap<string, readonly string[]>,
+  archived: readonly ArchivedRelease[],
+): string => {
+  const fileLines = changelog.split(/\r?\n/);
+  const unreleasedIndex = fileLines.findIndex((line) => /^## \[?unreleased\]?/i.test(line));
+  const preamble = (unreleasedIndex === -1 ? fileLines : fileLines.slice(0, unreleasedIndex))
+    .join("\n")
+    .trimEnd();
+  let nextSectionIndex = fileLines.length;
+  if (unreleasedIndex !== -1) {
+    const offset = fileLines.slice(unreleasedIndex + 1).findIndex((line) => line.startsWith("## "));
+    nextSectionIndex = offset === -1 ? fileLines.length : unreleasedIndex + 1 + offset;
+  }
+  const rest = fileLines.slice(nextSectionIndex).join("\n").trim();
+
+  const parts: string[] = [];
+  if (preamble !== "") parts.push(preamble);
+  const unreleasedBody = formatSections(remainingUnreleased);
+  parts.push(unreleasedBody === "" ? "## [Unreleased]" : `## [Unreleased]\n\n${unreleasedBody}`);
+  for (const release of archived) {
+    parts.push(`## [${release.version}] - ${release.date}\n\n${release.body}`);
+  }
+  if (rest !== "") parts.push(rest);
+  return `${parts.join("\n\n")}\n`;
+};
+
+const recordedVersions = (changelog: string): Set<string> => {
+  const versions = new Set<string>();
+  for (const line of changelog.split(/\r?\n/)) {
+    const match = /^## \[?v?(\d+\.\d+\.\d+)\]?(?:\s|$)/.exec(line);
+    if (match?.[1] !== undefined) versions.add(match[1]);
+  }
+  return versions;
 };
 
 const git = (...args: string[]): string =>
@@ -251,7 +349,7 @@ const planStable = (options: { readonly commit?: string; readonly version?: stri
   }
   const changelogAt = (rev: string | undefined) =>
     rev === undefined ? "" : (tryGit("show", `${rev}:CHANGELOG.md`) ?? "");
-  const entries = newEntries(changelogAt(lastStable?.name), changelogAt(commit));
+  const entries = releaseNotes(changelogAt(lastStable?.name), changelogAt(commit), stable);
   return {
     release: {
       version: stable,
@@ -264,6 +362,76 @@ const planStable = (options: { readonly commit?: string; readonly version?: stri
       ].join("\n\n"),
     },
   };
+};
+
+const isoDateOf = (rev: string): string => git("log", "-1", "--format=%cs", rev);
+
+const syncChangelog = (options: {
+  readonly file: string;
+  readonly version?: string;
+  readonly date?: string;
+}): boolean => {
+  const current = readFileSync(options.file, "utf8");
+
+  if (options.version !== undefined) {
+    const requested = parseTag(`v${options.version}`);
+    if (requested === undefined || requested.nightly !== undefined) {
+      throw new Error(`A stable version reads x.y.z, not "${options.version}".`);
+    }
+    const version = formatVersion(requested);
+    if (recordedVersions(current).has(version)) {
+      throw new Error(`CHANGELOG.md already has a section for ${version}.`);
+    }
+    const unreleased = unreleasedEntries(current);
+    const body = formatSections(unreleased);
+    if (body === "") {
+      console.log(`CHANGELOG.md Unreleased is already empty; nothing to archive under ${version}.`);
+      return false;
+    }
+    const date = options.date ?? new Date().toISOString().slice(0, 10);
+    const updated = rewriteChangelog(current, new Map(), [{ version, date, body }]);
+    writeFileSync(options.file, updated);
+    console.log(`Archived Unreleased entries under [${version}] - ${date}.`);
+    return true;
+  }
+
+  const stables = tagsMergedInto("HEAD")
+    .filter((tag) => tag.version.nightly === undefined)
+    .sort((a, b) => compareVersions(a.version, b.version));
+  const changelogAt = (rev: string | undefined) =>
+    rev === undefined ? "" : (tryGit("show", `${rev}:CHANGELOG.md`) ?? "");
+
+  const existing = recordedVersions(current);
+  const archived: ArchivedRelease[] = [];
+  let previousChangelog = "";
+  for (const tag of stables) {
+    const version = formatVersion(tag.version);
+    const atTag = changelogAt(tag.name);
+    if (!existing.has(version)) {
+      const body = releaseNotes(previousChangelog, atTag, version);
+      if (body !== "") {
+        archived.unshift({ version, date: isoDateOf(tag.name), body });
+      }
+    }
+    previousChangelog = atTag;
+  }
+
+  const latestStable = stables.at(-1);
+  const shipped =
+    latestStable === undefined ? new Map<string, string[]>() : unreleasedEntries(previousChangelog);
+  const remaining = subtractEntries(unreleasedEntries(current), shipped);
+  const updated = rewriteChangelog(current, remaining, archived);
+  if (updated === current) {
+    console.log("CHANGELOG.md is already up to date.");
+    return false;
+  }
+  writeFileSync(options.file, updated);
+  if (archived.length > 0) {
+    console.log(`Archived ${archived.map((release) => release.version).join(", ")} in ${options.file}.`);
+  } else {
+    console.log(`Cleaned Unreleased entries in ${options.file}.`);
+  }
+  return true;
 };
 
 const report = ({ release, skip }: Plan, notesFile: string | undefined) => {
@@ -299,6 +467,8 @@ if (import.meta.main) {
       commit: { type: "string" },
       version: { type: "string" },
       notes: { type: "string" },
+      date: { type: "string" },
+      file: { type: "string" },
     },
   });
   // Workflows pass empty strings for inputs that weren't given.
@@ -318,9 +488,17 @@ if (import.meta.main) {
       }),
       values.notes,
     );
+  } else if (channel === "changelog") {
+    const version = given(values.version);
+    const date = given(values.date);
+    syncChangelog({
+      file: given(values.file) ?? "CHANGELOG.md",
+      ...(version === undefined ? {} : { version }),
+      ...(date === undefined ? {} : { date }),
+    });
   } else {
     throw new Error(
-      "Usage: node scripts/release.ts nightly --build=<n> | stable [--commit=<sha>] [--version=<x.y.z>]",
+      "Usage: node scripts/release.ts nightly --build=<n> | stable [--commit=<sha>] [--version=<x.y.z>] | changelog [--version=<x.y.z>] [--date=<YYYY-MM-DD>] [--file=<path>]",
     );
   }
 }

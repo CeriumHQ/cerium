@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
@@ -11,7 +11,9 @@ import {
   formatVersion,
   newEntries,
   parseTag,
+  releaseNotes,
   unreleasedEntries,
+  versionEntries,
 } from "../release.ts";
 
 describe("release versions", () => {
@@ -130,6 +132,157 @@ describe("release notes", () => {
     expect(newEntries("", before)).toBe(
       "### Added\n\n- Settings.\n- Harness logins.\n\n### Fixed\n\n- A crash.",
     );
+  });
+
+  it("merges duplicate headings under Unreleased instead of dropping earlier entries", () => {
+    const withDuplicates = `# Changelog
+
+## [Unreleased]
+
+### Added
+
+- Brand new feature.
+
+### Fixed
+
+- Brand new fix.
+
+### Added
+
+- Settings.
+- Harness logins.
+
+### Fixed
+
+- A crash.
+`;
+    expect([...unreleasedEntries(withDuplicates)]).toEqual([
+      ["Added", ["- Brand new feature.", "- Settings.", "- Harness logins."]],
+      ["Fixed", ["- Brand new fix.", "- A crash."]],
+    ]);
+    expect(newEntries(before, withDuplicates)).toBe(
+      "### Added\n\n- Brand new feature.\n\n### Fixed\n\n- Brand new fix.",
+    );
+  });
+
+  it("uses an explicit version section when Unreleased has already been cleared for that release", () => {
+    const cut = `# Changelog
+
+## [Unreleased]
+
+## [0.2.0] - 2026-11-25
+
+### Added
+
+- Explicit release entry.
+
+## [0.1.0] - 2026-10-01
+
+### Added
+
+- Old entry.
+`;
+    expect([...versionEntries(cut, "0.2.0")]).toEqual([["Added", ["- Explicit release entry."]]]);
+    expect(releaseNotes(before, cut, "0.2.0")).toBe("### Added\n\n- Explicit release entry.");
+    expect(releaseNotes(cut, after, "0.3.0")).toBe(
+      "### Added\n\n- Settings.\n- Harness logins.\n- CI on GitHub Actions,\n  with nightlies.\n\n### Changed\n\n- Faster startup.\n\n### Fixed\n\n- A crash.",
+    );
+  });
+});
+
+describe("syncing the changelog", () => {
+  const script = join(import.meta.dirname, "..", "release.ts");
+  const { GITHUB_OUTPUT: _output, ...env } = process.env;
+
+  it("archives shipped stable entries out of Unreleased and supports manual --version cuts", () => {
+    const repo = mkdtempSync(join(tmpdir(), "cerium-changelog-"));
+    try {
+      const git = (...args: string[]) =>
+        execFileSync(
+          "git",
+          [
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "-c",
+            "commit.gpgsign=false",
+            ...args,
+          ],
+          { cwd: repo, encoding: "utf8" },
+        ).trim();
+      const changelogPath = join(repo, "CHANGELOG.md");
+
+      git("init", "-q", "-b", "main");
+      writeFileSync(changelogPath, "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- First feature.\n");
+      git("add", "CHANGELOG.md");
+      git("commit", "-q", "-m", "feat: first feature");
+      git("tag", "v0.1.0");
+
+      writeFileSync(
+        changelogPath,
+        "# Changelog\n\n## [Unreleased]\n\n### Added\n\n- Second feature.\n\n### Added\n\n- First feature.\n",
+      );
+      git("add", "CHANGELOG.md");
+      git("commit", "-q", "-m", "feat: second feature");
+      git("tag", "v0.2.0");
+
+      writeFileSync(
+        changelogPath,
+        "# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- Next bug fix.\n\n### Added\n\n- Second feature.\n\n### Added\n\n- First feature.\n",
+      );
+
+      execFileSync(process.execPath, [script, "changelog"], { cwd: repo, encoding: "utf8", env });
+      const synced = readFileSync(changelogPath, "utf8");
+      const today = git("log", "-1", "--format=%cs", "v0.2.0");
+      expect(synced).toBe(
+        [
+          "# Changelog",
+          "",
+          "## [Unreleased]",
+          "",
+          "### Fixed",
+          "",
+          "- Next bug fix.",
+          "",
+          `## [0.2.0] - ${today}`,
+          "",
+          "### Added",
+          "",
+          "- Second feature.",
+          "",
+          `## [0.1.0] - ${today}`,
+          "",
+          "### Added",
+          "",
+          "- First feature.",
+          "",
+        ].join("\n"),
+      );
+
+      // Running again is a no-op.
+      const secondRun = execFileSync(process.execPath, [script, "changelog"], {
+        cwd: repo,
+        encoding: "utf8",
+        env,
+      });
+      expect(secondRun).toContain("already up to date");
+      expect(readFileSync(changelogPath, "utf8")).toBe(synced);
+
+      // Manual --version archives and clears Unreleased for the upcoming release.
+      execFileSync(process.execPath, [script, "changelog", "--version=0.3.0", "--date=2026-11-26"], {
+        cwd: repo,
+        encoding: "utf8",
+        env,
+      });
+      const manualCut = readFileSync(changelogPath, "utf8");
+      expect(manualCut).toContain(
+        "## [Unreleased]\n\n## [0.3.0] - 2026-11-26\n\n### Fixed\n\n- Next bug fix.",
+      );
+      expect([...unreleasedEntries(manualCut)]).toEqual([]);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
   });
 });
 
