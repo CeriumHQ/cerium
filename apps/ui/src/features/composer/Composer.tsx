@@ -23,7 +23,7 @@ import { useKeyboardOpen } from "../../web/viewport.ts";
 import { usesCommandKey } from "../../lib/keys.ts";
 import { bindingFor, isCapturingBinding, matchesBinding, shortcutBindingsAtom } from "../../lib/shortcuts.ts";
 import { type PaletteCommand } from "../palette/palette.ts";
-import { WEB } from "../../backend/target.ts";
+import { DICTATION } from "../../backend/target.ts";
 import { DictationControl, DictationNotice } from "../dictation/DictationControl.tsx";
 import { useDictation } from "../dictation/useDictation.ts";
 import { isSendKey, sendKeyAtom } from "../settings/preferences.ts";
@@ -326,7 +326,7 @@ export function Composer({
   // Speech becomes text at the caret, transcribed on this computer (features/dictation). The web
   // client is a phone's, whose keyboard has a microphone of its own.
   const dictation = useDictation((spoken) => editor.current?.insertText(spoken));
-  const dictates = !WEB && !oneLine && navigator.mediaDevices !== undefined;
+  const dictates = DICTATION && !oneLine && navigator.mediaDevices !== undefined;
   const listening = dictation.state.phase === "recording" || dictation.state.phase === "starting";
   // A line the user could send next, in the empty box after the lead finishes a turn in view.
   const followup = useFollowup({

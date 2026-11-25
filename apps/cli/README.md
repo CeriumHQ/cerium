@@ -1,6 +1,6 @@
 # Cerium Host
 
-Run Cerium on a workstation, home server or VPS and select it in your Cerium account. Install the agent CLIs you want to use and sign in to them as the same OS user that runs this host.
+Run Cerium in your browser on a workstation, home server or VPS. You can also link the host to your Cerium account to use it from other devices. Install the agent CLIs you want to use and sign in to them as the same OS user that runs this host.
 
 ## Install
 
@@ -18,7 +18,26 @@ irm https://cerium.nonlooped.xyz/install.ps1 | iex
 
 Pass `--nightly` or `--version <v>` to `install.sh` (`sh -s -- --nightly`), or `-Nightly` / `-Version <v>` when invoking `install.ps1` as a script, to install a specific release.
 
-Then sign in and start the background service:
+## Open Cerium in your local browser
+
+```sh
+cerium-host ui
+```
+
+This opens Cerium in your default browser without Electron or a Cerium account. The command attaches to a host already running in the same data directory or starts one in the foreground. Press Ctrl+C to close the UI and any host it started. An attached service keeps running.
+
+The default address is `127.0.0.1:4317`. If that port is busy, Cerium selects an available port. Use `--port <n>` to require a specific port, or `--port 0` to select an available one. The printed URL contains a secret that grants access to this host. The browser exchanges it for a session cookie and removes it from the address bar.
+
+```sh
+cerium-host ui --port 4320 --no-browser
+cerium-host run --ui --data-dir ~/.cerium-work --name Work
+```
+
+`run --ui` always starts its own foreground host and requires an available data directory. Both commands accept `--port`, `--host`, `--no-browser`, `--data-dir`, `--relay-url`, `--name`, and `--channel stable|nightly|dev`. The last three host settings take effect when starting a backend. Use `--host <addr>` to bind another interface. Keep the default loopback address when forwarding over SSH, and forward the printed port to the same port on your computer. SSH and headless Linux sessions print the URL for you to open.
+
+## Connect from other devices
+
+To link the host to your Cerium account and start the background service, run
 
 ```sh
 cerium-host login --name "Home server"
@@ -52,3 +71,5 @@ Stop the host before changing its saved account, then start it again. Use the sa
 bun run build:cli
 bun run package:cli -- --target=linux-x64 --version=1.2.3 --out=./out
 ```
+
+The CLI build reuses `apps/ui/dist-local` or builds it when missing. Rebuild it after UI changes with `bun run --cwd apps/ui build:local`. To share one build across package targets, set `CERIUM_CLI_UI_DIR` to the absolute path of the prebuilt directory containing `index.html`, `artifact.html` and `assets/`. Both the npm package and standalone archive include its contents in `ui/`.

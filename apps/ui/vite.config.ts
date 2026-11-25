@@ -210,7 +210,10 @@ const relay = process.env["CERIUM_RELAY"] ?? "http://localhost:8787";
 
 export default defineConfig(async ({ command, mode }) => {
   const web = mode === "web";
-  const optionalSpeech = !web && command === "build" && process.env["CERIUM_OPTIONAL_DICTATION"] === "1";
+  // Vite reserves "local" for .env.local. The browser bundle still sees its target as "local".
+  const local = mode === "local-ui";
+  const optionalSpeech =
+    !web && !local && command === "build" && process.env["CERIUM_OPTIONAL_DICTATION"] === "1";
   if (optionalSpeech && version === "dev") throw new Error("Optional dictation requires CERIUM_VERSION.");
   return {
     // The packaged shell loads the built UI from a file, so asset URLs stay relative to index.html.
@@ -219,13 +222,16 @@ export default defineConfig(async ({ command, mode }) => {
     base: web ? (command === "build" ? `/v/${version}/` : "/") : "./",
     define: {
       __CERIUM_VERSION__: JSON.stringify(version),
+      ...(local ? { "import.meta.env.MODE": JSON.stringify("local") } : {}),
     },
     // ONNX's bundled glue also references the WASM, even when the worker sets its own path.
     ...(optionalSpeech
       ? { resolve: { conditions: [...defaultClientConditions, "onnxruntime-web-use-extern-wasm"] } }
       : {}),
-    build: web ? { outDir: "dist-web" } : {},
-    worker: { plugins: () => (web ? [withoutSpeech()] : optionalSpeech ? [optionalSpeechWorker()] : []) },
+    build: web ? { outDir: "dist-web" } : local ? { outDir: "dist-local" } : {},
+    worker: {
+      plugins: () => (web || local ? [withoutSpeech()] : optionalSpeech ? [optionalSpeechWorker()] : []),
+    },
     plugins: [
       react(),
       await reactCompiler(command === "build" ? process.env["CERIUM_REACT_COMPILER_CACHE"] : undefined, mode),

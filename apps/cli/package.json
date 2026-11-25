@@ -11,6 +11,7 @@
     "bin/cerium-host.mjs",
     "dist/",
     "migrations/",
+    "ui/",
     "README.md",
     "LICENSE"
   ],

@@ -56,7 +56,7 @@ export function manualLogin(noBrowser: boolean, env: NodeJS.ProcessEnv, platform
   );
 }
 
-function openBrowser(url: string) {
+export function openBrowser(url: string) {
   const [command, args] =
     process.platform === "win32"
       ? (["rundll32", ["url.dll,FileProtocolHandler", url]] as const)
@@ -64,7 +64,7 @@ function openBrowser(url: string) {
         ? (["open", [url]] as const)
         : (["xdg-open", [url]] as const);
   const child = spawn(command, args, { detached: true, stdio: "ignore", windowsHide: true });
-  child.on("error", () => console.error("Open the sign-in URL above in your browser."));
+  child.on("error", () => console.error("Open the URL above in your browser."));
   child.unref();
 }
 

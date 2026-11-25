@@ -60,6 +60,42 @@ describe("command line", () => {
         /service action|Unknown option|Unsupported channel|relay-url|Invalid value|--follow/i,
       );
   });
+  it("accepts browser options on ui and run --ui", () => {
+    expect(parse(["ui"])).toMatchObject({ ui: true, host: "127.0.0.1", port: undefined, noBrowser: false });
+    for (const command of [["ui"], ["run", "--ui"]]) {
+      expect(
+        parse([...command, "--host", "[::1]", "--port=0", "--no-browser", "--channel=dev", "--name=Home"]),
+      ).toMatchObject({
+        host: "::1",
+        port: 0,
+        noBrowser: true,
+        channel: "dev",
+        name: "Home",
+        ui: true,
+      });
+      expect(parse([...command, "--port=65535", "--host=host.example"])).toMatchObject({
+        port: 65535,
+        host: "host.example",
+      });
+    }
+    expect(parse(["run"])).toMatchObject({ ui: false });
+  });
+  it("rejects misplaced UI flags, invalid ports and URL-shaped hosts", () => {
+    for (const flag of ["--port=4317", "--host=localhost", "--no-browser"])
+      expect(() => parse(["run", flag])).toThrow(/require.*--ui/);
+    for (const port of ["-1", "65536", "1.5", "1e2", "zero", ""])
+      expect(() => parse(["ui", "--port=" + port])).toThrow(/--port/);
+    for (const host of [
+      "https://example.com",
+      "foo/bar",
+      "localhost:123",
+      "host?query",
+      "[::2",
+      "local host",
+    ])
+      expect(() => parse(["ui", "--host=" + host])).toThrow(/--host/);
+    expect(() => parse(["status", "--ui"])).toThrow(/Unknown option/);
+  });
   it("validates pasted confirmation codes and callback URLs", () => {
     const token = "a".repeat(40);
     expect(isValidPastedInput(token, true)).toBe(true);

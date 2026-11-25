@@ -1,6 +1,8 @@
 import { fork } from "node:child_process";
 import { closeSync, openSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { isDaemonRunning, readRuntimeConnection } from "@cerium/backend/runtime";
 import { DEFAULT_RELAY_URL } from "@cerium/account";
 import { parse, help } from "./args.ts";
 import { manageService, serviceInstalled } from "./service.ts";
@@ -77,61 +79,100 @@ async function main() {
     const { accountCommand } = await import("./account.ts");
     await accountCommand(args.command, { ...args, relayUrl, channel, version });
   } else {
-    const { remoteUpdates, agentsWorking } = await import("./remoteUpdates.ts");
-    const log = process.env["CERIUM_HOST_SERVICE_LOG"];
-    const fd = log ? openSync(log, "a", 0o600) : undefined;
-    const backend = fork(
-      join(root, "dist", "backend.mjs"),
-      [...flags, "--headless", `--app-version=${version}`, `--migrations-dir=${join(root, "migrations")}`],
-      {
-        execArgv: [],
-        stdio: ["inherit", fd ?? "inherit", fd ?? "inherit", "ipc"],
-        windowsHide: true,
-      },
-    );
-    if (fd !== undefined) closeSync(fd);
-    let stopping = false;
-    let relaunch = false;
-    const stop = () => {
-      stopping = true;
-      if (backend.connected) backend.send("stop", () => {});
+    // A service may already hold the lock while its backend is still starting.
+    const attach =
+      args.command === "ui" &&
+      (readRuntimeConnection(args.dataDirectory) || isDaemonRunning(args.dataDirectory));
+    const ui = args.ui
+      ? await (await import("./localUi.ts")).startLocalUi({ directory: join(root, "ui"), ...args })
+      : undefined;
+    const announce = async () => {
+      if (!ui) return;
+      console.log(`Cerium UI ready at ${ui.url}`);
+      const { manualLogin, openBrowser } = await import("./account.ts");
+      if (!manualLogin(args.noBrowser, process.env, process.platform)) openBrowser(ui.url);
     };
-    let connection: { url: string; token: string } | undefined;
-    const updates = remoteUpdates({
-      root: installRoot,
-      version,
-      channel: channel === "nightly" ? channel : "stable",
-      working: () => (connection ? agentsWorking(connection) : Promise.resolve(true)),
-      restart: () => {
-        relaunch = true;
-        stop();
-      },
-      send: (updates) => {
-        if (backend.connected) backend.send({ type: "desktopUpdateState", updates }, () => {});
-      },
-    });
-    backend.on("message", (message) => {
-      if (
-        message &&
-        typeof message === "object" &&
-        "url" in message &&
-        typeof message.url === "string" &&
-        "token" in message &&
-        typeof message.token === "string"
-      ) {
-        connection = { url: message.url, token: message.token };
-      } else void updates.receive(message).catch((error) => console.error(error));
-    });
-    process.once("SIGINT", stop);
-    process.once("SIGTERM", stop);
-    backend.once("error", (error) => {
-      console.error(error.message);
-      process.exitCode = 1;
-    });
-    backend.once("exit", (code, signal) => {
-      void updates.close().catch((error) => console.error(error));
-      process.exitCode = relaunch ? 75 : stopping ? 0 : (code ?? (signal ? 1 : 0));
-    });
+    if (attach && ui) {
+      try {
+        const deadline = Date.now() + 30_000;
+        while (!readRuntimeConnection(args.dataDirectory)) {
+          if (!isDaemonRunning(args.dataDirectory) || Date.now() >= deadline)
+            throw new Error("The running Cerium host did not publish its connection.");
+          await delay(100);
+        }
+        await announce();
+        process.once("SIGINT", ui.close);
+        process.once("SIGTERM", ui.close);
+      } catch (error) {
+        ui.close();
+        throw error;
+      }
+      return;
+    }
+    try {
+      const { remoteUpdates, agentsWorking } = await import("./remoteUpdates.ts");
+      const log = process.env["CERIUM_HOST_SERVICE_LOG"];
+      const fd = log ? openSync(log, "a", 0o600) : undefined;
+      const backend = fork(
+        join(root, "dist", "backend.mjs"),
+        [...flags, "--headless", `--app-version=${version}`, `--migrations-dir=${join(root, "migrations")}`],
+        {
+          execArgv: [],
+          stdio: ["inherit", fd ?? "inherit", fd ?? "inherit", "ipc"],
+          windowsHide: true,
+        },
+      );
+      if (fd !== undefined) closeSync(fd);
+      let stopping = false;
+      let relaunch = false;
+      const stop = () => {
+        stopping = true;
+        if (backend.connected) backend.send("stop", () => {});
+      };
+      let connection: { url: string; token: string } | undefined;
+      const updates = remoteUpdates({
+        root: installRoot,
+        version,
+        channel: channel === "nightly" ? channel : "stable",
+        working: () => (connection ? agentsWorking(connection) : Promise.resolve(true)),
+        restart: () => {
+          relaunch = true;
+          stop();
+        },
+        send: (updates) => {
+          if (backend.connected) backend.send({ type: "desktopUpdateState", updates }, () => {});
+        },
+      });
+      backend.on("message", (message) => {
+        if (
+          message &&
+          typeof message === "object" &&
+          "url" in message &&
+          typeof message.url === "string" &&
+          "token" in message &&
+          typeof message.token === "string"
+        ) {
+          const starting = connection === undefined;
+          connection = { url: message.url, token: message.token };
+          if (starting && !stopping) void announce().catch((error) => console.error(error));
+        } else void updates.receive(message).catch((error) => console.error(error));
+      });
+      process.once("SIGINT", stop);
+      process.once("SIGTERM", stop);
+      backend.once("error", (error) => {
+        ui?.close();
+        console.error(error.message);
+        process.exitCode = 1;
+      });
+      backend.once("exit", (code, signal) => {
+        ui?.close();
+        void updates.close().catch((error) => console.error(error));
+        process.exitCode = relaunch ? 75 : stopping ? 0 : (code ?? (signal ? 1 : 0));
+      });
+    } catch (error) {
+      ui?.close();
+      throw error;
+    }
   }
 }
 

@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 const root = resolve(import.meta.dirname, "..");
 const pointer = join(root, "current-version");
 process.env.CERIUM_HOST_INSTALL_ROOT = root;
-const daemon = process.argv[2] === "run";
+const daemon = process.argv[2] === "run" || process.argv[2] === "ui";
 let child,
   stopping = false;
 for (const signal of ["SIGTERM", "SIGINT"])

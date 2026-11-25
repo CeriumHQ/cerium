@@ -3,7 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ComponentType } from "react";
 
 import { shellBridge } from "../../backend/shell.ts";
-import { WEB } from "../../backend/target.ts";
+import { DICTATION, WEB } from "../../backend/target.ts";
 import { SlidingHighlight } from "../../components/SlidingHighlight.tsx";
 import { SearchBar } from "../../components/ui/SearchBar.tsx";
 import type { HarnessIndicator } from "../threads/Sidebar.tsx";
@@ -85,7 +85,7 @@ const groups: ReadonlyArray<{ readonly label: string; readonly pages: ReadonlyAr
         WEB || window.cerium?.testNotification !== undefined,
       ),
       ...page("keyboard", "Keyboard", "Send key, autocomplete, shortcuts", settingsGlyphs.keyboard),
-      ...page("dictation", "Dictation", "Language and speech model", settingsGlyphs.dictation, desktop),
+      ...page("dictation", "Dictation", "Language and speech model", settingsGlyphs.dictation, DICTATION),
       ...page(
         "updates",
         "Updates",

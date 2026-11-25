@@ -1,8 +1,9 @@
 import { parseArgs } from "node:util";
 import { homedir } from "node:os";
+import { isIP } from "node:net";
 import { join, resolve } from "node:path";
 
-export const commands = ["login", "logout", "run", "status", "service", "update"] as const;
+export const commands = ["login", "logout", "run", "ui", "status", "service", "update"] as const;
 const actions = ["install", "uninstall", "start", "stop", "restart", "logs"] as const;
 type Command = (typeof commands)[number];
 export type ServiceAction = (typeof actions)[number];
@@ -13,6 +14,9 @@ const definitions = {
   "relay-url": { type: "string" },
   name: { type: "string" },
   "no-browser": { type: "boolean" },
+  ui: { type: "boolean" },
+  port: { type: "string" },
+  host: { type: "string" },
   channel: { type: "string" },
   version: { type: "string" },
   json: { type: "boolean" },
@@ -20,10 +24,12 @@ const definitions = {
   follow: { type: "boolean", short: "f" },
 } as const;
 
-const options: Record<Command, (keyof typeof definitions)[]> = {
+const hostOptions = ["data-dir", "relay-url", "name", "channel", "port", "host", "no-browser"] as const;
+const options: Record<Command, readonly (keyof typeof definitions)[]> = {
   login: ["name", "no-browser", "data-dir", "relay-url"],
   logout: ["data-dir", "relay-url"],
-  run: ["data-dir", "relay-url", "name", "channel"],
+  run: [...hostOptions, "ui"],
+  ui: hostOptions,
   status: ["data-dir", "relay-url", "json"],
   service: ["data-dir", "relay-url", "name", "channel", "follow"],
   update: ["channel", "version", "check"],
@@ -33,7 +39,8 @@ export const help = `Usage: cerium-host <command> [options]
 
   login    [--name <label>] [--no-browser] [--data-dir <dir>] [--relay-url <url>]
   logout   [--data-dir <dir>] [--relay-url <url>]
-  run      [--name <label>] [--channel stable|nightly|dev] [--data-dir <dir>] [--relay-url <url>]
+  run      [--ui [--port <n>] [--host <addr>] [--no-browser]] [--name <label>] [--channel stable|nightly|dev] [--data-dir <dir>] [--relay-url <url>]
+  ui       [--port <n>] [--host <addr>] [--no-browser] [--data-dir <dir>] [--relay-url <url>] [--name <label>] [--channel stable|nightly|dev]
   status   [--json] [--data-dir <dir>] [--relay-url <url>]
   service  install|uninstall|start|stop|restart|logs [-f|--follow] [--data-dir <dir>] [--relay-url <url>] [--name <label>]
   update   [--channel stable|nightly] [--version <v>] [--check]
@@ -56,6 +63,9 @@ export function parse(argv: string[]) {
     throw new Error(`Choose a service action: ${actions.join(", ")}.`);
   const allowed = Object.fromEntries(options[command].map((key) => [key, definitions[key]]));
   const { values } = parseArgs({ args: rest, options: allowed, strict: true });
+  const ui = command === "ui" || values["ui"] === true;
+  if (command === "run" && !ui && ["port", "host", "no-browser"].some((key) => key in values))
+    throw new Error("--port, --host and --no-browser require cerium-host run --ui.");
   if (values["follow"] === true && action !== "logs")
     throw new Error("--follow is only supported with cerium-host service logs.");
   const string = (key: keyof typeof definitions) => {
@@ -65,6 +75,18 @@ export function parse(argv: string[]) {
     return value;
   };
   const channel = string("channel");
+  const port = string("port");
+  if (port !== undefined && (!/^\d+$/.test(port) || Number(port) > 65535))
+    throw new Error("--port must be an integer between 0 and 65535.");
+  let host = string("host") ?? "127.0.0.1";
+  if (host.startsWith("[") && host.endsWith("]") && isIP(host.slice(1, -1)) === 6) host = host.slice(1, -1);
+  if (
+    host.includes("%") ||
+    (!isIP(host) &&
+      (host.length > 253 ||
+        !host.split(".").every((label) => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(label))))
+  )
+    throw new Error("--host must be an IP address or hostname.");
   if (
     channel &&
     !oneOf<Channel>(command === "update" ? ["stable", "nightly"] : ["stable", "nightly", "dev"], channel)
@@ -82,6 +104,9 @@ export function parse(argv: string[]) {
   }
   return {
     command,
+    ui,
+    host,
+    port: port === undefined ? undefined : Number(port),
     action: oneOf(actions, action) ? action : undefined,
     dataDirectory: resolve(string("data-dir") ?? join(homedir(), ".cerium")),
     relayUrl,
