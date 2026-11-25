@@ -14,8 +14,53 @@ permissions:
   contents: read
 
 jobs:
+  # Build the platform-independent local browser UI once on the fastest runner so the 6 target
+  # matrix jobs skip redundant Vite + React Compiler builds.
+  build-ui:
+    name: CLI UI
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          filter: "cerium @cerium/ui"
+      - id: react-compiler-cache
+        uses: ./.github/actions/react-compiler-cache
+        with:
+          mode: local-ui
+      - name: Build the local browser UI
+        run: bun run --cwd apps/ui build:local
+        env:
+          CERIUM_VERSION: ${{ inputs.version }}
+          CERIUM_REACT_COMPILER_CACHE: ${{ steps.react-compiler-cache.outputs.file }}
+      - name: Save the React compiler cache
+        if: steps.react-compiler-cache.outputs.save-key != ''
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.react-compiler-cache.outputs.file }}
+          key: ${{ steps.react-compiler-cache.outputs.save-key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-ui-${{ inputs.version }}
+          path: apps/ui/dist-local
+          if-no-files-found: error
+          retention-days: 1
+
   package:
     name: CLI (${{ matrix.target }})
+    needs: build-ui
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -39,7 +84,13 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           filter: "cerium @cerium/host"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cli-ui-${{ inputs.version }}
+          path: ${{ runner.temp }}/cli-ui
       - run: bun run --cwd apps/cli build
+        env:
+          CERIUM_CLI_UI_DIR: ${{ runner.temp }}/cli-ui
       - name: Package the native host
         env:
           VERSION: ${{ inputs.version }}
@@ -78,6 +129,11 @@ jobs:
           & ./apps/site/public/install.ps1 -Version $env:VERSION
           $reported = & cerium-host.cmd --version
           if ($LASTEXITCODE -ne 0 -or $reported -ne $env:VERSION) { throw "Installed host reports $reported" }
+      - name: Attest build provenance
+        if: inputs.keep
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/cli-release/cerium-host-${{ inputs.version }}-${{ matrix.target }}.${{ startsWith(matrix.target, 'win32-') && 'zip' || 'tar.gz' }}.sha256
       - if: inputs.keep
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

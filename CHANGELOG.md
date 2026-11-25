@@ -6,6 +6,12 @@ All notable changes to Cerium are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `cerium-host ui` (and `cerium-host run --ui`) serves the full Cerium workspace locally in your browser on `127.0.0.1` with no cloud account and no Electron installer—attaching automatically to a running local daemon or starting one on demand, protected by a one-time bootstrap token and `SameSite=Strict` session cookie.
+- Linux desktop releases now ship native `.deb` (Ubuntu/Debian) and `.rpm` (Fedora/RHEL) packages alongside the AppImage, and every shipped desktop package and CLI archive includes a verifiable GitHub SLSA build provenance attestation (`gh attestation verify <file> -R CeriumHQ/cerium`).
+- The website gains a dedicated `/remote/` landing page explaining remote phone and browser control before the `/app/` sign-in screen, plus rewritten copy across the homepage, downloads page, and README.
+
 ### Fixed
 
 - GitHub Copilot's fast mode is offered as a speed. Copilot has no speed switch of its own: a model's fast mode sits in its model picker as a model of its own, named with `-fast` (`claude-opus-4.8-fast`, in preview since June). The catalog now folds each `-fast` row into its model's speeds, so the model menu offers Standard and Fast for it, a speed picked mid-thread switches the session's model id, and the roster can pin it. Before, the fast row showed as a separate model and picking Fast was never offered.

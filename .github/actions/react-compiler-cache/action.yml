@@ -3,7 +3,7 @@ description: Restores UI transforms for main and its PRs; main pushes name a dai
 
 inputs:
   mode:
-    description: The UI build mode, desktop or web.
+    description: The UI build mode, desktop, web, or local-ui.
     required: true
 
 outputs:

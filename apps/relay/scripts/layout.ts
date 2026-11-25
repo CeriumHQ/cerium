@@ -28,6 +28,8 @@ const LATEST = "https://github.com/CeriumHQ/cerium/releases/latest";
 const downloads = (version: string): ReadonlyArray<readonly [string, string]> => [
   ["", `Cerium-Setup-${version}-x64.exe`],
   ["/linux", `Cerium-${version}-x86_64.AppImage`],
+  ["/deb", `cerium_${version}_amd64.deb`],
+  ["/rpm", `cerium-${version}.x86_64.rpm`],
   ["/mac", `Cerium-${version}-arm64.dmg`],
 ];
 
@@ -36,8 +38,8 @@ export const isNightly = (version: string): boolean => version.includes("-nightl
 
 /**
  * The relay's `_redirects`: `/download` fetches the Windows installer of the newest stable release,
- * with Linux x64 AppImage and Apple silicon disk image redirects alongside it.
- * Nightlies deploy the relay too but are for people who pick
+ * with Linux x64 packages (AppImage, `.deb`, `.rpm`) and Apple silicon disk image redirects
+ * alongside it. Nightlies deploy the relay too but are for people who pick
  * that channel, so the website never offers one: a stable deploy names its own version, a nightly's
  * the newest stable scripts/builds.ts found, and where there is none, the downloads go to the
  * releases page's latest stable.

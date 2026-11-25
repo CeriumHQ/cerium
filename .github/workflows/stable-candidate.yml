@@ -64,6 +64,8 @@ jobs:
     uses: ./.github/workflows/stable-build.yml
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     with:
       commit: ${{ needs.plan.outputs.commit }}
       version: ${{ needs.plan.outputs.version }}

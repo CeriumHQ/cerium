@@ -132,7 +132,14 @@ function packageNames(platform: string) {
       return { files: [`${label}-arm64.dmg`, zip, `${zip}.blockmap`], update: "latest-mac.yml" };
     }
     case "Linux-X64":
-      return { files: [`${label}-x86_64.AppImage`], update: "latest-linux.yml" };
+      return {
+        files: [
+          `${label}-x86_64.AppImage`,
+          `cerium_${version()}_amd64.deb`,
+          `cerium-${version()}.x86_64.rpm`,
+        ],
+        update: "latest-linux.yml",
+      };
     default:
       throw new Error(`Unsupported package target: ${platform}`);
   }

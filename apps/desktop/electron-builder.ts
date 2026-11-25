@@ -10,6 +10,13 @@ const version = process.env["CERIUM_VERSION"];
 const nightly = version?.includes("-nightly.") === true;
 const checkOnly = process.env["CERIUM_CHECK_ONLY"] === "true";
 /**
+ * Packed fast for runs that only check the packaging (.github/actions/package).
+ * electron-builder applies ELECTRON_BUILDER_COMPRESSION_LEVEL to its 7z archives and disk images
+ * only, so the .deb and .rpm, which it otherwise packs with xz, take gzip here: a few times faster,
+ * somewhat larger, and installed the same way.
+ */
+const fastPacking = process.env["ELECTRON_BUILDER_COMPRESSION_LEVEL"] !== undefined;
+/**
  * A Developer ID certificate to sign the Mac app with (CSC_LINK, set by the release workflows when
  * the repository has one), which also has it notarized when APPLE_API_KEY and its ID and issuer are
  * set. Without one the app is signed ad hoc: it runs on Apple silicon, the user lets it open once in
@@ -112,18 +119,48 @@ export default {
     uninstallerSidebar: "build/installerSidebar.bmp",
     installerHeader: "build/installerHeader.bmp",
   },
-  // The Linux release ships a self-updating AppImage.
+  // One AppImage runs on every distribution and updates itself in place; the .deb (Ubuntu, Debian)
+  // and .rpm (Fedora, RHEL) install to /opt/Cerium with the system's package manager, which also
+  // installs their updates (src/updater.ts). Their desktop entry is what launchers and docks know
+  // Cerium by, and their install script sets Chromium's sandbox up, with an AppArmor profile on
+  // Ubuntu 24.04 and later.
   linux: {
-    target: ["AppImage"],
+    target: ["AppImage", "deb", "rpm"],
     icon: "build/icon.png",
     category: "Development",
     executableName: "cerium",
     syncDesktopName: true,
     synopsis: "One thread, every agent",
-    description: "Runs Claude Code, Codex, Cursor and OpenCode side by side.",
+    description:
+      "Runs Claude Code, Codex, Cursor, OpenCode, Muse Code, Antigravity, GitHub Copilot, Grok Build, and Devin together in one thread.",
     maintainer: "CeriumHQ",
   },
   appImage: { artifactName: "Cerium-${version}-${arch}.${ext}" },
+  // Named the way each system's own packages are: cerium_1.2.0_amd64.deb, cerium-1.2.0.x86_64.rpm,
+  // which the relay's download links name too (apps/relay/scripts/layout.ts). Their dependencies are
+  // electron-builder's own, with the sound and GPU buffer libraries Electron also links against,
+  // which a minimal install lacks.
+  deb: {
+    artifactName: "cerium_${version}_${arch}.${ext}",
+    packageCategory: "devel",
+    ...(fastPacking ? { compression: "gz" } : {}),
+    depends: [
+      ...["libgtk-3-0", "libnotify4", "libnss3", "libxss1", "libxtst6", "xdg-utils", "libatspi2.0-0"],
+      ...["libuuid1", "libsecret-1-0", "libasound2", "libgbm1"],
+    ],
+  },
+  // Every Electron app ships the same Chromium libraries, and Fedora's rpm links each binary's build
+  // id under /usr/lib/.build-id, where two such apps would claim the same link and refuse to install
+  // side by side.
+  rpm: {
+    artifactName: "cerium-${version}.${arch}.${ext}",
+    fpm: ["--rpm-rpmbuild-define=_build_id_links none"],
+    ...(fastPacking ? { compression: "gzip" } : {}),
+    depends: [
+      ...["gtk3", "libnotify", "nss", "libXScrnSaver", "(libXtst or libXtst6)", "xdg-utils", "at-spi2-core"],
+      ...["(libuuid or libuuid1)", "(alsa-lib or libasound2)", "(mesa-libgbm or libgbm1)"],
+    ],
+  },
   // The disk image is the installer. The updater downloads the ZIP.
   mac: {
     target: ["dmg", "zip"],

@@ -228,6 +228,10 @@ jobs:
       ${{ !cancelled() && needs.plan.outputs.publish == 'true' &&
       (needs.promote.result == 'skipped' ||
       (needs.promote.result == 'success' && needs.promote.outputs.fallback == 'true')) }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/stable-build.yml
     with:
       commit: ${{ needs.plan.outputs.commit }}
@@ -361,12 +365,14 @@ jobs:
       - if: steps.credentials.outputs.configured == 'true'
         uses: ./.github/actions/setup
         with:
-          filter: "cerium @cerium/host"
+          filter: "cerium @cerium/ui @cerium/host"
       - name: Stage the public npm package
         if: steps.credentials.outputs.configured == 'true'
         env:
           CERIUM_VERSION: ${{ needs.plan.outputs.version }}
-        run: bun run --cwd apps/cli build:npm
+        run: |
+          bun run --cwd apps/ui build:local
+          CERIUM_CLI_UI_DIR="$GITHUB_WORKSPACE/apps/ui/dist-local" bun run --cwd apps/cli build:npm
       - name: Publish the stable version
         if: steps.credentials.outputs.configured == 'true'
         working-directory: apps/cli/out/npm

@@ -20,6 +20,8 @@ jobs:
     permissions:
       contents: write
       pull-requests: read
+      id-token: write
+      attestations: write
     concurrency:
       group: ${{ github.event_name == 'push' && 'ci-push-main' || format('ci-manual-{0}', github.run_id) }}
       cancel-in-progress: true

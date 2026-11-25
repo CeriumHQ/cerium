@@ -309,6 +309,10 @@ jobs:
     name: Package the headless CLI
     needs: plan
     if: ${{ needs.plan.outputs.package == 'true' }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     uses: ./.github/workflows/package-cli.yml
     with:
       commit: ${{ github.sha }}
@@ -324,6 +328,8 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -335,6 +341,7 @@ jobs:
         with:
           version: ${{ needs.plan.outputs.version }}
           release: ${{ needs.plan.outputs.release }}
+          attest: ${{ needs.plan.outputs.release != '' }}
           github-token: ${{ github.token }}
           compression: ${{ needs.plan.outputs.release != '' && 'maximum' || 'fast' }}
           # Only a push's nightly reports crashes; a pull request's packages only check the packaging.
@@ -348,6 +355,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -359,6 +368,7 @@ jobs:
         with:
           version: ${{ needs.plan.outputs.version }}
           release: ${{ needs.plan.outputs.release }}
+          attest: ${{ needs.plan.outputs.release != '' }}
           github-token: ${{ github.token }}
           compression: ${{ needs.plan.outputs.release != '' && 'maximum' || 'fast' }}
           # Only a push's nightly reports crashes; a pull request's packages only check the packaging.
@@ -372,6 +382,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -383,6 +395,7 @@ jobs:
         with:
           version: ${{ needs.plan.outputs.version }}
           release: ${{ needs.plan.outputs.release }}
+          attest: ${{ needs.plan.outputs.release != '' }}
           github-token: ${{ github.token }}
           compression: ${{ needs.plan.outputs.release != '' && 'maximum' || 'fast' }}
           # Only a push's nightly reports crashes; a pull request's packages only check the packaging.

@@ -41,9 +41,10 @@ const subjectPattern = /^([a-z]+)(?:\([^)]*\))?(!)?: /;
 const shippingTypes = new Set(["build", "feat", "fix", "perf", "refactor", "revert", "style"]);
 
 const unsignedNote = [
-  "The Windows installer is unsigned for now, so Windows SmartScreen asks before running it (More info → Run anyway).",
-  "On Linux, download the AppImage, make it executable (`chmod +x Cerium-*.AppImage`) and run it; it needs FUSE 2 (`libfuse2`, `libfuse2t64` on Ubuntu 24.04 and later).",
-  "On an Apple silicon Mac, open the arm64 disk image and drag Cerium into Applications. Until the app is notarized, macOS asks before its first start: try opening it once, then choose Open Anyway in System Settings → Privacy & Security.",
+  "The Windows installer is unsigned for now, so Windows SmartScreen asks before running it (More info → Run anyway). Or run `cerium-host ui` to open Cerium locally in your browser without a desktop installer.",
+  "On Linux, install the `.deb` (Ubuntu/Debian) or `.rpm` (Fedora/RHEL), or download the AppImage, make it executable (`chmod +x Cerium-*.AppImage`) and run it (needs `libfuse2` / `libfuse2t64` on Ubuntu 24.04+).",
+  "On an Apple silicon Mac, open the arm64 disk image and drag Cerium into Applications. Until the app is notarized, macOS asks before its first start: try opening it once, then choose Open Anyway in System Settings → Privacy & Security (or run `xattr -cr /Applications/Cerium.app`).",
+  "Verify any release binary or CLI archive with `gh attestation verify <file> -R CeriumHQ/cerium`.",
 ].join("\n\n");
 
 export const parseTag = (tag: string): Version | undefined => {

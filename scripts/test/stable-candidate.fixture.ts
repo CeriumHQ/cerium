@@ -287,7 +287,12 @@ function runFixture() {
     console.log("Preparation requires two quiet hours, the successful nightly publisher, and ad hoc config.");
 
     const native = [
-      ["Linux", "X64", "latest-linux.yml", [`Cerium-${version}-x86_64.AppImage`]],
+      [
+        "Linux",
+        "X64",
+        "latest-linux.yml",
+        [`Cerium-${version}-x86_64.AppImage`, `cerium_${version}_amd64.deb`, `cerium-${version}.x86_64.rpm`],
+      ],
       [
         "Windows",
         "X64",
@@ -403,7 +408,7 @@ function runFixture() {
     assert.equal(published.draft, false);
     assert.equal(published.tag_name, `v${version}`);
     assert.equal(published.body, "The current release notes.\n");
-    assert.equal(published.assets.length, 11 + hostAssets(version).length);
+    assert.equal(published.assets.length, 13 + hostAssets(version).length);
     const publicAssets = new Map(published.assets.map((asset) => [asset.name, asset]));
     for (const name of hostAssets(version)) assert.ok(publicAssets.has(name));
     assert.ok(publicAssets.has(`cerium-dictation-${version}.wasm`));
