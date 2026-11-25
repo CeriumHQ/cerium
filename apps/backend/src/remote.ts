@@ -1,6 +1,6 @@
 import { Account, CLOSE_UNREACHABLE, openTunnel, unreachableReason, type RelayEvent } from "@cerium/account";
 import { DeviceId, FrameJoiner, framePieces, type ChannelId, type TunnelAddress } from "@cerium/protocol";
-import { TUNNEL_HELLO } from "@cerium/rpc";
+import { RPC_TUNNEL } from "@cerium/rpc";
 import { Effect, Layer, Option, PubSub, Queue, Schema, Semaphore, Stream } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { NetAddress } from "effect/net";
@@ -170,7 +170,7 @@ const pipe = Effect.gen(function* () {
     state.connection === "online" &&
     state.devices.some((device) => device.id === machine && device.online && device.kind === "desktop");
   if (!reachable) return HttpServerResponse.text(unreachableReason.offline, { status: 503 });
-  const opened = yield* openTunnel(account, machine, { hello: TUNNEL_HELLO }).pipe(Effect.result);
+  const opened = yield* openTunnel(account, machine, RPC_TUNNEL).pipe(Effect.result);
   if (opened._tag === "Failure") return HttpServerResponse.text(unreachableReason.silent, { status: 503 });
 
   const socket = yield* Effect.orDie(request.upgrade);

@@ -5,7 +5,7 @@ import {
   openTunnel,
   refuseEffortRouterKey,
 } from "@cerium/account";
-import { DeviceRpcs, MachineRpcs, TUNNEL_HELLO } from "@cerium/rpc";
+import { DeviceRpcs, MachineRpcs, RPC_TUNNEL } from "@cerium/rpc";
 import { Effect, Layer, Schedule, Schema, Stream } from "effect";
 import { Atom, AtomRpc, type AtomRegistry } from "effect/reactivity";
 import { RpcClient, RpcSerialization, RpcTest } from "effect/rpc";
@@ -87,7 +87,7 @@ const openSocket = (target: Target) =>
 const openTunnelSocket = Effect.gen(function* () {
   const machine = drivenMachine();
   if (machine === undefined) return yield* openFailed("No computer is chosen.");
-  return yield* openTunnel(yield* Account, machine.id, { hello: TUNNEL_HELLO });
+  return yield* openTunnel(yield* Account, machine.id, RPC_TUNNEL);
 });
 
 /**

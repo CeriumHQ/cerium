@@ -136,6 +136,9 @@ export const MIN_RPC_VERSION = 1;
  */
 export const TUNNEL_HELLO = JSON.stringify(RpcMessage.constPing);
 
+/** A partial reply from the machine can answer a pending liveness check while its data keeps arriving. */
+export const RPC_TUNNEL = { hello: TUNNEL_HELLO, progressPong: JSON.stringify(RpcMessage.constPong) };
+
 export { CeriumError };
 
 /** An artifact as the artifacts panel lists it: its page and where in which thread it was drawn. */

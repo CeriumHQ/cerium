@@ -1,6 +1,6 @@
 import { Account, openTunnel } from "@cerium/account";
 import { DeviceId } from "@cerium/protocol";
-import { MachineRpcs, TUNNEL_HELLO, MEDIA_RANGE_RPC_VERSION } from "@cerium/rpc";
+import { MachineRpcs, RPC_TUNNEL, MEDIA_RANGE_RPC_VERSION } from "@cerium/rpc";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import { Socket } from "effect/socket";
 import { Effect, Layer, Option, Schema, Stream } from "effect";
@@ -63,10 +63,7 @@ const serve = Effect.gen(function* () {
     // Bind the RPC client and its tunnel to the HTTP request (including its streaming body).
     const transport = RpcClient.layerProtocolSocket().pipe(
       Layer.provide(
-        Layer.effect(
-          Socket.Socket,
-          Socket.fromWebSocket(openTunnel(account, id.value, { hello: TUNNEL_HELLO })),
-        ),
+        Layer.effect(Socket.Socket, Socket.fromWebSocket(openTunnel(account, id.value, RPC_TUNNEL))),
       ),
       Layer.provide(RpcSerialization.layerJson),
     );

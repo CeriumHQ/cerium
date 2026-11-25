@@ -45,6 +45,8 @@ export interface TunnelOptions {
    * is there rather than that a frame could be sent.
    */
   readonly hello?: string;
+  /** Answers a subsequent hello when another piece proves the machine is still sending its reply. */
+  readonly progressPong?: string;
 }
 
 const openFailed = (reason: string, kind: "Unknown" | "Timeout" = "Unknown") =>
@@ -150,12 +152,16 @@ export const openTunnel = (
       Effect.ignore,
     );
 
+    let greeted = options?.hello === undefined;
+    let pingPending = false;
     const tunnel = new TunnelChannel(
-      (data) => Queue.offerUnsafe(outgoing, data),
+      (data) => {
+        if (greeted && data === options?.hello) pingPending = true;
+        Queue.offerUnsafe(outgoing, data);
+      },
       () => Effect.runFork(sendClose),
     );
     const answered = yield* Deferred.make<void, Socket.SocketError>();
-    let greeted = options?.hello === undefined;
     tunnel.addEventListener(
       "close",
       (event) => Deferred.doneUnsafe(answered, Exit.fail(openFailed(String(event.reason)))),
@@ -197,7 +203,16 @@ export const openTunnel = (
             host ??= event.from.connection;
             if (event.more !== undefined) piecewise = true;
             const frame = joiner.add(event.data, event.more);
-            if (frame === undefined) break;
+            if (frame === undefined) {
+              // The real pong queues behind the whole reply. A newly arrived piece on this channel
+              // already proves the machine is reachable, even on a slow multi-megabyte transfer.
+              if (pingPending && options?.progressPong !== undefined) {
+                pingPending = false;
+                tunnel.received(options.progressPong);
+              }
+              break;
+            }
+            pingPending = false;
             if (greeted) tunnel.received(frame);
             else {
               greeted = true;

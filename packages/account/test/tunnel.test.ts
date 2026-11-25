@@ -9,8 +9,11 @@ import {
   type DeviceMessage,
   type TunnelMessage,
 } from "@cerium/protocol";
+import { MachineRpcs, RPC_TUNNEL } from "@cerium/rpc";
 import { assert, describe, it } from "@effect/vitest";
-import { Duration, Effect, Exit, Fiber, PubSub, SubscriptionRef } from "effect";
+import { Duration, Effect, Exit, Fiber, Layer, PubSub, SubscriptionRef } from "effect";
+import { RpcClient, RpcSerialization } from "effect/rpc";
+import { Socket } from "effect/socket";
 import { TestClock } from "effect/testing";
 
 import type { Account, RelayEvent } from "../src/account.ts";
@@ -153,6 +156,43 @@ describe("a tunnel's frames in pieces", () => {
           [true, true, false],
         );
         assert.strictEqual(pieces.map((piece) => piece.data).join(""), big);
+      }),
+    ),
+  );
+
+  it.effect("finishes an image reply whose pieces keep arriving past the RPC heartbeat timeout", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { account, sent, relay } = yield* fakeAccount("online");
+        const transport = RpcClient.layerProtocolSocket({ pingTimeout: "15 seconds" }).pipe(
+          Layer.provide(RpcSerialization.layerJson),
+          Layer.provide(
+            Layer.effect(Socket.Socket, Socket.fromWebSocket(openTunnel(account, desk, RPC_TUNNEL))),
+          ),
+        );
+        const request = yield* RpcClient.make(MachineRpcs).pipe(
+          Effect.flatMap((client) => client.ReadImage({ path: "/tmp/preview.png" })),
+          Effect.provide(transport),
+          Effect.forkScoped,
+        );
+        yield* until(() => sent.length > 0);
+        yield* relay({ ...answer(JSON.stringify({ _tag: "Pong" })), more: false });
+        yield* until(() =>
+          sent.some((message) => message._tag === "Send" && message.data.includes("ReadImage")),
+        );
+        const call = sent.find((message) => message._tag === "Send" && message.data.includes("ReadImage"));
+        assert(call?._tag === "Send");
+        const image = { mediaType: "image/png", data: "a".repeat(6 * TUNNEL_PIECE) };
+        const reply = JSON.stringify({
+          _tag: "Exit",
+          requestId: JSON.parse(call.data).id,
+          exit: { _tag: "Success", value: image },
+        });
+        for (const piece of framePieces(reply, true)) {
+          yield* TestClock.adjust("4 seconds");
+          yield* relay({ ...answer(piece.data), more: piece.more });
+        }
+        assert.deepStrictEqual(yield* Fiber.join(request), image);
       }),
     ),
   );

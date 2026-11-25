@@ -4,34 +4,29 @@ import { Effect, Schedule } from "effect";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 
 import { Backend, connectionEpochAtom } from "./client.ts";
+import { machineAtom } from "./machine.ts";
 
 // The user's files as the message box and transcript need them: what `@` and `$` offer, and images.
 
-/** An image file as a data URL, read through the backend. Kept a while after it scrolls away. */
-export const imageAtom = Atom.family((path: string) =>
+/** Successful image reads stay cached. A transport failure retries when the connection changes. */
+const cachedImage = (source: string | ToolImageRef) =>
   Backend.runtime
-    .atom(
-      Backend.use((client) => client("ReadImage", { path })).pipe(
+    .atom((get) => {
+      get(machineAtom);
+      return Backend.use((client) =>
+        typeof source === "string" ? client("ReadImage", { path: source }) : client("ToolImage", source),
+      ).pipe(
+        Effect.tapErrorTag("RpcClientError", () => Effect.sync(() => get(connectionEpochAtom))),
         Effect.map(({ mediaType, data }) => `data:${mediaType};base64,${data}`),
-      ),
-    )
-    .pipe(Atom.setIdleTTL("5 minutes")),
-);
-
-/**
- * An image a thread's history left out of a tool's output, read on its own; keyed by its
- * `ToolImageRef` as JSON. Kept a while after it scrolls away.
- */
-export const toolImageAtom = Atom.family((key: string) => {
-  const { threadId, callId, index } = JSON.parse(key) as ToolImageRef;
-  return Backend.runtime
-    .atom(
-      Backend.use((client) => client("ToolImage", { threadId, callId, index })).pipe(
-        Effect.map(({ mediaType, data }) => `data:${mediaType};base64,${data}`),
-      ),
-    )
+      );
+    })
     .pipe(Atom.setIdleTTL("5 minutes"));
-});
+
+/** An image file as a data URL, read through the backend. Kept a while after it scrolls away. */
+export const imageAtom = Atom.family((path: string) => cachedImage(path));
+
+/** An image omitted from a tool's history, keyed by its `ToolImageRef` as JSON. */
+export const toolImageAtom = Atom.family((key: string) => cachedImage(JSON.parse(key) as ToolImageRef));
 
 /**
  * A local file an artifact names, and how it is read: an image from anywhere, or a data file under
