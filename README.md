@@ -11,8 +11,9 @@
 <h3>One thread. Every agent.</h3>
 
 <p>
-  Local-first desktop app for running Claude Code, Codex, Cursor, OpenCode, Muse Code,
-  Antigravity, GitHub Copilot, Grok Build, and Devin together on the plans you already pay for.
+  Local-first desktop app and headless host CLI for running Claude Code, Codex, Cursor, OpenCode,
+  Muse Code, Antigravity, GitHub Copilot, Grok Build, and Devin together on the plans you already
+  pay for.
 </p>
 
 <p>
@@ -23,6 +24,7 @@
 
 <p>
   <a href="#install"><b>Install</b></a> ·
+  <a href="#headless-cli"><b>Headless CLI</b></a> ·
   <a href="https://cerium.nonlooped.xyz">Website</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="#build-from-source">Build from source</a>
@@ -46,7 +48,7 @@ Every coding agent has strengths. Instead of juggling terminals or routing throu
 - **Automations & CI recovery** — Start threads on a schedule, on GitHub events, or automatically when CI fails — pulling failed logs, fixing the break, and pushing again.
 - **Git, GitHub & checkpoints** — Durable git worktrees per thread, inline staging and commits, PR and issue workflows, and turn-level checkpoints that restore both conversation and files.
 - **Terminals, preview & computer use** — Per-thread shells, an inspectable browser preview agents can drive (element picking, viewports, light/dark), and opt-in cross-harness computer use with live per-agent cursors.
-- **Phone & remote access** — Optional sign-in syncs desktop threads to the web app and phone, with push notifications when an agent finishes or needs approval.
+- **Headless host & remote access** — Run Cerium 24/7 on a Linux, macOS, or Windows server with [`cerium-host`](#headless-cli) (x64 & ARM64, Node 24 bundled) and drive it from the web app, phone, or desktop app, with SSH-ready sign-in, background services, remote updates, and push notifications.
 - **Daily ergonomics** — Thread forking, `/btw` side questions, split panes, local Whisper dictation, `cerium` CLI, remote MCP server, a shared Hub for MCP servers, skills, and project instructions, and session import from Antigravity, Claude Code, Codex, Devin, GitHub Copilot, Grok Build, Muse, and OpenCode.
 
 <p align="center">
@@ -89,17 +91,19 @@ Install any of these locally and sign in as usual — Cerium detects them automa
 
 ```mermaid
 flowchart LR
-  UI["Cerium UI<br/>(React)"] <-- "RPC over WebSocket" --> Backend["Cerium backend<br/>(Effect)"]
+  UI["Cerium UI<br/>(Desktop or Web)"] <-- "RPC over WebSocket / Relay" --> Backend["Cerium backend<br/>(Desktop or cerium-host)"]
   Backend --> Store[("SQLite<br/>event log")]
   Backend --> Harnesses["Local harnesses<br/>(Claude, Codex, Cursor, OpenCode,<br/>Muse, Antigravity, Copilot, Grok, Devin)"]
   Harnesses <-. "MCP bus:<br/>spawn, message, stop" .-> Backend
 ```
 
-Adapters normalize each harness's stream into one append-only SQLite event log. Cerium runs no agent loop of its own: agents coordinate strictly through an MCP server injected into each session, keeping every subagent visible in the thread.
+Adapters normalize each harness's stream into one append-only SQLite event log. Cerium runs no agent loop of its own: agents coordinate strictly through an MCP server injected into each session, keeping every subagent visible in the thread. The same backend runs inside the desktop app or standalone via `cerium-host`.
 
 </details>
 
 ## Install
+
+### Desktop app
 
 Download the [latest stable release](https://github.com/CeriumHQ/cerium/releases/latest) (or via [cerium.nonlooped.xyz/downloads](https://cerium.nonlooped.xyz/downloads/)):
 
@@ -108,6 +112,36 @@ Download the [latest stable release](https://github.com/CeriumHQ/cerium/releases
 - **Linux (x64)** — `chmod +x Cerium-<version>-x86_64.AppImage` and launch _(requires FUSE 2: `libfuse2`, or `libfuse2t64` on Ubuntu 24.04+)_.
 
 Nightly pre-releases are also published on [Releases](https://github.com/CeriumHQ/cerium/releases) for every change on `main`. Switch update channels anytime in **Settings → Updates**.
+
+### Headless CLI
+
+Run Cerium on a Linux, macOS, or Windows server, home workstation, or VPS (x64 & ARM64) and connect from the web app, phone, or desktop app. The standalone installer bundles Node 24 and verifies SHA-256 checksums:
+
+```sh
+# Linux & macOS (x64, ARM64)
+curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh
+```
+
+```powershell
+# Windows PowerShell (x64, ARM64)
+irm https://cerium.nonlooped.xyz/install.ps1 | iex
+```
+
+Or install from npm (requires Node 24.11+):
+
+```sh
+npm install -g @cerium/host
+```
+
+Then sign in and install the background service (`systemd` on Linux, `launchd` on macOS, scheduled task on Windows):
+
+```sh
+cerium-host login --name "Home server"
+cerium-host service install
+cerium-host status
+```
+
+Over SSH, `cerium-host login` automatically uses the manual code handoff (`--no-browser`). Update anytime with `cerium-host update` (or remotely from **Settings → Updates**), pass `--nightly` to the installer for nightly builds, or launch the desktop app on the same machine to attach directly to a running local daemon. See [`apps/cli/README.md`](apps/cli/README.md) for the full command reference.
 
 ## Build from source
 

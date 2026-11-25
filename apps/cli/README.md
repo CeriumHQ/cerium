@@ -16,7 +16,7 @@ curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh
 irm https://cerium.nonlooped.xyz/install.ps1 | iex
 ```
 
-Or install from npm with Node 24.11 or later:
+Pass `--nightly` or `--version <v>` to `install.sh` (`sh -s -- --nightly`), or `-Nightly` / `-Version <v>` when invoking `install.ps1` as a script, to install a specific release. Or install from npm with Node 24.11 or later:
 
 ```sh
 npm install -g @cerium/host
@@ -30,7 +30,7 @@ cerium-host service install
 cerium-host status
 ```
 
-Use `cerium-host login --no-browser` to sign in from another computer. Open the printed URL, confirm the device and paste the code into the original terminal. SSH sessions select this flow automatically. A local graphical session opens a browser and listens for its callback on loopback.
+Use `cerium-host login --no-browser` to sign in from another computer. Open the printed URL, confirm the device and paste the code into the original terminal. SSH sessions select this flow automatically. A local graphical session opens a browser and listens for its callback on loopback. If the Cerium desktop app is launched on the same machine using the default data directory, it automatically attaches to the running `cerium-host` daemon.
 
 ## Run and manage the host
 

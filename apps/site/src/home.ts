@@ -4,6 +4,8 @@ import "./styles/ui.css";
 
 import { startArtifact } from "./artifact.ts";
 import { startChrome } from "./chrome.ts";
+import { bindCopyButtons } from "./copy.ts";
+import { handheld, windows } from "./platform.ts";
 import type { Prism } from "./prism.ts";
 import { savedPalette, setPalette } from "./palette.ts";
 
@@ -47,6 +49,46 @@ let prism: Prism | undefined;
 const GLASS = "color-mix(in oklab, var(--accent) 45%, white)";
 
 startArtifact(document.querySelector<HTMLElement>("[data-artifact]")!);
+bindCopyButtons();
+
+const hostBox = document.querySelector<HTMLElement>("[data-host-install]");
+if (hostBox) {
+  const tabs = [...hostBox.querySelectorAll<HTMLButtonElement>("[data-host-tab]")];
+  const promptOut = hostBox.querySelector<HTMLElement>("[data-host-prompt-out]");
+  const runtimeOut = hostBox.querySelector<HTMLElement>("[data-host-runtime-out]");
+  const cmdOut = hostBox.querySelector<HTMLElement>("[data-host-cmd-out]");
+  const copyBtn = hostBox.querySelector<HTMLButtonElement>("[data-host-copy]");
+  const selectHostTab = (id: string) => {
+    const active = tabs.find((tab) => tab.dataset["hostTab"] === id) ?? tabs[0];
+    if (!active) return;
+    for (const tab of tabs) {
+      const selected = tab === active;
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+    }
+    const command = active.dataset["hostCommand"] ?? "";
+    if (promptOut) promptOut.textContent = active.dataset["hostPrompt"] ?? "$";
+    if (runtimeOut) runtimeOut.textContent = active.dataset["hostRuntime"] ?? "";
+    if (cmdOut) cmdOut.textContent = command;
+    if (copyBtn) {
+      copyBtn.dataset["copy"] = command;
+      copyBtn.textContent = "Copy";
+      delete copyBtn.dataset["copied"];
+    }
+  };
+  for (const tab of tabs) tab.addEventListener("click", () => selectHostTab(tab.dataset["hostTab"] ?? ""));
+  hostBox.querySelector('[role="tablist"]')?.addEventListener("keydown", (event) => {
+    const key = (event as KeyboardEvent).key;
+    const step = key === "ArrowRight" ? 1 : key === "ArrowLeft" ? -1 : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const at = tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
+    const next = tabs[(at + step + tabs.length) % tabs.length]!;
+    selectHostTab(next.dataset["hostTab"] ?? "");
+    next.focus();
+  });
+  selectHostTab(!handheld && windows ? "windows" : "unix");
+}
 
 // The closing word is sized to span the page's column.
 const word = document.querySelector<HTMLElement>("[data-fit]")!;

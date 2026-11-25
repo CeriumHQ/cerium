@@ -1,7 +1,7 @@
 const userAgent = navigator.userAgent;
 export const linux = /Linux/.test(userAgent) && !/Android/.test(userAgent);
 export const mac = /Macintosh/.test(userAgent) && navigator.maxTouchPoints < 2;
-const windows = /Windows/.test(userAgent);
+export const windows = /Windows/.test(userAgent);
 
 /** A phone or tablet, which runs none of the builds but can drive a computer through the web app. */
 export const handheld =

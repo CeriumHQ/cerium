@@ -211,6 +211,172 @@
   }
 }
 
+/* ── Headless CLI ── */
+
+.host-box {
+  display: grid;
+  overflow: hidden;
+  transition: background-color 700ms var(--ease-out);
+}
+
+.host-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.875rem 1.25rem;
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.host-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 0.5625rem;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--line-subtle);
+}
+
+.host-tab {
+  padding: 0.375rem 0.75rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--fg-secondary);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 520;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 150ms var(--ease-out),
+    color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out);
+}
+
+.host-tab:hover {
+  color: var(--fg-primary);
+}
+
+.host-tab[aria-selected="true"] {
+  background: var(--surface-raised);
+  color: var(--fg-primary);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.08),
+    0 1px 2px oklch(0 0 0 / 0.25);
+}
+
+.host-runtime {
+  color: var(--fg-tertiary);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.host-step {
+  display: grid;
+  gap: 0.625rem;
+  padding: 1.25rem;
+}
+
+.host-step + .host-step {
+  border-top: 1px solid var(--line-subtle);
+}
+
+.host-label {
+  margin: 0;
+  color: var(--fg-tertiary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.host-cmd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.875rem;
+  padding: 0.875rem 1rem;
+  border-radius: 0.5625rem;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--line-subtle);
+}
+
+.host-cmd-multi {
+  align-items: flex-start;
+}
+
+.host-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 0.84375rem;
+  line-height: 1.5;
+  color: var(--fg-primary);
+}
+
+.host-prompt {
+  flex: none;
+  color: var(--fg-tertiary);
+  user-select: none;
+}
+
+.host-line code {
+  overflow-wrap: anywhere;
+}
+
+.host-cmd pre {
+  margin: 0;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 0.84375rem;
+  line-height: 1.7;
+  color: var(--fg-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.host-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  padding: 0.9375rem 1.25rem;
+  border-top: 1px solid var(--line-subtle);
+  font-size: 0.8125rem;
+}
+
+.host-note {
+  color: var(--fg-tertiary);
+}
+
+.host-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.125rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 560px) {
+  .host-bar,
+  .host-step,
+  .host-foot {
+    padding-inline: 1rem;
+  }
+  .host-cmd {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+  .host-cmd .copy-button {
+    align-self: flex-end;
+  }
+}
+
 /* ── Themes: each sample draws itself in its own theme, dark beside light, and the app below wears the one picked. ── */
 
 .samples {
