@@ -16,6 +16,10 @@ All notable changes to Cerium are recorded here. The format follows
 
 - GitHub Copilot's fast mode is offered as a speed. Copilot has no speed switch of its own: a model's fast mode sits in its model picker as a model of its own, named with `-fast` (`claude-opus-4.8-fast`, in preview since June). The catalog now folds each `-fast` row into its model's speeds, so the model menu offers Standard and Fast for it, a speed picked mid-thread switches the session's model id, and the roster can pin it. Before, the fast row showed as a separate model and picking Fast was never offered.
 
+### Removed
+
+- Cerium no longer checks or displays Google Antigravity subscription limits.
+
 ## [0.19.0] - 2026-11-23
 
 ### Added
