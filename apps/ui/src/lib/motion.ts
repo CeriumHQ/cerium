@@ -379,11 +379,12 @@ const ARRIVAL_BATCH = 4;
  * Which of a list's items arrived while it was in view, by key: those it had when it first had any,
  * and any that came in a batch too large to be arrivals, were already there. An arrival can rise
  * into place; what was there stays still. With `replacements: false`, keys that came as others left,
- * the list growing by fewer than came, took their places rather than arrived.
+ * the list growing by fewer than came, took their places rather than arrived. With `tailOnly: true`,
+ * keys inserted before the latest previously-seen item (such as loaded history) stay still.
  */
 export function useArrivals(
   keys: ReadonlyArray<string>,
-  { replacements = true }: { replacements?: boolean } = {},
+  { replacements = true, tailOnly = false }: { replacements?: boolean; tailOnly?: boolean } = {},
 ): ((key: string) => boolean) & { together: (first: string, second: string) => boolean } {
   const [state, setState] = useState(() => ({
     seen: new Map(keys.map((key) => [key, 0])),
@@ -395,11 +396,33 @@ export function useArrivals(
   const fresh = keys.filter((key) => !seen.has(key));
   if (fresh.length > 0 || keys.length !== state.count) {
     const batch = state.batch + 1;
+    const prevSeen = seen;
     seen = new Map(seen);
     for (const key of fresh) seen.set(key, batch);
     const replaced = !replacements && keys.length - state.count < fresh.length;
-    if (state.seen.size === 0 || fresh.length > ARRIVAL_BATCH || replaced)
+    if (state.seen.size === 0 || replaced) {
       still = new Set([...still, ...fresh]);
+    } else if (tailOnly) {
+      let lastSeen = -1;
+      for (let i = keys.length - 1; i >= 0; i--) {
+        if (prevSeen.has(keys[i]!)) {
+          lastSeen = i;
+          break;
+        }
+      }
+      const inserted: string[] = [];
+      const appended: string[] = [];
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i]!;
+        if (prevSeen.has(key)) continue;
+        if (i < lastSeen) inserted.push(key);
+        else appended.push(key);
+      }
+      const suppressed = appended.length > ARRIVAL_BATCH ? fresh : inserted;
+      if (suppressed.length > 0) still = new Set([...still, ...suppressed]);
+    } else if (fresh.length > ARRIVAL_BATCH) {
+      still = new Set([...still, ...fresh]);
+    }
     setState({ seen, still, count: keys.length, batch });
   }
   const arrived = (key: string) => !still.has(key);

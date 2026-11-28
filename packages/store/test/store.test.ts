@@ -290,6 +290,86 @@ describe("Store", () => {
       ),
   );
 
+  it.effect(
+    "aligns default history pages on lead turn boundaries even across tool-heavy and subagent turns",
+    () =>
+      withStore(
+        Effect.gen(function* () {
+          const store = yield* Store;
+          yield* store.createThread(thread);
+          yield* store.createAgent(lead);
+          const child = { ...lead, id: "agt_child" as AgentId, parentId: lead.id };
+          yield* store.createAgent(child);
+          const all: AgentEvent[] = [];
+          let seq = 0;
+          let childSeq = 0;
+          // 6 heavy turns: each has 1 lead TurnInput + 80 tool/child events + 1 MessageCompleted + 1 TurnCompleted = 83 events
+          for (let t = 0; t < 6; t++) {
+            const baseAt = t * 1000;
+            all.push({
+              id: `turn_${t}_in` as EventId,
+              threadId: thread.id,
+              agentId: lead.id,
+              sequence: seq++,
+              at: baseAt,
+              payload: {
+                _tag: "TurnInput",
+                items: [{ _tag: "FromUser", id: `u_${t}`, text: `Prompt ${t}` }],
+              },
+            });
+            for (let k = 0; k < 40; k++) {
+              all.push({
+                id: `turn_${t}_tool_${k}` as EventId,
+                threadId: thread.id,
+                agentId: lead.id,
+                sequence: seq++,
+                at: baseAt + 1 + k * 2,
+                payload: { _tag: "ToolCallStarted", callId: `c_${t}_${k}`, toolName: "Read", input: {} },
+              });
+              all.push({
+                id: `turn_${t}_child_${k}` as EventId,
+                threadId: thread.id,
+                agentId: child.id,
+                sequence: childSeq++,
+                at: baseAt + 2 + k * 2,
+                payload: { _tag: "ToolCallStarted", callId: `cc_${t}_${k}`, toolName: "Read", input: {} },
+              });
+            }
+            all.push({
+              id: `turn_${t}_msg` as EventId,
+              threadId: thread.id,
+              agentId: lead.id,
+              sequence: seq++,
+              at: baseAt + 900,
+              payload: { _tag: "MessageCompleted", messageId: `m_${t}`, text: `Reply ${t}` },
+            });
+            all.push({
+              id: `turn_${t}_end` as EventId,
+              threadId: thread.id,
+              agentId: lead.id,
+              sequence: seq++,
+              at: baseAt + 901,
+              payload: { _tag: "TurnCompleted", stopReason: "completed" },
+            });
+          }
+          yield* store.appendEvents(all);
+          const first = yield* store.historyPage(thread.id, {});
+          // 4 complete turns (4 * 83 = 332 events), never cutting turn 2 in half at 256.
+          assert.strictEqual(first.events[0]?.id, "turn_2_in");
+          assert.strictEqual(first.events.at(-1)?.id, "turn_5_end");
+          assert.isTrue(first.more);
+          const second = yield* store.historyPage(thread.id, { before: first.before! });
+          assert.strictEqual(second.events[0]?.id, "turn_0_in");
+          assert.strictEqual(second.events.at(-1)?.id, "turn_1_end");
+          assert.isFalse(second.more);
+          assert.deepStrictEqual(
+            [...second.events, ...first.events].map((e) => e.id),
+            all.map((e) => e.id),
+          );
+        }),
+      ),
+  );
+
   it.effect("upgrades a dense profile and fills only the requested image projections across reopen", () => {
     const directory = mkdtempSync(join(tmpdir(), "cerium-page-"));
     const filename = join(directory, "events.db");

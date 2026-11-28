@@ -193,7 +193,7 @@ const entrance = (item: Item): string => {
   }
 };
 
-const MessageArrivals = createContext<Set<string> | undefined>(undefined);
+const EnteredItems = createContext<Set<string> | undefined>(undefined);
 
 function ItemEntrance({
   item,
@@ -208,13 +208,12 @@ function ItemEntrance({
   delay?: string | undefined;
   children: ReactNode;
 }) {
-  const messages = use(MessageArrivals);
-  const message = item.kind === "block" && item.block.kind === "message";
-  const [enter] = useState(() => (arrived && !(message && messages?.has(item.id)) ? entrance(item) : ""));
-  // Keep a message's first entrance when it becomes a step under Working or remounts in history.
+  const entered = use(EnteredItems);
+  const [enter] = useState(() => (arrived && !entered?.has(item.id) ? entrance(item) : ""));
+  // Remember every item's first entrance so remounting from virtualization never replays it.
   useLayoutEffect(() => {
-    if (message && arrived) messages?.add(item.id);
-  }, [message, arrived, messages, item.id]);
+    if (arrived) entered?.add(item.id);
+  }, [arrived, entered, item.id]);
   return (
     <div
       // A message sent rises out of the message box, its text flying there from where it was written.
@@ -231,6 +230,7 @@ function ItemEntrance({
 
 /** An item's id, and those of the steps inside it, which come in one by one as a run or work grows. */
 const idsOf = (item: Item): ReadonlyArray<string> => {
+  if (item.kind === "input") return item.blocks.map((block) => block.id);
   if (item.kind === "run" || item.kind === "work") return [item.id, ...item.steps.flatMap(idsOf)];
   if (item.kind === "childResults") return [item.id, ...item.notices.map((notice) => notice.id)];
   return [item.id];
@@ -312,12 +312,15 @@ export function Transcript({
   const shown = holdsQueue(queued, activity)
     ? [...blocks, ...queued.held]
     : [...blocks, ...queued.held, ...queued.messages];
-  const { viewport, attachViewport, following, toEnd, unfollow, onTailMounted } = useStickToBottom(
-    queued.messages.at(-1)?.id ?? blocks.findLast((block) => block.kind === "user")?.id,
-  );
   const items = layout(shown);
-  // What comes in while the thread is open rises into place; what it opened with stays still.
-  const arrived = useArrivals(items.flatMap(idsOf));
+  // What comes in while the thread is open rises into place; what it opened with or loaded from
+  // earlier history stays still.
+  const arrived = useArrivals(items.flatMap(idsOf), { tailOnly: true });
+  const latestUser = blocks.findLast((block) => block.kind === "user");
+  const pinKey =
+    queued.messages.at(-1)?.id ?? (latestUser && arrived(latestUser.id) ? latestUser.id : undefined);
+  const { viewport, attachViewport, following, toEnd, unfollow, onTailMounted, adjustScroll } =
+    useStickToBottom(pinKey);
   const last = items.at(-1);
   const latestFooter = items.findLast((item) => item.kind === "turnEnd")?.id;
   const working = activity === "running" && !showsProgress(last);
@@ -392,7 +395,9 @@ export function Transcript({
           items={item.items}
           viewport={viewport}
           following={false}
+          scale={scale}
           onReveal={unfollow}
+          adjustScroll={adjustScroll}
           contains={containsBlock}
           render={(each) => renderItem(each, true)}
         />
@@ -438,8 +443,8 @@ export function Transcript({
               {/* Content fades out where the floating composer sits instead of showing through its glass. */}
               <ScrollArea
                 viewportRef={attachViewport}
-                // Following owns the scroll position; a reader keeps native anchors during reflows.
-                viewportClassName={following ? "[overflow-anchor:none]" : ""}
+                // HistoryWindow and useStickToBottom manage scroll anchoring deterministically.
+                viewportClassName="[overflow-anchor:none]"
                 className={`h-full ${
                   oneLine
                     ? "mask-b-from-[calc(100%_-_max(4.5rem,_var(--composer)_+_1rem))] mask-b-to-[calc(100%_-_max(1rem,_var(--composer)_-_2.5rem))]"
@@ -461,8 +466,10 @@ export function Transcript({
                     viewport={viewport}
                     history={history}
                     following={following}
+                    scale={scale}
                     onTailMounted={onTailMounted}
                     onReveal={unfollow}
+                    adjustScroll={adjustScroll}
                     contains={containsBlock}
                     render={(item) => (
                       <>
@@ -578,15 +585,15 @@ function ThreadContext({
   actions: TranscriptActions;
   children: ReactNode;
 }) {
-  const [messageArrivals] = useState(() => new Set<string>());
+  const [enteredItems] = useState(() => new Set<string>());
   return (
-    <MessageArrivals value={messageArrivals}>
+    <EnteredItems value={enteredItems}>
       <WorkspaceFolder value={folder}>
         <MessageBoxContext value={messageBox}>
           <Actions value={actions}>{children}</Actions>
         </MessageBoxContext>
       </WorkspaceFolder>
-    </MessageArrivals>
+    </EnteredItems>
   );
 }
 
@@ -785,17 +792,22 @@ const TurnEndItem = memo(
     quiet: string;
   }) {
     const { changes } = item.block;
+    const entered = use(EnteredItems);
+    const [shouldAnimate] = useState(() => animate && !entered?.has(item.id));
+    useLayoutEffect(() => {
+      if (animate) entered?.add(item.id);
+    }, [animate, entered, item.id]);
     const [endedAt] = useState(() => performance.now());
     return (
       <div className="flex flex-col">
-        {changes === undefined ? null : animate ? (
+        {changes === undefined ? null : shouldAnimate ? (
           <TurnFilesArrival endedAt={endedAt} changes={changes} />
         ) : (
           <div className="pb-3">
             <TurnChangesItem changes={changes} replaced={replaced} />
           </div>
         )}
-        <div className={`${quiet} ${animate ? "turn-footer" : ""}`}>
+        <div className={`${quiet} ${shouldAnimate ? "turn-footer" : ""}`}>
           <TurnFooter block={item.block} text={item.text} routed={item.routed} />
         </div>
       </div>

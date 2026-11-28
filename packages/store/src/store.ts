@@ -438,22 +438,25 @@ export class Store extends Context.Service<
         /** Read ordinary payloads and existing projections together, deferring unprojected tool results. */
         const compactEvents = Effect.fn("Store.compactEvents")(function* (ids: ReadonlyArray<string>) {
           if (ids.length === 0) return [];
-          const rows = yield* db
-            .select({
-              ...eventColumns,
-              payload:
-                sql`coalesce(${uiEvents.payload}, case when ${events.tag} <> 'ToolCallCompleted' then ${events.payload} end)`.mapWith(
-                  events.payload,
-                ),
-            })
-            .from(events)
-            .leftJoin(uiEvents, eq(uiEvents.id, events.id))
-            .where(inArray(events.id, [...ids]));
           const found = new Map<string, AgentEvent>();
           const missing: string[] = [];
-          for (const row of rows) {
-            if (row.payload === null) missing.push(row.id);
-            else found.set(row.id, yield* decodeEvent(row));
+          for (let offset = 0; offset < ids.length; offset += 256) {
+            const batch = ids.slice(offset, offset + 256);
+            const rows = yield* db
+              .select({
+                ...eventColumns,
+                payload:
+                  sql`coalesce(${uiEvents.payload}, case when ${events.tag} <> 'ToolCallCompleted' then ${events.payload} end)`.mapWith(
+                    events.payload,
+                  ),
+              })
+              .from(events)
+              .leftJoin(uiEvents, eq(uiEvents.id, events.id))
+              .where(inArray(events.id, batch));
+            for (const row of rows) {
+              if (row.payload === null) missing.push(row.id);
+              else found.set(row.id, yield* decodeEvent(row));
+            }
           }
           for (let offset = 0; offset < missing.length; offset += SLIM_STEP) {
             const compact = yield* db.transaction((tx) =>
@@ -987,7 +990,11 @@ export class Store extends Context.Service<
             query(
               "Could not read history page",
               Effect.gen(function* () {
-                const limit = Math.max(1, Math.min(256, request.limit ?? 256));
+                const BASE_LIMIT = 256;
+                const MAX_TURN_LIMIT = 1024;
+                const MIN_TURNS = 4;
+                const MAX_TURNS = 32;
+                const limit = Math.max(1, Math.min(BASE_LIMIT, request.limit ?? BASE_LIMIT));
                 const latest = yield* db
                   .select({ position: eventOrder.position })
                   .from(eventOrder)
@@ -997,6 +1004,8 @@ export class Store extends Context.Service<
                 const watermark = latest[0]?.position ?? 0;
                 const before = request.before;
                 const resuming = request.after !== undefined;
+                const turnAligned = request.limit === undefined && !resuming && request.state !== true;
+                const fetchLimit = turnAligned ? MAX_TURN_LIMIT : limit;
                 const rows = yield* db
                   .select()
                   .from(eventOrder)
@@ -1018,9 +1027,53 @@ export class Store extends Context.Service<
                       ? [asc(eventOrder.position)]
                       : [desc(eventOrder.at), desc(eventOrder.sequence), desc(eventOrder.id)]),
                   )
-                  .limit(limit + 1);
-                const more = rows.length > limit;
-                const selected = rows.slice(0, limit);
+                  .limit(fetchLimit + 1);
+                let selectedCount = Math.min(rows.length, limit);
+                if (turnAligned) {
+                  if (rows.length <= BASE_LIMIT) {
+                    selectedCount = rows.length;
+                  } else {
+                    const leadRows = yield* db
+                      .select({ id: agents.id })
+                      .from(agents)
+                      .where(and(eq(agents.threadId, threadId), isNull(agents.parentId)))
+                      .limit(1);
+                    const leadId = leadRows[0]?.id;
+                    const turnRows = yield* db
+                      .select({ id: eventOrder.id })
+                      .from(eventOrder)
+                      .innerJoin(events, eq(events.id, eventOrder.id))
+                      .where(
+                        and(
+                          eq(eventOrder.threadId, threadId),
+                          eq(events.threadId, threadId),
+                          eq(events.tag, "TurnInput"),
+                          leadId === undefined ? undefined : eq(events.agentId, leadId),
+                          sql`${eventOrder.position} <= ${watermark}`,
+                          before === undefined
+                            ? undefined
+                            : sql`(${eventOrder.at}, ${eventOrder.sequence}, ${eventOrder.id}) < (${before.at}, ${before.sequence}, ${before.id})`,
+                        ),
+                      )
+                      .orderBy(desc(eventOrder.at), desc(eventOrder.sequence), desc(eventOrder.id))
+                      .limit(MAX_TURNS);
+                    const turnIdSet = new Set(turnRows.map((row) => row.id));
+                    const turnEnds: number[] = [];
+                    const scanLimit = Math.min(rows.length, MAX_TURN_LIMIT);
+                    for (let i = 0; i < scanLimit; i++) {
+                      if (turnIdSet.has(rows[i]!.id)) turnEnds.push(i + 1);
+                    }
+                    if (turnEnds.length > 0) {
+                      const withinBase = turnEnds.filter((count) => count <= BASE_LIMIT);
+                      selectedCount =
+                        withinBase.length >= MIN_TURNS
+                          ? withinBase.at(-1)!
+                          : turnEnds[Math.min(MIN_TURNS, turnEnds.length) - 1]!;
+                    }
+                  }
+                }
+                const more = rows.length > selectedCount;
+                const selected = rows.slice(0, selectedCount);
                 const after =
                   resuming && more ? selected.at(-1)!.position : Math.max(watermark, request.after ?? 0);
                 if (!resuming) selected.reverse();

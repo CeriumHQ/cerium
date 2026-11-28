@@ -411,8 +411,11 @@ export const cloudHistoryAtom = Atom.family((key: string) => {
         Stream.succeed(0),
         get.stream(olderCloudAtom(key), { withoutInitialValue: true }),
       ).pipe(
-        Stream.mapEffect(() =>
-          LocalBackend.use((client) =>
+        Stream.mapEffect(() => {
+          if (!more) {
+            return Effect.succeed({ ...log.state(), more, loadOlder, loadThrough, pageRevision, loadError });
+          }
+          return LocalBackend.use((client) =>
             client("CloudThreadHistory", { machine, threadId, ...(before === undefined ? {} : { before }) }),
           ).pipe(
             Effect.option,
@@ -428,8 +431,8 @@ export const cloudHistoryAtom = Atom.family((key: string) => {
               }
               return { ...log.state(), more, loadOlder, loadThrough, pageRevision, loadError };
             }),
-          ),
-        ),
+          );
+        }),
       );
     })
     .pipe(Atom.setIdleTTL("5 minutes"));

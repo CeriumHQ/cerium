@@ -19,6 +19,7 @@ import { paneClass } from "../components/ui/Pane.tsx";
 // holds it at its nth character.
 // &agents shows the agents panel with the fixture's team.
 // &history=5000 starts with a long settled log; &grow=300 appends completed turns to it.
+// &paged=40 serves earlier synthetic turns in pages as you scroll up (&delay=<ms>, &fail=1).
 // &turn-end replays a turn completing and reporting its changed files. &followup=<ms> adds a stub reply.
 // &turn-start runs a scripted response when the composer sends. &fast skips the visible wait.
 
@@ -191,6 +192,9 @@ function TurnStartFixture({ wait }: { wait: number }) {
 
 function TranscriptFixture({ search }: { search: URLSearchParams }) {
   const size = Math.max(0, Math.min(5000, Number(search.get("history") ?? 0)));
+  const pagedTotal = Math.max(0, Math.min(500, Number(search.get("paged") ?? 0)));
+  const pageDelay = Math.max(0, Number(search.get("delay") ?? 0));
+  const pageFail = search.has("fail");
   const growth = Math.max(0, Math.min(500, Number(search.get("grow") ?? 0)));
   // `&at=600` holds the stream at its 600th character, for a screenshot of a reply mid-write.
   const held = search.has("at") ? Number(search.get("at")) : undefined;
@@ -221,22 +225,70 @@ function TranscriptFixture({ search }: { search: URLSearchParams }) {
     );
     return () => clearInterval(timer);
   }, [growth]);
+  const totalSynthetic = pagedTotal > 0 ? pagedTotal : size;
+  const [pagedLoaded, setPagedLoaded] = useState(() =>
+    pagedTotal > 0 ? Math.min(pagedTotal, 8) : totalSynthetic,
+  );
+  const [pageRevision, setPageRevision] = useState(0);
+  const [loadError, setLoadError] = useState<string>();
   const [log] = useState(() => {
     const log = new ThreadLog();
-    for (let n = 0; n < size; n++)
-      log.add(syntheticTurn(n, n * 3, transcriptFixture[0]!.at - (size - n) * 3));
-    log.add(transcriptFixture.map((event) => ({ ...event, sequence: event.sequence + size * 3 })));
+    const initialStart = totalSynthetic - (pagedTotal > 0 ? Math.min(pagedTotal, 8) : totalSynthetic);
+    for (let n = initialStart; n < totalSynthetic; n++)
+      log.add(syntheticTurn(n, n * 3, transcriptFixture[0]!.at - (totalSynthetic - n) * 3));
+    log.add(transcriptFixture.map((event) => ({ ...event, sequence: event.sequence + totalSynthetic * 3 })));
     return log;
   });
   const [projection] = useState(() => new IncrementalTranscript());
+  const loadOlder = () => {
+    const finish = () => {
+      if (pageFail && pageRevision === 0) {
+        setLoadError("Earlier messages couldn't load. Try again.");
+        setPageRevision((rev) => rev + 1);
+        return;
+      }
+      setLoadError(undefined);
+      setPagedLoaded((loaded) => {
+        const nextLoaded = Math.min(pagedTotal, loaded + 10);
+        const start = pagedTotal - nextLoaded;
+        const end = pagedTotal - loaded;
+        for (let n = start; n < end; n++)
+          log.add(syntheticTurn(n, n * 3, transcriptFixture[0]!.at - (totalSynthetic - n) * 3));
+        return nextLoaded;
+      });
+      setPageRevision((rev) => rev + 1);
+    };
+    if (pageDelay > 0) window.setTimeout(finish, pageDelay);
+    else finish();
+  };
   const events = streaming
-    ? streamed(reply, characters).map((event) => ({ ...event, sequence: event.sequence + size * 3 }))
+    ? streamed(reply, characters).map((event) => ({
+        ...event,
+        sequence: event.sequence + totalSynthetic * 3,
+      }))
     : search.has("working")
-      ? [{ ...approved, sequence: approved.sequence + size * 3 }]
+      ? [{ ...approved, sequence: approved.sequence + totalSynthetic * 3 }]
       : [];
   for (let n = 0; n < grown; n++)
-    events.push(...syntheticTurn(size + n, size * 3 + last.sequence + 100 + n * 3, last.at + 100 + n * 3));
-  const agent = updateLog(log, events).agents.get(last.agentId)!;
+    events.push(
+      ...syntheticTurn(
+        totalSynthetic + n,
+        totalSynthetic * 3 + last.sequence + 100 + n * 3,
+        last.at + 100 + n * 3,
+      ),
+    );
+  const baseHistory = updateLog(log, events);
+  const history =
+    pagedTotal > 0
+      ? {
+          ...baseHistory,
+          more: pagedLoaded < pagedTotal,
+          loadOlder,
+          pageRevision,
+          loadError,
+        }
+      : undefined;
+  const agent = baseHistory.agents.get(last.agentId)!;
   const transcript = projection.project(agent.events, agent.generation, sameModel);
   return (
     <div className="h-full bg-surface-window p-1.5">
@@ -245,6 +297,7 @@ function TranscriptFixture({ search }: { search: URLSearchParams }) {
           blocks={transcript.blocks}
           queued={transcript.queued}
           live={agent.live}
+          {...(history ? { history } : {})}
           agent={{ provider: leadFixture.provider }}
           folder="C:/work/acme-web"
           activity="running"
