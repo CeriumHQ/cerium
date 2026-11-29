@@ -163,7 +163,7 @@ bun run verify   # format, lint, typecheck, and tests
 
 ## Privacy & security
 
-Cerium is local-first and collects no telemetry or usage analytics. Threads live in a local SQLite database, and each harness communicates directly with its own provider. Account sign-in for remote/mobile access is optional. Anonymous crash reports are scrubbed before sending ([`apps/desktop/src/scrub.ts`](apps/desktop/src/scrub.ts)) and can be disabled in **Settings → General**. See the full [Privacy Policy](https://cerium.nonlooped.xyz/privacy/).
+Cerium is local-first and collects no telemetry or usage analytics. Threads live in a local SQLite database, and each harness communicates directly with its own provider. Signing in for remote access also stores thread history, drafts, and tasks on the relay. TLS protects each connection to the relay, which can read synced content and forwarded requests, including diffs and terminal output. Anonymous crash reports are scrubbed before sending ([`apps/desktop/src/scrub.ts`](apps/desktop/src/scrub.ts)) and can be disabled in **Settings → General**. See the full [Privacy Policy](https://cerium.nonlooped.xyz/privacy/).
 
 Contributions, bug reports, and pull requests are welcome. Report security vulnerabilities privately through [GitHub Security Advisories](https://github.com/CeriumHQ/cerium/security/advisories/new) — see [SECURITY.md](SECURITY.md).
 

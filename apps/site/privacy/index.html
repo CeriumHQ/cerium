@@ -61,7 +61,7 @@
     <main class="policy wrap">
       <aside class="policy-side">
         <h1 class="display policy-title">Privacy</h1>
-        <p class="policy-date">Last updated October 23, 2026</p>
+        <p class="policy-date">Last updated November 29, 2026</p>
         <nav class="policy-toc" aria-label="On this page">
           <a href="#account">Optional account &amp; sync</a>
           <a href="#removing">Deleting your data</a>
@@ -72,9 +72,9 @@
 
       <article class="policy-body">
         <p class="policy-lead">
-          Cerium collects no telemetry or usage analytics. Threads stay in a local SQLite database on your
-          machine, and each harness connects directly to its own provider. Anonymous crash reporting is on by
-          default and can be turned off in Settings.
+          Cerium collects no telemetry or usage analytics. Your host keeps its thread history in a local
+          SQLite database. Signing in also syncs a copy to your account. Each harness connects directly to its
+          own provider. Anonymous crash reporting is on by default and can be turned off in Settings.
         </p>
         <p>Everything Cerium stores or sends off your machine is listed below.</p>
 
@@ -93,21 +93,26 @@
             device key
           </li>
           <li>
-            Synced threads from signed-in machines: messages, tool calls, and tool outputs (images excluded)
+            Thread titles, messages, tool calls, and tool results. These can include source code, diffs,
+            terminal output, and secrets printed by a tool.
           </li>
-          <li>Unsent drafts and per-thread read positions</li>
+          <li>Synced drafts, tasks, and per-thread read positions</li>
           <li>Browser push subscriptions, if you enable notifications</li>
         </ul>
         <p>
-          During remote control, the relay proxies live traffic between your devices. It runs on
-          <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>, which keeps standard request
-          logs. Your data is never sold or shared for advertising.
+          Each device connects over TLS to the relay on
+          <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>. TLS ends at the relay. It can
+          read synced records and the live requests and responses it forwards, including file contents, media,
+          and terminal commands and output. Someone with access to relay storage can read synced content. Your
+          data is never sold or shared for advertising.
         </p>
 
         <h2 id="removing">Deleting your data</h2>
         <p>
-          Signing out a machine (or removing it in Settings → Account) deletes its synced threads from the
-          relay. Deleting a thread removes its synced copy immediately. To delete your entire account,
+          Signing out clears that device’s local sign-in. When the relay receives the removal request, it
+          deletes that machine’s synced threads. If you signed out offline, remove the machine from Settings →
+          Account on a connected device. Account-wide drafts and tasks can be removed separately. To delete
+          your entire account,
           <a href="https://github.com/CeriumHQ/cerium/issues">open an issue on GitHub</a> from your signed-in
           account, or ask there for a private contact.
         </p>

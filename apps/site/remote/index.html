@@ -6,7 +6,7 @@
     <title>Remote access — Drive Cerium from your phone or any browser</title>
     <meta
       name="description"
-      content="Steer coding agents on your desktop or a headless server from your phone or any browser: answer questions, approve tool calls, review diffs, and run shell commands. Repos and provider logins stay on your machine."
+      content="Steer coding agents on your desktop or a headless server from your phone or any browser: answer questions, approve tool calls, review diffs, and run shell commands. Your host runs the agents and syncs thread history to your account."
     />
     <meta name="theme-color" content="#1b1a18" />
     <meta property="og:type" content="website" />
@@ -14,7 +14,7 @@
     <meta property="og:title" content="Remote access — Drive Cerium from your phone or any browser" />
     <meta
       property="og:description"
-      content="Answer agents, approve tool calls, review cross-lab diffs, and use a real terminal from your phone, while repos, worktrees, and provider logins stay on your machine."
+      content="Answer agents, approve tool calls, review cross-lab diffs, and use a real terminal from your phone, with agents running on your own machine and thread history synced through the relay."
     />
     <meta property="og:site_name" content="Cerium" />
     <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
@@ -28,7 +28,7 @@
     <meta name="twitter:title" content="Remote access — Drive Cerium from your phone or any browser" />
     <meta
       name="twitter:description"
-      content="Answer agents, approve tool calls, review cross-lab diffs, and use a real terminal from your phone, while repos, worktrees, and provider logins stay on your machine."
+      content="Answer agents, approve tool calls, review cross-lab diffs, and use a real terminal from your phone, with agents running on your own machine and thread history synced through the relay."
     />
     <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -68,8 +68,8 @@
           </h1>
           <p class="lede">
             Open Cerium in any browser to drive the desktop app or a headless server. Answer questions,
-            approve tool calls, review diffs, and run shell commands. Your repos, worktrees, and provider
-            logins stay on the machine doing the work.
+            approve tool calls, review diffs, and run shell commands. The agents use the repos and provider
+            logins on your host.
           </p>
           <div class="r-actions">
             <a class="button button-solid" href="/app/">
@@ -156,10 +156,10 @@
       <section class="band" id="how" aria-labelledby="how-title">
         <div class="wrap">
           <div class="head">
-            <h2 class="title" id="how-title">The work stays on your machine</h2>
+            <h2 class="title" id="how-title">Where your thread goes</h2>
             <p class="lede">
-              Agents run where your code is. The relay only carries the conversation between that machine and
-              whatever screen you have in hand.
+              Your host runs the agents. When you sign it in, the relay stores a copy of its conversations so
+              you can read them even while the host is offline.
             </p>
           </div>
 
@@ -190,10 +190,10 @@
                   </svg>
                 </span>
                 <p class="tunnel-tier">Relay</p>
-                <h3 class="tunnel-name">Encrypted in transit</h3>
+                <h3 class="tunnel-name">TLS to each device</h3>
                 <ul class="tunnel-bits">
                   <li>Routes calls to the right machine</li>
-                  <li>Caches thread state for instant open</li>
+                  <li>Stores threads, drafts, and tasks</li>
                   <li>Sends push alerts</li>
                 </ul>
               </li>
@@ -217,8 +217,11 @@
             <figcaption class="tunnel-ledger">
               <dl>
                 <div>
-                  <dt>Never leaves the machine</dt>
-                  <dd>Source, worktrees, harness tokens, and API keys.</dd>
+                  <dt>What the relay can read</dt>
+                  <dd>
+                    Synced messages and tool results can include source code and diffs. Live file and terminal
+                    traffic also passes through the relay.
+                  </dd>
                 </div>
                 <div>
                   <dt>No port to open</dt>
@@ -472,10 +475,10 @@ cerium-host service install</code></pre>
       <section class="band r-close" aria-labelledby="close-title">
         <div class="wrap r-close-inner">
           <div class="r-close-copy">
-            <h2 class="title" id="close-title">Sign-in is optional. Your code stays put.</h2>
+            <h2 class="title" id="close-title">Use Cerium with or without sync</h2>
             <p class="lede">
-              An account only links your machines to the web app. Skip it and Cerium works the same on the
-              machine in front of you.
+              Use Cerium locally without an account, or sign in to sync your threads and control the host from
+              another device.
             </p>
             <div class="r-actions">
               <a class="button button-solid" href="/app/">
@@ -494,9 +497,7 @@ cerium-host service install</code></pre>
             </div>
             <div>
               <dt>Direct to providers</dt>
-              <dd>
-                Harnesses use their own logins and talk to their own providers. Cerium never sees the tokens.
-              </dd>
+              <dd>Harnesses use their own logins and make model requests directly to their providers.</dd>
             </div>
             <div>
               <dt>Open source</dt>
