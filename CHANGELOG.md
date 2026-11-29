@@ -32,11 +32,16 @@ All notable changes to Cerium are recorded here. The format follows
 - A running headless host can sign in from the CLI or its local browser UI without restarting. The local UI also accepts explicitly allowed HTTPS reverse proxies.
 - The desktop app shows why a remote connection failed, rather than only that the computer could not be reached.
 - Bulk action notes (for example when threads are skipped because agents are still working) now display above the bulk bar instead of being hidden while skipped threads remain selected.
-- GitHub Copilot's fast mode is offered as a speed. Copilot has no speed switch of its own: a model's fast mode sits in its model picker as a model of its own, named with `-fast` (`claude-opus-4.8-fast`, in preview since June). The catalog now folds each `-fast` row into its model's speeds, so the model menu offers Standard and Fast for it, a speed picked mid-thread switches the session's model id, and the roster can pin it. Before, the fast row showed as a separate model and picking Fast was never offered.
+
+## [0.20.0] - 2026-11-26
 
 ### Removed
 
 - Cerium no longer checks or displays Google Antigravity subscription limits.
+
+### Fixed
+
+- GitHub Copilot's fast mode is offered as a speed. Copilot has no speed switch of its own: a model's fast mode sits in its model picker as a model of its own, named with `-fast` (`claude-opus-4.8-fast`, in preview since June). The catalog now folds each `-fast` row into its model's speeds, so the model menu offers Standard and Fast for it, a speed picked mid-thread switches the session's model id, and the roster can pin it. Before, the fast row showed as a separate model and picking Fast was never offered.
 
 ## [0.19.0] - 2026-11-23
 
@@ -367,6 +372,7 @@ All notable changes to Cerium are recorded here. The format follows
 
 - Harness versions are no longer judged: the "tested with Cerium" label, the "too old for Cerium" block that refused older harnesses, and each adapter's tested range are gone. Whatever version is installed, Cerium drives it. The backend still tells viewers before `RPC_VERSION` 20 every version is "supported".
 - Internal: helpers that nothing outside their module reads are no longer exported, and the ones nothing uses (tab, branch, GitHub and file-tree helpers) are gone with their tests.
+
 ## [0.10.0] - 2026-10-26
 
 ### Added
