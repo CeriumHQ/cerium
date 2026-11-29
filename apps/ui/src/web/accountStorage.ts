@@ -66,6 +66,7 @@ export function pageAccount(local: Storage, tab: Storage, origin: string, reload
   return {
     refresh,
     key(key: string) {
+      if (key === HISTORY) return active && current() ? key : undefined;
       if (!workspaceKey(key)) return key;
       return active && prefix && current() ? prefix + key : undefined;
     },

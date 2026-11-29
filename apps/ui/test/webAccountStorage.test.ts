@@ -7,6 +7,7 @@ import { draftsAtom } from "../src/features/composer/drafts.ts";
 import { enqueue, outboxAtom } from "../src/features/composer/outbox.ts";
 import { addTask, tasksAtom } from "../src/features/tasks/tasks.ts";
 import * as storage from "../src/web/accountStorage.ts";
+import { historyKey, saveThreadHistory } from "../src/web/threadHistory.ts";
 import { pageAccount } from "../src/web/accountStorage.ts";
 
 const origin = "https://relay.example";
@@ -108,6 +109,8 @@ describe("the web account owning a document", () => {
     const oldDraft = alice.key("cerium:drafts")!;
     const oldEntries = localStorage.getItem(oldDraft);
     localStorage.setItem("cerium:device", linked("Bev"));
+    saveThreadHistory(historyKey("Alice", "desk", "sameThread"), []);
+    expect(localStorage.getItem("cerium:thread-history")).toBeNull();
     // The old registry still lives until the browser's storage event arrives.
     reload.set(tasksAtom, addTask({}, "Alice's late edit", 2));
     reload.dispose();
