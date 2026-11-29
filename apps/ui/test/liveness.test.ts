@@ -83,6 +83,20 @@ describe("liveness", () => {
     expect(delays).toEqual([0, 250, 500, 1000, 2000, 4000, 5000, 5000]);
   });
 
+  it("opens a machine just switched to at once, however many opens failed without one", () => {
+    const { live, state } = setup();
+    for (let failed = 0; failed < 6; failed++) {
+      live.lost();
+      live.nextRetry();
+    }
+    live.restart();
+    expect(state()).toBe("connecting");
+    expect(live.nextRetry()).toBe(0);
+    // The time without one doesn't count toward the new machine's.
+    vi.advanceTimersByTime(UNREACHABLE_AFTER_MS - 1);
+    expect(state()).toBe("connecting");
+  });
+
   it("starts the backoff over when asked to try again now", () => {
     const { live } = setup();
     for (let failed = 0; failed < 6; failed++) live.nextRetry();
@@ -132,6 +146,19 @@ describe("liveness.backoff", () => {
       assert.isUndefined(waiting.pollUnsafe());
       live.retryNow();
       yield* Fiber.join(waiting);
+    }),
+  );
+
+  it.effect("stops waiting once a machine is switched to", () =>
+    Effect.gen(function* () {
+      const { live } = setup();
+      for (let failed = 0; failed < 5; failed++) live.deferRetry();
+      const waiting = yield* Effect.forkChild(live.backoff);
+      yield* Effect.yieldNow;
+      assert.isUndefined(waiting.pollUnsafe());
+      live.restart();
+      yield* Fiber.join(waiting);
+      assert.strictEqual(live.deferRetry(), 0);
     }),
   );
 });

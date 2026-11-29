@@ -62,12 +62,20 @@ export const liveness = (
       become("connected");
     },
     lost,
-    /** Starts over, as for a machine just switched to. */
+    /**
+     * Starts over, as for a machine just switched to: a backoff built up while there was none to
+     * open, as on the web client's launch before the relay lists the account's computers, doesn't
+     * hold up opening the new one.
+     */
     restart: () => {
       clearTimeout(timer);
       timer = undefined;
+      failures = 0;
+      connectedAt = undefined;
+      pending = 0;
       become("connecting");
       lost();
+      wake?.();
     },
     /**
      * Milliseconds until the next open: none after a steady connection, then a quarter second

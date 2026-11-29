@@ -122,25 +122,54 @@ const thisInstallation = (): Installation | undefined => {
 };
 
 /** The page's account's checks of its relay connection, while it runs. */
-const relayChecks = new Set<() => void>();
+const relayChecks = new Set<(away?: number) => void>();
+
+/**
+ * How long the page was off the screen each time it comes back, in milliseconds: none while it
+ * stays shown, and 0 when it didn't see itself leave. A page restored from the back-forward cache
+ * says so twice, the second time as 0.
+ */
+export const awayTimer = (now: () => number = Date.now, hiddenNow = false) => {
+  let hiddenAt = hiddenNow ? now() : undefined;
+  return {
+    hidden: () => {
+      hiddenAt ??= now();
+    },
+    shown: (): number => {
+      const away = hiddenAt === undefined ? 0 : Math.max(0, now() - hiddenAt);
+      hiddenAt = undefined;
+      return away;
+    },
+  };
+};
 
 /**
  * When the relay connection may have died unnoticed: iOS suspends a Home Screen app that leaves the
- * screen, and its socket often comes back open but dead; a network can also come back.
+ * screen, and its socket often comes back open but dead; a network can also come back. A glance
+ * away is checked patiently, a long absence or a network back quickly (`checkWithin`).
  */
-const browserWakes = (check: () => void) => {
-  const shown = () => {
-    if (document.visibilityState === "visible") check();
+const browserWakes = (check: (away?: number) => void) => {
+  const away = awayTimer(Date.now, document.visibilityState === "hidden");
+  const visibility = () => {
+    if (document.visibilityState === "hidden") away.hidden();
+    else check(away.shown());
   };
+  const hidden = () => away.hidden();
+  const restored = (event: PageTransitionEvent) => {
+    if (event.persisted) check(away.shown());
+  };
+  const online = () => check();
   relayChecks.add(check);
-  document.addEventListener("visibilitychange", shown);
-  window.addEventListener("pageshow", check);
-  window.addEventListener("online", check);
+  document.addEventListener("visibilitychange", visibility);
+  window.addEventListener("pagehide", hidden);
+  window.addEventListener("pageshow", restored);
+  window.addEventListener("online", online);
   return () => {
     relayChecks.delete(check);
-    document.removeEventListener("visibilitychange", shown);
-    window.removeEventListener("pageshow", check);
-    window.removeEventListener("online", check);
+    document.removeEventListener("visibilitychange", visibility);
+    window.removeEventListener("pagehide", hidden);
+    window.removeEventListener("pageshow", restored);
+    window.removeEventListener("online", online);
   };
 };
 

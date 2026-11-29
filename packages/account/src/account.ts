@@ -115,8 +115,10 @@ export interface AccountOptions {
   /**
    * Calls `check` whenever the relay connection may have died unnoticed, such as a page shown again
    * or a network back, and returns how to stop. Sleep is noticed anyway, from timers running late.
+   * `away` is how many milliseconds the device was away, when it knows; without it the check is as
+   * strict as after a long sleep.
    */
-  readonly wakes?: (check: () => void) => () => void;
+  readonly wakes?: (check: (away?: number) => void) => () => void;
   /** How the sign-in page hands this device its code; a device without one can't sign in. */
   readonly handoff?: LinkHandoff | undefined;
 }
@@ -210,11 +212,23 @@ const PING_EVERY = "15 seconds";
 const SILENT_FOR = "40 seconds";
 /**
  * How long a check waits for the relay's answer. A suspended page or a sleeping machine often finds
- * its socket still open but dead, which only an unanswered ping tells. The relay answers pings at
- * its edge within a fraction of a second, and every moment waited here is a phone coming back to
- * the app that can't show anything new yet; a line that was fine only reconnects, which costs less.
+ * its socket still open but dead, which only an unanswered ping tells. After a long absence, or with
+ * the network back, the line is likely dead and every moment waited is a phone that can't show
+ * anything new yet, so the check is quick; still, a phone's radio takes a moment to wake, and a line
+ * that was fine but answered late reconnects and reads everything again.
  */
-const CHECK_WITHIN = "1 second";
+const CHECK_WITHIN_MS = 2_000;
+/**
+ * A glance away, at a notification or another app, rarely kills the line: its check waits longer for
+ * the answer rather than tear down a working connection the moment the radio is slow.
+ */
+const BRIEF_CHECK_WITHIN_MS = 5_000;
+/** An absence shorter than this is a glance away. */
+const BRIEF_AWAY_MS = 30_000;
+
+/** How long a check waits for the relay's answer, after the device was `away` that many milliseconds. */
+export const checkWithin = (away?: number) =>
+  away !== undefined && away < BRIEF_AWAY_MS ? BRIEF_CHECK_WITHIN_MS : CHECK_WITHIN_MS;
 /** A timer running this late means the device slept or its page was suspended. */
 const ASLEEP_AFTER_MS = 15_000;
 const TICK = "5 seconds";
@@ -317,11 +331,23 @@ export class Account extends Context.Service<
         const live = yield* Ref.make<Option.Option<Socket.Writer>>(Option.none());
         const tunnelEvents = yield* PubSub.unbounded<RelayEvent>();
         const ownChannels = new Set<string>();
-        /** Asks for the connection to be checked now; one waiting check stands for any number. */
+        /**
+         * Asks for the connection to be checked now; one waiting check stands for any number, with
+         * the quickest of their waits.
+         */
         const checks = yield* Queue.sliding<void>(1);
-        const check = () => {
+        let checkWait: number | undefined;
+        const check = (away?: number) => {
+          checkWait = Math.min(checkWait ?? Infinity, checkWithin(away));
           Queue.offerUnsafe(checks, undefined);
         };
+        const takeCheck = Queue.take(checks).pipe(
+          Effect.map(() => {
+            const wait = checkWait ?? CHECK_WITHIN_MS;
+            checkWait = undefined;
+            return wait;
+          }),
+        );
         const { wakes } = options;
         if (wakes !== undefined) {
           yield* Effect.acquireRelease(
@@ -334,7 +360,7 @@ export class Account extends Context.Service<
           while (true) {
             yield* Effect.sleep(TICK);
             const now = Date.now();
-            if (now - last > ASLEEP_AFTER_MS) check();
+            if (now - last > ASLEEP_AFTER_MS) check(now - last);
             last = now;
           }
         }).pipe(Effect.forkScoped);
@@ -466,15 +492,17 @@ export class Account extends Context.Service<
             }
             // A connection this new needs no check.
             yield* Queue.clear(checks);
+            checkWait = undefined;
             // Only a pong answers a check: other frames may have been on their way already.
-            let answered = Date.now();
+            const pongs = yield* Queue.sliding<void>(1);
             const checking = Effect.gen(function* () {
               while (true) {
-                yield* Queue.take(checks);
-                const asked = Date.now();
+                const wait = yield* takeCheck;
+                yield* Queue.clear(pongs);
                 yield* writer.write("ping");
-                yield* Effect.sleep(CHECK_WITHIN);
-                if (answered < asked) {
+                // The answer ends the wait, so the next check, perhaps a quicker one, goes at once.
+                const answered = yield* Queue.take(pongs).pipe(Effect.timeoutOption(wait));
+                if (Option.isNone(answered)) {
                   return yield* new Socket.SocketError({
                     reason: new Socket.SocketReadError({ cause: "unanswered" }),
                   });
@@ -495,7 +523,7 @@ export class Account extends Context.Service<
                 );
                 for (const frame of frames) {
                   if (frame === "pong") {
-                    answered = Date.now();
+                    Queue.offerUnsafe(pongs, undefined);
                     continue;
                   }
                   const message = Option.getOrUndefined(decodeMessage(frame));
@@ -582,7 +610,7 @@ export class Account extends Context.Service<
               failures = wasOnline ? (Date.now() - began >= STEADY_FOR_MS ? 0 : 1) : failures + 1;
               yield* setConnection("offline");
               // A check meanwhile, such as the page shown again, tries again at once.
-              yield* Effect.raceFirst(Effect.sleep(reconnectDelay(failures)), Queue.take(checks));
+              yield* Effect.raceFirst(Effect.sleep(reconnectDelay(failures)), takeCheck);
             }
           });
 
