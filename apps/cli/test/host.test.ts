@@ -46,6 +46,22 @@ describe("command line", () => {
     expect(parse(["version"])).toEqual({ command: "version" });
     expect(parse(["help"])).toEqual({ command: "help" });
   });
+  it("takes project paths from the invoking terminal and selects the daemon by data directory", () => {
+    expect(parse(["project", "add", "my work"])).toMatchObject({
+      command: "project",
+      folder: join(process.cwd(), "my work"),
+      url: undefined,
+    });
+    const url = "https://example.com/repo.git";
+    expect(parse(["project", "clone", url, "--data-dir", "server", "."])).toMatchObject({
+      command: "project",
+      folder: process.cwd(),
+      url,
+      dataDirectory: join(process.cwd(), "server"),
+    });
+    for (const args of [[], ["delete"], ["add"], ["add", "a", "b"], ["clone", url], ["add", ""]])
+      expect(() => parse(["project", ...args])).toThrow(/project/);
+  });
   it("rejects unknown or misplaced options and service actions", () => {
     for (const argv of [
       ["service"],

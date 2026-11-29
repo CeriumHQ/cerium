@@ -47,6 +47,17 @@ cerium-host status
 
 Use `cerium-host login --no-browser` to sign in from another computer. Open the printed URL, confirm the device and paste the code into the original terminal. SSH sessions select this flow automatically. A local graphical session opens a browser and listens for its callback on loopback. If the Cerium desktop app is launched on the same machine using the default data directory, it automatically attaches to the running `cerium-host` daemon.
 
+## Add projects
+
+In the project picker, choose **Add folder…** or **Clone a repository…** and enter the folder path on the selected host. Cloning creates a project named after the repository inside the destination folder. Git uses the credentials configured for the host's OS user.
+
+From a terminal on a running host, use the same data directory as the daemon. Relative paths are resolved from the terminal's working directory.
+
+```sh
+cerium-host project add ~/work/my-project
+cerium-host project clone https://github.com/owner/repository.git ~/work --data-dir ~/.cerium-host
+```
+
 ## Run and manage the host
 
 ```sh

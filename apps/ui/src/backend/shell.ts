@@ -343,15 +343,3 @@ export const shellBridge = (): ShellBridge | undefined => {
   } = bridge;
   return elsewhere;
 };
-
-/**
- * Asks the user for a folder: the native dialog in Electron, a prompt in the browser preview. None
- * while the window drives another machine, whose folders this computer can't show.
- */
-export const pickFolder = async (): Promise<string | undefined> => {
-  if (drivenMachine() !== undefined) return undefined;
-  const bridge = shellBridge();
-  if (bridge?.pickFolder) return bridge.pickFolder();
-  const path = window.prompt("Folder for this thread (full path)")?.trim();
-  return path === "" ? undefined : path;
-};

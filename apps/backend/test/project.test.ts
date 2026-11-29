@@ -79,6 +79,7 @@ describe("Projects", () => {
       const moved = path.join(root, "moved");
       yield* fs.makeDirectory(kept);
       yield* fs.makeDirectory(moved);
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(projects.save("."))));
       yield* projects.save(moved);
       yield* TestClock.adjust("1 second");
       yield* projects.save(kept);

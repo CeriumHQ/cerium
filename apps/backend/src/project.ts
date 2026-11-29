@@ -161,6 +161,8 @@ export class Projects extends Context.Service<
           ),
         ),
         save: Effect.fn("Projects.save")(function* (folder: string) {
+          if (!path.isAbsolute(folder))
+            return yield* new ProjectError({ message: "Enter an absolute folder path on this host." });
           if (!(yield* isFolder(folder))) {
             return yield* new ProjectError({ message: `${folder} isn't a folder Cerium can open.` });
           }

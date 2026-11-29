@@ -146,8 +146,14 @@ export class Repositories extends Context.Service<
               return yield* new RepositoryError({
                 message: "Cerium couldn't name a folder for that address.",
               });
+            if (!path.isAbsolute(parent))
+              return yield* new RepositoryError({
+                message: "Enter an absolute destination path on this host.",
+              });
             const base = yield* directory(parent);
             const target = path.join(base, name);
+            if (Option.isSome(yield* Effect.option(fs.readLink(target))))
+              return yield* new RepositoryError({ message: "The clone destination is a symbolic link." });
             if (!(yield* free(target)))
               return yield* new RepositoryError({
                 message: `${name} is already in that folder and isn't empty. Pick another folder.`,

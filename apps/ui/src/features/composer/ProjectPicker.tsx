@@ -7,17 +7,16 @@ import { useState, type RefObject } from "react";
 
 import { machineAtom } from "../../backend/machine.ts";
 import { removeProject, savedProjectsAtom, saveProject } from "../../backend/projects.ts";
-import { pickFolder } from "../../backend/shell.ts";
 import { ScrollArea } from "../../components/ui/ScrollArea.tsx";
 import { Tooltip } from "../../components/ui/Tooltip.tsx";
-import { CloneDialog } from "../git/clone/CloneDialog.tsx";
+import { ProjectDialog } from "./ProjectDialog.tsx";
 import { ProjectBadge } from "../threads/ProjectBadge.tsx";
 import { projectName, projectPlace, rankProjects } from "./projectList.ts";
 
 /** The list's last row, which browses for a folder that isn't saved yet. */
 const ADD_FOLDER = "cerium:add-folder";
 
-/** The row under it that clones a repository into a folder and opens the clone. Only on this machine. */
+/** The row under it that clones a repository into a folder and opens the clone. */
 const CLONE_REPOSITORY = "cerium:clone-repository";
 const NO_PROJECT = "cerium:no-project";
 
@@ -56,8 +55,7 @@ export function ProjectPicker({
   returnFocus,
 }: ProjectPickerProps) {
   const [query, setQuery] = useState("");
-  /** Whether the clone dialog is open, which the list's clone row opens. */
-  const [cloning, setCloning] = useState(false);
+  const [dialog, setDialog] = useState<{ kind: "add" | "clone"; machine: string | undefined }>();
   /** The row the keyboard or pointer is on; none while the list has just opened. */
   const [highlighted, setHighlighted] = useState<string>();
   const projects = AsyncResult.getOrElse(
@@ -66,6 +64,7 @@ export function ProjectPicker({
   );
   const refresh = useAtomRefresh(savedProjectsAtom);
   const machine = useAtomValue(machineAtom);
+  if (dialog && dialog.machine !== machine?.id) setDialog(undefined);
   const save = useAtomSet(saveProject, { mode: "promise" });
   const remove = useAtomSet(removeProject, { mode: "promise" });
   const byPath = new Map(projects.map((project) => [project.path, project]));
@@ -78,21 +77,17 @@ export function ProjectPicker({
     void save({ payload: { path } }).then(refresh, () => undefined);
   };
 
-  const browse = () => {
-    void pickFolder().then((picked) => {
-      if (picked !== undefined) choose(picked);
-    });
-  };
-
   const forget = (path: string) => {
     void remove({ payload: { path } }).then(refresh, () => undefined);
   };
 
-  /** Cloning makes a folder on this machine, so another machine's list doesn't offer it. */
-  const cloneRows = machine === undefined ? [CLONE_REPOSITORY] : [];
-  const actions = [...(onChooseNoProject ? [NO_PROJECT] : []), ADD_FOLDER, ...cloneRows];
+  const actions = [...(onChooseNoProject ? [NO_PROJECT] : []), ADD_FOLDER, CLONE_REPOSITORY];
   const noProject = folder === undefined && onChooseNoProject !== undefined;
 
+  const closeDialog = () => {
+    setDialog(undefined);
+    onOpenChange(false);
+  };
   return (
     <Combobox.Root<string>
       items={[...paths, ...actions]}
@@ -100,7 +95,7 @@ export function ProjectPicker({
       inputValue={query}
       onInputValueChange={setQuery}
       value={folder ?? (noProject ? NO_PROJECT : null)}
-      open={open}
+      open={open && dialog === undefined}
       onOpenChange={(next) => {
         if (next) refresh();
         onOpenChange(next);
@@ -109,18 +104,32 @@ export function ProjectPicker({
         if (!next) setQuery("");
       }}
       onItemHighlighted={setHighlighted}
-      onValueChange={(value) => {
+      onValueChange={(value, details) => {
         if (value === null) return;
+        if (value === ADD_FOLDER || value === CLONE_REPOSITORY) {
+          // Keep the composer expanded until the dialog closes, including while its fields are disabled.
+          details.cancel();
+          setDialog({ kind: value === ADD_FOLDER ? "add" : "clone", machine: machine?.id });
+          return;
+        }
         onOpenChange(false);
         if (value === NO_PROJECT) onChooseNoProject?.();
-        else if (value === ADD_FOLDER) {
-          if (machine === undefined) browse();
-        } else if (value === CLONE_REPOSITORY) setCloning(true);
         else choose(value);
       }}
       autoHighlight
     >
-      <CloneDialog open={cloning} onOpenChange={setCloning} onCloned={choose} />
+      {dialog && dialog.machine === machine?.id ? (
+        <ProjectDialog
+          kind={dialog.kind}
+          machine={machine?.name}
+          onClose={closeDialog}
+          onSaved={(path) => {
+            closeDialog();
+            refresh();
+            onChoose(path);
+          }}
+        />
+      ) : null}
       <Tooltip
         label={folder ?? (noProject ? "Runs in the home directory" : "Choose the folder agents work in")}
       >
@@ -179,7 +188,6 @@ export function ProjectPicker({
                   ) : item === ADD_FOLDER ? (
                     <AddFolderItem
                       key={item}
-                      elsewhere={machine?.name}
                       hint={
                         projects.length === 0
                           ? "Folders you work in are saved here."
@@ -276,30 +284,7 @@ function CloneItem() {
   );
 }
 
-/**
- * Browses for a folder; `hint` stands in for the projects when there are none to show. Another
- * machine's folders can't be browsed from here yet, so it says where to add one instead.
- */
-function AddFolderItem({ hint, elsewhere }: { hint: string | undefined; elsewhere: string | undefined }) {
-  if (elsewhere !== undefined) {
-    return (
-      <>
-        {hint ? (
-          <p className="px-2 pt-2 pb-1.5 text-meta leading-relaxed text-fg-tertiary">{hint}</p>
-        ) : (
-          <Combobox.Separator className="mx-2 my-1 h-px bg-line-subtle" />
-        )}
-        <Combobox.Item value={ADD_FOLDER} disabled className={`${itemClass} data-disabled:opacity-100`}>
-          <span className="grid size-4.5 shrink-0 place-items-center text-fg-tertiary">
-            <FolderPlus size={14} strokeWidth={1.75} />
-          </span>
-          <span className="flex-1 text-meta leading-snug text-fg-tertiary">
-            Add folders in Cerium on {elsewhere}
-          </span>
-        </Combobox.Item>
-      </>
-    );
-  }
+function AddFolderItem({ hint }: { hint: string | undefined }) {
   return (
     <>
       {hint ? (

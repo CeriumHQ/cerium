@@ -15,6 +15,10 @@ async function main() {
   const args = parse(process.argv.slice(2));
   if (args.command === "help") return console.log(help);
   if (args.command === "version") return console.log(version);
+  if (args.command === "project") {
+    const { projectCommand } = await import("./projects.ts");
+    return projectCommand(args);
+  }
   const channel =
     args.channel ?? (version.includes("-nightly.") ? "nightly" : version === "0.0.0" ? "dev" : "stable");
   const relayUrl = args.relayUrl ?? DEFAULT_RELAY_URL;

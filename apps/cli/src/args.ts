@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { isIP } from "node:net";
 import { join, resolve } from "node:path";
 
-export const commands = ["login", "logout", "run", "ui", "status", "service", "update"] as const;
+export const commands = ["login", "logout", "run", "ui", "status", "project", "service", "update"] as const;
 const actions = ["install", "uninstall", "start", "stop", "restart", "logs"] as const;
 type Command = (typeof commands)[number];
 export type ServiceAction = (typeof actions)[number];
@@ -31,6 +31,7 @@ const options: Record<Command, readonly (keyof typeof definitions)[]> = {
   run: [...hostOptions, "ui"],
   ui: hostOptions,
   status: ["data-dir", "relay-url", "json"],
+  project: ["data-dir"],
   service: ["data-dir", "relay-url", "name", "channel", "follow"],
   update: ["channel", "version", "check"],
 };
@@ -42,6 +43,8 @@ export const help = `Usage: cerium-host <command> [options]
   run      [--ui [--port <n>] [--host <addr>] [--no-browser]] [--name <label>] [--channel stable|nightly|dev] [--data-dir <dir>] [--relay-url <url>]
   ui       [--port <n>] [--host <addr>] [--no-browser] [--data-dir <dir>] [--relay-url <url>] [--name <label>] [--channel stable|nightly|dev]
   status   [--json] [--data-dir <dir>] [--relay-url <url>]
+  project  add <folder> [--data-dir <dir>]
+  project  clone <repository-url> <parent-folder> [--data-dir <dir>]
   service  install|uninstall|start|stop|restart|logs [-f|--follow] [--data-dir <dir>] [--relay-url <url>] [--name <label>]
   update   [--channel stable|nightly] [--version <v>] [--check]
 
@@ -58,11 +61,18 @@ export function parse(argv: string[]) {
     return { command: "version" } as const;
   const [command, ...rest] = argv;
   if (!oneOf(commands, command)) throw new Error(`Unknown command "${command}". See cerium-host --help.`);
-  const action = command === "service" ? rest.shift() : undefined;
+  const action = command === "service" || command === "project" ? rest.shift() : undefined;
+  if (command === "project" && action !== "add" && action !== "clone")
+    throw new Error("Choose a project action: add or clone.");
   if (command === "service" && !oneOf(actions, action))
     throw new Error(`Choose a service action: ${actions.join(", ")}.`);
   const allowed = Object.fromEntries(options[command].map((key) => [key, definitions[key]]));
-  const { values } = parseArgs({ args: rest, options: allowed, strict: true });
+  const { values, positionals } = parseArgs({
+    args: rest,
+    options: allowed,
+    allowPositionals: command === "project",
+    strict: true,
+  });
   const ui = command === "ui" || values["ui"] === true;
   if (command === "run" && !ui && ["port", "host", "no-browser"].some((key) => key in values))
     throw new Error("--port, --host and --no-browser require cerium-host run --ui.");
@@ -74,6 +84,21 @@ export function parse(argv: string[]) {
     if (!value.trim() || /\p{Cc}/u.test(value)) throw new Error(`Invalid value for --${key}.`);
     return value;
   };
+  const dataDirectory = resolve(string("data-dir") ?? join(homedir(), ".cerium"));
+  if (command === "project") {
+    if (positionals.length !== (action === "add" ? 1 : 2) || positionals.some((arg) => !arg.trim()))
+      throw new Error(
+        action === "add"
+          ? "Usage: cerium-host project add <folder>"
+          : "Usage: cerium-host project clone <repository-url> <parent-folder>",
+      );
+    return {
+      command,
+      dataDirectory,
+      folder: resolve(positionals.at(-1)!),
+      url: action === "clone" ? positionals[0] : undefined,
+    } as const;
+  }
   const channel = string("channel");
   const port = string("port");
   if (port !== undefined && (!/^\d+$/.test(port) || Number(port) > 65535))
@@ -108,7 +133,7 @@ export function parse(argv: string[]) {
     host,
     port: port === undefined ? undefined : Number(port),
     action: oneOf(actions, action) ? action : undefined,
-    dataDirectory: resolve(string("data-dir") ?? join(homedir(), ".cerium")),
+    dataDirectory,
     relayUrl,
     name,
     channel: channel as Channel | undefined,

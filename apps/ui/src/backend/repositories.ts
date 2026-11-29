@@ -1,22 +1,35 @@
+import type { CloneEvent } from "@cerium/rpc";
 import { Effect, Stream } from "effect";
 import { Atom } from "effect/reactivity";
 
 import { Backend } from "./client.ts";
 
-// Making a repository on the machine the window drives: cloning one into a folder the user picks, and
-// running `git init` in a folder that isn't one yet.
-
-/**
- * A clone, keyed by its address, folder and an attempt number (`url\nfolder\nattempt`): it runs while
- * something reads it, so letting go of it stops the clone. Its value is git's latest progress, and the
- * last one names the folder made.
- */
-export const cloneAtom = Atom.family((attempt: string) => {
-  const [url = "", folder = ""] = attempt.split("\n");
-  return Backend.runtime.atom(
-    Stream.unwrap(Backend.use((client) => Effect.succeed(client("CloneRepository", { url, folder })))),
-  );
-});
+/** One dialog submission. Closing the dialog releases the stream and stops a running clone. */
+export const openProject = (folder: string, url?: string) =>
+  Backend.runtime
+    .atom(
+      Stream.unwrap(
+        Backend.use((client) => {
+          const save = (path: string) =>
+            client("SaveProject", { path }).pipe(
+              Effect.map((project) => ({ _tag: "Saved" as const, path: project.path })),
+            );
+          return Effect.succeed(
+            url === undefined
+              ? Stream.fromEffect(save(folder))
+              : client("CloneRepository", { url, folder }).pipe(
+                  Stream.mapEffect(
+                    Effect.fnUntraced(function* (event: CloneEvent) {
+                      if (event._tag === "Cloned") return yield* save(event.path);
+                      return event;
+                    }),
+                  ),
+                ),
+          );
+        }),
+      ),
+    )
+    .pipe(Atom.setIdleTTL(0));
 
 /** Makes a folder a git repository. */
 export const initRepository = Backend.mutation("InitRepository");

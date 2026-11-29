@@ -1,6 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, Exit, FileSystem, Layer, Path } from "effect";
+import { Effect, Exit, FileSystem, Layer, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { Repositories } from "../src/clone.ts";
@@ -260,6 +260,32 @@ describe("History", () => {
 });
 
 describe("Repositories", () => {
+  it.effect("requires an absolute clone destination before starting git", () =>
+    Effect.gen(function* () {
+      const repositories = yield* Repositories;
+      const error = yield* Effect.flip(
+        Stream.runDrain(repositories.clone("https://example.org/repo.git", ".")),
+      );
+      assert.match(error.message, /absolute destination/);
+    }).pipe(Effect.provide(TestLayer)),
+  );
+
+  it.effect.skipIf(process.platform === "win32")("refuses a clone target linked outside its parent", () =>
+    Effect.gen(function* () {
+      const repositories = yield* Repositories;
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const parent = yield* fs.makeTempDirectoryScoped();
+      const outside = yield* fs.makeTempDirectoryScoped();
+      yield* fs.symlink(outside, path.join(parent, "repo"));
+      const error = yield* Effect.flip(
+        Stream.runDrain(repositories.clone("https://example.org/repo.git", parent)),
+      );
+      assert.match(error.message, /symbolic link/);
+      assert.deepStrictEqual(yield* fs.readDirectory(outside), []);
+    }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+  );
+
   it.effect("makes a folder a repository, and refuses a folder that isn't there", () =>
     Effect.gen(function* () {
       const repositories = yield* Repositories;
