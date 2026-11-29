@@ -10,6 +10,7 @@ import {
   Clock,
   CornerDownRight,
   FoldVertical,
+  GitBranch,
   MessageSquareShare,
   Pencil,
   RotateCcw,
@@ -221,7 +222,16 @@ export function Notice({
         : "Cerium";
   const verb =
     item._tag === "ChildFinishedTurn" ? "finished" : item._tag === "FromAgent" ? "wrote" : "notice";
-  const text = item.text.trim();
+  const rawText = item.text.trim();
+  // Replace raw internal agent UUIDs like `Agent agt_01a2… (cold-offline)` with the readable role name.
+  const text =
+    item._tag === "SystemNotice"
+      ? rawText
+          .replace(/\bAgent\s+agt_[^\s]+\s+\(([^)]+)\)/g, "$1")
+          .replace(/\bagent\s+agt_[^\s]+\s+\(([^)]+)\)/g, "$1")
+          .replace(/\bagent\s+agt_[^\s]+\s+"([^"]+)"/g, "$1")
+          .replace(/\bAgent\s+agt_[^\s]+/g, (match) => roleOf(match.replace(/^Agent\s+/, "")))
+      : rawText;
   const preview = previewLine(text);
   const waiting = block.waiting ? <WaitingMark /> : null;
 
@@ -296,7 +306,8 @@ function previewLine(text: string) {
   const plain = first
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/^\s*(#{1,6}|[-*+>]|\d+\.)\s+/, "")
-    .replace(/[*_`~]+/g, "")
+    .replace(/[*`~]+/g, "")
+    .replace(/(^|[\s(])_+([^_]+)_+(?=[\s).,!?:;]|$)/g, "$1$2")
     .trim();
   if (first === text && plain === text && text.length <= previewMax) return text;
   return plain.length > previewMax ? `${plain.slice(0, previewMax).trimEnd()}…` : plain;
@@ -490,7 +501,7 @@ export function Reasoning({ block }: { block: Block<"reasoning"> }) {
 }
 
 /** A spawned agent as its card shows it; `needsYou` while a request of its waits on the user. */
-export type ChildState = "running" | "needsYou" | "idle" | "failed";
+export type ChildState = "running" | "needsYou" | "idle" | "stopped" | "failed";
 
 /** A spawned agent's row in the roster: its harness, role, model and access, and how it's getting on. Opens the agent in the agents panel; right-click for its menu. */
 export function SpawnCard({
@@ -505,12 +516,13 @@ export function SpawnCard({
   agent?: AgentSummary | undefined;
   actions: AgentActions;
 }) {
-  // While it works, the row says what it's on, when its harness keeps a plan; otherwise what it may touch.
+  // While it works, the row says what it's on, when its harness keeps a plan; otherwise its worktree or access.
   const step = state === "running" ? agent?.todos.find((todo) => todo.status === "inProgress") : undefined;
+  const branch = block.worktree?.branch ?? agent?.worktree?.branch;
   const card = (
     <Button
       onClick={() => actions.onShow?.(block.childId)}
-      title={`${block.model} · ${accessLabel[block.access]}`}
+      title={`${block.model} · ${accessLabel[block.access]}${branch ? ` · ${branch}` : ""}`}
       className="col-span-full grid grid-cols-subgrid items-center px-3 py-2 text-left transition-colors hover:bg-surface-hover data-popup-open:bg-surface-hover max-md:py-2.5"
     >
       <ProviderMark provider={block.provider} className="max-md:row-span-2 max-md:row-start-1" />
@@ -519,8 +531,14 @@ export function SpawnCard({
       </span>
       <span className="flex min-w-0 items-baseline gap-2 text-meta max-md:col-start-2 max-md:row-start-2 max-md:text-[13px]">
         <span className="shrink-0 text-fg-secondary">{block.model}</span>
+        {branch ? (
+          <span className="inline-flex min-w-0 shrink items-center gap-1 truncate font-mono text-caption text-fg-tertiary">
+            <GitBranch size={11} strokeWidth={1.75} className="shrink-0" />
+            <span className="truncate">{branch}</span>
+          </span>
+        ) : null}
         <span className="min-w-0 truncate text-fg-tertiary">
-          {step?.activeText ?? step?.text ?? accessLabel[block.access]}
+          {step?.activeText ?? step?.text ?? (branch ? "" : accessLabel[block.access])}
         </span>
       </span>
       <span className="justify-self-end max-md:col-start-3 max-md:row-span-2 max-md:row-start-1">
@@ -571,10 +589,16 @@ function AgentState({ state }: { state: ChildState }) {
         <span className="mx-px size-1.5 rounded-full bg-attention" />
       ) : state === "failed" ? (
         <X size={11} strokeWidth={2.5} className="text-error-text" />
+      ) : state === "stopped" ? (
+        <Ban size={11} strokeWidth={2} className="text-fg-tertiary" />
       ) : (
         <Check size={11} strokeWidth={2.5} className="text-success-text" />
       )}
-      {{ running: "Working", needsYou: "Needs you", idle: "Done", failed: "Failed" }[state]}
+      {
+        { running: "Working", needsYou: "Needs you", idle: "Done", stopped: "Stopped", failed: "Failed" }[
+          state
+        ]
+      }
     </span>
   );
 }

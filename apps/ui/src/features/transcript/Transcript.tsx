@@ -9,7 +9,7 @@ import type {
 } from "@cerium/protocol";
 import type { ThreadHistory } from "../../backend/threadLog.ts";
 import { useAtomValue } from "@effect/atom-react";
-import { ArrowDown, History, Workflow } from "lucide-react";
+import { ArrowDown, History, ShieldCheck, Workflow } from "lucide-react";
 import {
   createContext,
   memo,
@@ -55,7 +55,7 @@ import {
   type ChildState,
 } from "./Blocks.tsx";
 import { WorkspaceFolder } from "./FileChip.tsx";
-import { layout, runTimings, showsProgress, type Item } from "./layout.ts";
+import { layout, runTimings, showsProgress, type ChildApprovalEntry, type Item } from "./layout.ts";
 import { Markdown } from "./Markdown.tsx";
 import { MessageMenuArea } from "./MessageMenu.tsx";
 import {
@@ -177,6 +177,7 @@ const entrance = (item: Item): string => {
     case "imported":
     case "spawnAsk":
     case "childResults":
+    case "childApprovals":
       return "write-in";
     case "push":
       return "unroll";
@@ -233,6 +234,7 @@ const idsOf = (item: Item): ReadonlyArray<string> => {
   if (item.kind === "input") return item.blocks.map((block) => block.id);
   if (item.kind === "run" || item.kind === "work") return [item.id, ...item.steps.flatMap(idsOf)];
   if (item.kind === "childResults") return [item.id, ...item.notices.map((notice) => notice.id)];
+  if (item.kind === "childApprovals") return [item.id, ...item.entries.map((entry) => entry.id)];
   return [item.id];
 };
 
@@ -256,6 +258,7 @@ const workSteps = (steps: ReadonlyArray<Item>) =>
 const containsBlock = (item: Item, id: string): boolean => {
   if (item.id === id) return true;
   if (item.kind === "childResults") return item.notices.some((notice) => notice.id === id);
+  if (item.kind === "childApprovals") return item.entries.some((entry) => entry.id === id);
   if (item.kind === "input") return item.blocks.some((block) => block.id === id);
   if (item.kind === "run" || item.kind === "work") return item.steps.some((step) => containsBlock(step, id));
   if (item.kind === "replaced") return item.items.some((each) => containsBlock(each, id));
@@ -740,6 +743,8 @@ const TranscriptItem = memo(
           return <SpawnCards key={each.id} spawns={each.spawns} />;
         case "childResults":
           return <ChildResults notices={each.notices} />;
+        case "childApprovals":
+          return <ChildApprovals entries={each.entries} />;
         case "spawnAsk":
           return <SpawnAsk key={each.id} call={each.call} />;
         case "push":
@@ -881,9 +886,55 @@ function ChildResults({ notices }: { notices: ReadonlyArray<Block<"notice">> }) 
   );
 }
 
+const approvalDecisionLabel = (decision: ChildApprovalEntry["decision"]): string =>
+  decision === "allowForSession"
+    ? "Allowed for session"
+    : decision === "allow"
+      ? "Allowed"
+      : decision === "deny"
+        ? "Denied"
+        : "Handled";
+
+function ChildApprovals({ entries }: { entries: ReadonlyArray<ChildApprovalEntry> }) {
+  const roles = [...new Set(entries.map((entry) => entry.role))];
+  const denied = entries.filter((entry) => entry.decision === "deny").length;
+  const label =
+    entries.length === 1 ? `Handled 1 child tool request` : `Handled ${entries.length} child tool requests`;
+  const hint = denied > 0 ? `${roles.join(", ")} · ${denied} denied` : roles.join(", ");
+  return (
+    <Disclosure
+      summary={
+        <span className="flex items-center gap-1.5 text-meta text-fg-tertiary">
+          <ShieldCheck size={13} strokeWidth={1.75} className="shrink-0 text-fg-tertiary" />
+          {label}
+        </span>
+      }
+      hint={<span className="text-caption">{hint}</span>}
+    >
+      <ul className="flex flex-col gap-1.5 border-l border-line-subtle pl-3 text-meta">
+        {entries.map((entry) => (
+          <li key={entry.id} className="flex min-w-0 items-baseline gap-2">
+            <span className="shrink-0 font-medium text-fg-secondary">{entry.role}</span>
+            <span className="min-w-0 flex-1 truncate text-fg-tertiary" title={entry.summary}>
+              {entry.summary}
+            </span>
+            <span
+              className={`shrink-0 text-caption ${
+                entry.decision === "deny" ? "text-error-text" : "text-fg-tertiary"
+              }`}
+            >
+              {approvalDecisionLabel(entry.decision)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Disclosure>
+  );
+}
+
 function SpawnCards({ spawns }: { spawns: ReadonlyArray<Block<"spawn">> }) {
   const { childState, childAgent, agentActions } = use(Actions);
-  const counts = { running: 0, idle: 0, failed: 0, needsYou: 0 };
+  const counts = { running: 0, idle: 0, stopped: 0, failed: 0, needsYou: 0 };
   for (const spawn of spawns) {
     counts[childState(spawn.childId)]++;
   }
@@ -891,6 +942,7 @@ function SpawnCards({ spawns }: { spawns: ReadonlyArray<Block<"spawn">> }) {
     <span className="inline-flex flex-wrap gap-x-2 text-caption font-normal">
       {counts.running > 0 ? <span className="text-running">{counts.running} working</span> : null}
       {counts.idle > 0 ? <span className="text-fg-tertiary">{counts.idle} done</span> : null}
+      {counts.stopped > 0 ? <span className="text-fg-tertiary">{counts.stopped} stopped</span> : null}
       {counts.failed > 0 ? <span className="text-error-text">{counts.failed} failed</span> : null}
       {counts.needsYou > 0 ? <span className="text-attention-text">{counts.needsYou} need you</span> : null}
     </span>

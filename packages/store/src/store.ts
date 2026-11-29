@@ -656,6 +656,7 @@ export class Store extends Context.Service<
                       autoEffort: seed.lead.autoEffort ?? null,
                       speed: seed.lead.speed ?? null,
                       providerSessionId: seed.lead.providerSessionId ?? null,
+                      worktree: seed.lead.worktree ?? null,
                     });
                     // Stay within SQLite's bound parameter limit even for long conversations.
                     for (let at = 0; at < seed.history.length; at += 100) {
@@ -768,6 +769,7 @@ export class Store extends Context.Service<
                 autoEffort: agent.autoEffort ?? null,
                 speed: agent.speed ?? null,
                 providerSessionId: agent.providerSessionId ?? null,
+                worktree: agent.worktree ?? null,
               }),
             ).pipe(allAgents.changed(agent.id)),
           updateAgent: (id, patch) =>

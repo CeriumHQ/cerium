@@ -1,10 +1,13 @@
 import { Button } from "@base-ui/react/button";
 import type { AccessMode } from "@cerium/protocol";
 import {
+  ArrowLeft,
   Check,
+  ChevronRight,
   CircleStop,
   Eye,
   FilePen,
+  GitBranch,
   MessageSquareText,
   OctagonX,
   Pause,
@@ -109,6 +112,7 @@ export function Inspector({
 }: InspectorProps) {
   const root = useRef<HTMLDivElement>(null);
   const details = useRef<HTMLElement>(null);
+  const [finishedOpenOverride, setFinishedOpenOverride] = useState<boolean>();
   // Esc closes the panel while focus is inside it, unless a menu or dialog there used the key first.
   const onEscape = useEffectEvent((event: globalThis.KeyboardEvent) => {
     if (event.key === "Escape" && !event.defaultPrevented && root.current?.contains(document.activeElement)) {
@@ -125,6 +129,25 @@ export function Inspector({
   const children = agents.filter((agent) => agent.parentId === lead.id);
   const selected = agents.find((agent) => agent.id === selectedId) ?? lead;
   const solo = children.length === 0;
+  const isActiveChild = (agent: AgentSummary) => {
+    const state = displayState(agent);
+    return state === "running" || state === "queued" || state === "needsYou";
+  };
+  const activeChildren = children.filter(isActiveChild);
+  const finishedChildren = children.filter((child) => !isActiveChild(child));
+  const autoFoldFinished = finishedChildren.length > 4 && activeChildren.length > 0;
+  const finishedSelected = finishedChildren.some((child) => child.id === selected.id);
+  const finishedOpen = finishedOpenOverride ?? (!autoFoldFinished || finishedSelected);
+  const doneCount = finishedChildren.filter((child) => displayState(child) === "done").length;
+  const failedCount = finishedChildren.filter((child) => displayState(child) === "failed").length;
+  const stoppedCount = finishedChildren.filter((child) => displayState(child) === "stopped").length;
+  const finishedSummary = [
+    doneCount > 0 ? `${doneCount} done` : undefined,
+    failedCount > 0 ? `${failedCount} failed` : undefined,
+    stoppedCount > 0 ? `${stoppedCount} stopped` : undefined,
+  ]
+    .filter((part) => part !== undefined)
+    .join(", ");
   const actions: AgentActions = {
     ...(onMessageLead ? { onMessageLead } : {}),
     ...(onInterrupt ? { onInterrupt } : {}),
@@ -183,19 +206,61 @@ export function Inspector({
 
       <ScrollArea className="flex-1">
         {solo ? null : (
-          <ul aria-label="Agents" className="flex flex-col gap-px p-1.5">
-            <AgentRow agent={lead} selected={selected.id === lead.id} onSelect={pick} actions={actions} />
-            {children.map((child, index) => (
-              <AgentRow
-                key={child.id}
-                agent={child}
-                selected={selected.id === child.id}
-                onSelect={pick}
-                actions={actions}
-                branch={index === children.length - 1 ? "last" : "middle"}
-              />
-            ))}
-          </ul>
+          <div className="flex flex-col gap-1 p-1.5">
+            <ul aria-label="Agents" className="flex flex-col gap-px">
+              <AgentRow agent={lead} selected={selected.id === lead.id} onSelect={pick} actions={actions} />
+              {activeChildren.map((child, index) => (
+                <AgentRow
+                  key={child.id}
+                  agent={child}
+                  selected={selected.id === child.id}
+                  onSelect={pick}
+                  actions={actions}
+                  branch={index === activeChildren.length - 1 ? "last" : "middle"}
+                />
+              ))}
+            </ul>
+            {finishedChildren.length > 0 ? (
+              <div className="flex flex-col gap-px pt-0.5">
+                {finishedChildren.length > 4 ? (
+                  <button
+                    type="button"
+                    aria-expanded={finishedOpen}
+                    onClick={() => setFinishedOpenOverride(!finishedOpen)}
+                    className="flex h-7 items-center gap-1.5 rounded-md px-2 text-left text-caption text-fg-tertiary transition-colors hover:bg-surface-hover hover:text-fg-secondary"
+                  >
+                    <ChevronRight
+                      size={12}
+                      strokeWidth={2}
+                      className={`shrink-0 transition-transform ${finishedOpen ? "rotate-90" : ""}`}
+                    />
+                    <span className="font-medium text-fg-secondary">{finishedChildren.length} finished</span>
+                    {finishedSummary ? (
+                      <span className="min-w-0 flex-1 truncate text-right">{finishedSummary}</span>
+                    ) : null}
+                  </button>
+                ) : activeChildren.length > 0 ? (
+                  <p className="px-2 pt-1 pb-0.5 text-caption text-fg-tertiary">
+                    Finished{finishedSummary ? ` · ${finishedSummary}` : ""}
+                  </p>
+                ) : null}
+                {finishedOpen ? (
+                  <ul aria-label="Finished agents" className="flex flex-col gap-px">
+                    {finishedChildren.map((child, index) => (
+                      <AgentRow
+                        key={child.id}
+                        agent={child}
+                        selected={selected.id === child.id}
+                        onSelect={pick}
+                        actions={actions}
+                        branch={index === finishedChildren.length - 1 ? "last" : "middle"}
+                      />
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
         )}
 
         <AgentDetails
@@ -203,6 +268,7 @@ export function Inspector({
           agent={selected}
           actions={actions}
           bare={solo}
+          {...(selected.id !== lead.id ? { onBackToLead: () => pick(lead.id) } : {})}
           {...(selected.id === lead.id && onMessageLead ? { onMessage: onMessageLead } : {})}
           {...(selected.id !== lead.id && onAnswerApproval ? { onAnswerApproval } : {})}
           {...(selected.id === lead.id && onAnswerSpawn ? { onAnswerSpawn } : {})}
@@ -228,31 +294,57 @@ function AgentRow({
   /** Children draw a tree connector back to the lead. */
   branch?: "middle" | "last";
 }) {
+  const activeStep =
+    displayState(agent) === "running" ? agent.todos.find((todo) => todo.status === "inProgress") : undefined;
+  const subline = activeStep?.activeText ?? activeStep?.text ?? agent.worktree?.branch;
   return (
     <li>
       <AgentMenuArea agent={agent} actions={actions}>
         <Button
           aria-current={selected ? "true" : undefined}
           onClick={() => onSelect(agent.id)}
-          className={`relative flex h-8 w-full items-center gap-2 rounded-md pr-2 text-left text-meta transition-colors data-popup-open:bg-surface-active max-md:h-11 max-md:text-[14px] ${
-            branch ? "pl-7" : "pl-2"
-          } ${selected ? "bg-surface-selected text-fg-primary" : "text-fg-secondary hover:bg-surface-hover"}`}
+          title={
+            agent.parentId === undefined
+              ? `Lead · ${agent.model}`
+              : `${agent.role} · ${agent.model} — click to inspect live transcript`
+          }
+          className={`relative flex w-full flex-col justify-center rounded-md pr-2 text-left text-meta transition-colors data-popup-open:bg-surface-active ${
+            subline ? "min-h-11 py-1.5" : "h-8 max-md:h-11"
+          } max-md:text-[14px] ${branch ? "pl-7" : "pl-2"} ${
+            selected ? "bg-surface-selected text-fg-primary" : "text-fg-secondary hover:bg-surface-hover"
+          }`}
         >
           {branch ? (
             <>
               <span
-                className={`absolute left-[15px] w-px bg-line-strong ${branch === "last" ? "top-0 h-1/2" : "inset-y-0"}`}
+                className={`absolute left-[15px] w-px bg-line-strong ${branch === "last" ? "top-0 h-4" : "inset-y-0"}`}
               />
-              <span className="absolute top-1/2 left-[15px] h-px w-2 bg-line-strong" />
+              <span className="absolute top-4 left-[15px] h-px w-2 bg-line-strong" />
             </>
           ) : null}
-          <ProviderMark provider={agent.provider} size="sm" />
-          <span className="shrink-0 font-medium text-fg-primary">
-            {agent.parentId === undefined ? "Lead" : agent.role}
+          <span className="flex w-full min-w-0 items-center gap-2">
+            <ProviderMark provider={agent.provider} size="sm" />
+            <span className="shrink-0 font-medium text-fg-primary">
+              {agent.parentId === undefined ? "Lead" : agent.role}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-fg-tertiary">{agent.model}</span>
+            <ContextRing context={agent.context} />
+            <StateBadge agent={agent} />
           </span>
-          <span className="min-w-0 flex-1 truncate text-fg-tertiary">{agent.model}</span>
-          <ContextRing context={agent.context} />
-          <StateBadge agent={agent} />
+          {subline ? (
+            <span className="mt-0.5 flex w-full min-w-0 items-center gap-1 pl-5 text-caption text-fg-tertiary">
+              {activeStep === undefined && agent.worktree ? (
+                <GitBranch size={10} strokeWidth={1.75} className="shrink-0" />
+              ) : null}
+              <span
+                className={`min-w-0 truncate ${
+                  activeStep === undefined && agent.worktree ? "font-mono" : ""
+                }`}
+              >
+                {subline}
+              </span>
+            </span>
+          ) : null}
         </Button>
       </AgentMenuArea>
     </li>
@@ -261,7 +353,6 @@ function AgentRow({
 
 function StateBadge({ agent, plain = false }: { agent: AgentSummary; plain?: boolean }) {
   const state = displayState(agent);
-  const finished = state === "idle" && agent.parentId !== undefined;
   return (
     <span
       className={`flex shrink-0 items-center gap-1.5 ${plain ? "text-meta max-md:text-[14px]" : "text-caption max-md:text-[12px]"} ${
@@ -283,7 +374,7 @@ function StateBadge({ agent, plain = false }: { agent: AgentSummary; plain?: boo
         <span className="size-1.5 rounded-full bg-attention ring-[3px] ring-attention/28" />
       ) : state === "failed" ? (
         <span className="size-1.5 rounded-full bg-error" />
-      ) : finished ? (
+      ) : state === "done" ? (
         <Check size={11} strokeWidth={2.5} className="text-success-text" />
       ) : state === "queued" ? (
         <span className="size-1.5 rounded-full border border-fg-tertiary" />
@@ -321,6 +412,7 @@ function AgentDetails({
   agent,
   actions,
   bare,
+  onBackToLead,
   onMessage,
   onAnswerApproval,
   onAnswerSpawn,
@@ -331,6 +423,8 @@ function AgentDetails({
   actions: AgentActions;
   /** The only agent: no list names it or its state, so the details do. */
   bare: boolean;
+  /** Returns the main pane from a child transcript back to the lead. */
+  onBackToLead?: () => void;
   /** Absent where Cerium can't message this agent from here yet. */
   onMessage?: () => void;
   onAnswerApproval?: AnswerApproval;
@@ -385,6 +479,12 @@ function AgentDetails({
           <AccessIcon size={12} strokeWidth={1.75} className="shrink-0 text-fg-tertiary" />
           <span className="truncate">{accessLabel[agent.access]}</span>
         </Fact>
+        {agent.worktree ? (
+          <Fact label="Branch" title={agent.worktree.root}>
+            <GitBranch size={12} strokeWidth={1.75} className="shrink-0 text-fg-tertiary" />
+            <span className="truncate font-mono text-caption">{agent.worktree.branch}</span>
+          </Fact>
+        ) : null}
         <Fact label="Started" title={dateTime(agent.startedAt)}>
           <span className="truncate first-letter:uppercase">{whenAgo(agent.startedAt)}</span>
         </Fact>
@@ -443,16 +543,22 @@ function AgentDetails({
         </Quote>
       ) : null}
 
-      {/* An ended lead resumes from the message box; an ended child can't restart. Nothing to do here. */}
-      {ended ? null : (
+      {/* An ended lead resumes from the message box; an ended child still offers a quick jump back to the lead. */}
+      {ended && onBackToLead === undefined ? null : (
         <div className="-mx-3 flex flex-wrap items-center gap-1 border-t border-line-subtle px-1.5 pt-2 max-md:-mx-4 max-md:px-2">
-          {plan.message ? (
+          {onBackToLead ? (
+            <Button onClick={onBackToLead} className={`${actionButton} ${quietAction}`}>
+              <ArrowLeft size={13} strokeWidth={1.75} />
+              Back to lead
+            </Button>
+          ) : null}
+          {!ended && plan.message ? (
             <Button onClick={() => actions.onMessageLead?.()} className={`${actionButton} ${quietAction}`}>
               <MessageSquareText size={13} strokeWidth={1.75} />
               Message
             </Button>
           ) : null}
-          {plan.interrupt === "enabled" ? (
+          {!ended && plan.interrupt === "enabled" ? (
             <Button
               onClick={() => actions.onInterrupt?.(agent.id)}
               className={`${actionButton} ${quietAction}`}
@@ -461,7 +567,7 @@ function AgentDetails({
               Interrupt
             </Button>
           ) : null}
-          {plan.stop ? (
+          {!ended && plan.stop ? (
             <Button
               onClick={() => setConfirmingStop(true)}
               className={`${actionButton} ml-auto text-fg-secondary hover:bg-error/10 hover:text-error-text`}

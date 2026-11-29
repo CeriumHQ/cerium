@@ -10,6 +10,7 @@ import {
 import type { ThreadOverview } from "@cerium/rpc";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Button } from "@base-ui/react/button";
+import { ArrowLeft, CircleStop, GitBranch, Pause } from "lucide-react";
 import { AsyncResult, Atom } from "effect/reactivity";
 import {
   useContext,
@@ -39,7 +40,9 @@ import { historyKey, readThreadHistory, saveThreadHistory } from "../web/threadH
 import { leadOf, modelLabel, toAgentSummaries, toThreadSummary } from "../backend/view.ts";
 import { KeptViews, useKeptHidden, useKeptResult } from "../components/KeptViews.tsx";
 import { Reveal } from "../components/Reveal.tsx";
+import { ProviderMark } from "../components/ProviderMark.tsx";
 import type { AgentActions } from "../features/agents/AgentMenu.tsx";
+import { displayState, stateLabel } from "../features/agents/model.ts";
 import { ThreadTasks } from "../features/tasks/ThreadTasks.tsx";
 import { leadFinished, taskFromMessage, type NewTask } from "../features/tasks/tasks.ts";
 import {
@@ -565,18 +568,74 @@ export function ThreadPane({
         {viewed ? (
           <ThreadTasks threadId={viewed.thread.id} finished={finished} onOpenTask={onOpenTask} />
         ) : null}
-        {child ? (
-          <header className="flex shrink-0 items-center gap-3 border-b border-line-subtle px-4 py-2 text-meta">
-            <Button
-              onClick={onLeaveAgent}
-              className="rounded-md px-2 py-1 text-fg-secondary hover:bg-surface-hover hover:text-fg-primary"
-            >
-              Back to lead
-            </Button>
-            <span className="min-w-0 truncate font-medium text-fg-primary">{child.role}</span>
-            <span className="ml-auto text-fg-tertiary">Read-only transcript</span>
-          </header>
-        ) : null}
+        {child
+          ? (() => {
+              const summary = agents.find((agent) => agent.id === child.id);
+              const childDisplay = summary ? displayState(summary) : child.state;
+              const childBusy = child.state === "running" || child.state === "queued";
+              const childEnded = child.state === "stopped" || child.state === "failed";
+              const childBranch = child.worktree?.branch ?? summary?.worktree?.branch;
+              return (
+                <header className="flex shrink-0 items-center gap-2.5 border-b border-line-subtle px-3 py-2 text-meta">
+                  <Button
+                    onClick={onLeaveAgent}
+                    className="flex items-center gap-1.5 rounded-md px-2 py-1 text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-primary"
+                  >
+                    <ArrowLeft size={13} strokeWidth={1.75} />
+                    Lead
+                  </Button>
+                  <span className="h-3.5 w-px bg-line-subtle" />
+                  <ProviderMark provider={child.provider} size="sm" />
+                  <span className="min-w-0 truncate font-medium text-fg-primary">{child.role}</span>
+                  <span className="hidden truncate text-fg-tertiary sm:inline">
+                    {summary?.model ?? modelLabel(models, child.provider, child.model)}
+                  </span>
+                  {childBranch ? (
+                    <span
+                      title={child.worktree?.root}
+                      className="hidden items-center gap-1 truncate rounded-md border border-line-subtle bg-surface-subtle px-1.5 py-0.5 font-mono text-caption text-fg-secondary md:inline-flex"
+                    >
+                      <GitBranch size={11} strokeWidth={1.75} className="shrink-0 text-fg-tertiary" />
+                      <span className="truncate">{childBranch}</span>
+                    </span>
+                  ) : null}
+                  <span className="ml-auto flex shrink-0 items-center gap-2">
+                    <span
+                      className={`text-caption ${
+                        childDisplay === "running"
+                          ? "text-running"
+                          : childDisplay === "failed"
+                            ? "text-error-text"
+                            : childDisplay === "needsYou"
+                              ? "text-attention-text"
+                              : "text-fg-tertiary"
+                      }`}
+                    >
+                      {summary ? stateLabel(summary) : child.state}
+                    </span>
+                    {!away && childBusy ? (
+                      <Button
+                        onClick={() => void attempt(actions.interrupt(child.id))}
+                        className="flex h-6 items-center gap-1 rounded-md px-2 text-caption text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-primary"
+                      >
+                        <Pause size={11} strokeWidth={1.75} />
+                        Interrupt
+                      </Button>
+                    ) : null}
+                    {!away && !childEnded && actions.agentActions.onStop ? (
+                      <Button
+                        onClick={() => actions.agentActions.onStop?.(child.id)}
+                        className="flex h-6 items-center gap-1 rounded-md px-2 text-caption text-fg-secondary transition-colors hover:bg-error/10 hover:text-error-text"
+                      >
+                        <CircleStop size={11} strokeWidth={1.75} />
+                        Stop
+                      </Button>
+                    ) : null}
+                  </span>
+                </header>
+              );
+            })()
+          : null}
         <div className="relative min-h-0 flex-1">
           {child && viewed ? (
             <CrashGuard fallback={PaneCrash}>
@@ -587,7 +646,7 @@ export function ThreadPane({
                 sameModel={(a, b) =>
                   a === b || modelLabel(models, child.provider, a) === modelLabel(models, child.provider, b)
                 }
-                folder={viewed.thread.cwd}
+                folder={child.worktree?.root ?? viewed.thread.cwd}
                 threadId={viewed.thread.id}
                 onAddTask={addMessageTask}
                 searchCloudKey={cloud ? `${cloud.machine}:${cloud.overview.thread.id}` : undefined}
@@ -626,13 +685,17 @@ export function ThreadPane({
                     bottomInset={composerHeight}
                     childState={(childId) => {
                       const child = agents.find((agent) => agent.id === childId);
-                      return child?.awaitingApproval
+                      if (!child) return "idle";
+                      const state = displayState(child);
+                      return state === "needsYou"
                         ? "needsYou"
-                        : child?.state === "running" || child?.state === "queued"
+                        : state === "running" || state === "queued"
                           ? "running"
-                          : child?.state === "failed"
+                          : state === "failed"
                             ? "failed"
-                            : "idle";
+                            : state === "stopped"
+                              ? "stopped"
+                              : "idle";
                     }}
                     childAgent={(childId) => agents.find((agent) => agent.id === childId)}
                     // A thread read from the cloud copy offers no agent actions: they take its machine.

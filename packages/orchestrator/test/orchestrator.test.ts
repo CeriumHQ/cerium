@@ -6,9 +6,10 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Orchestrator, type CatalogEntry } from "../src/index.ts";
+import { Orchestrator, Worktrees, type CatalogEntry } from "../src/index.ts";
 import { HarnessFailure, type HarnessAdapter } from "@cerium/harness";
 import { makeFakeAdapter } from "@cerium/harness/testing";
+import { Layer } from "effect";
 
 import { recordEvents, testLayer, testStore } from "./fakes.ts";
 
@@ -1111,4 +1112,161 @@ describe("Orchestrator", () => {
       assert.strictEqual(noFolder.reason, "invalid");
     }).pipe(Effect.provide(testLayer([fake.adapter], { catalog: [haiku] })), Effect.scoped);
   });
+
+  it.live(
+    "auto-approves non-MCP child permissions under fullAccess/auto leads without waking the lead",
+    () => {
+      const leads = makeFakeAdapter("claude");
+      const children = makeFakeAdapter("codex", { askPermission: true });
+      const coder: CatalogEntry = { alias: "coder", provider: "codex", model: "gpt", description: "Code" };
+      return Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator;
+        const { waitFor } = yield* recordEvents;
+        const { thread, lead } = yield* orchestrator.createThread({
+          title: "Autonomous",
+          mode: "work",
+          cwd: ".",
+          lead: { provider: "claude", model: "opus", effort: "high", access: "fullAccess" },
+        });
+        const outcome = yield* orchestrator.spawn(lead.id, {
+          role: "coder",
+          model: "coder",
+          access: "acceptEdits",
+          prompt: "fix it",
+        });
+        const childId = outcome._tag === "Spawned" ? outcome.agentId : ("" as AgentId);
+
+        yield* waitFor((events) =>
+          turnInputs(events, lead.id)
+            .flat()
+            .find((item) => item._tag === "ChildFinishedTurn" && item.agentId === childId),
+        );
+
+        const leadNotices = turnInputs(yield* orchestrator.threadEvents(thread.id), lead.id)
+          .flat()
+          .filter((item) => item._tag === "SystemNotice" && item.text.includes("answer_permission"));
+        assert.lengthOf(leadNotices, 0, "lead should never be woken for routine child shell commands");
+      }).pipe(
+        Effect.provide(testLayer([leads.adapter, children.adapter], { catalog: [coder] })),
+        Effect.scoped,
+      );
+    },
+  );
+
+  it.live("remembers allowForSession for a child's tool across subsequent turns", () => {
+    const leads = makeFakeAdapter("claude");
+    const children = makeFakeAdapter("codex", { askPermission: true });
+    const coder: CatalogEntry = { alias: "coder", provider: "codex", model: "gpt", description: "Code" };
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator;
+      const { waitFor } = yield* recordEvents;
+      const { thread, lead } = yield* startWorkThread;
+      const outcome = yield* orchestrator.spawn(lead.id, { role: "coder", model: "coder", prompt: "step 1" });
+      const childId = outcome._tag === "Spawned" ? outcome.agentId : ("" as AgentId);
+
+      yield* waitFor((events) =>
+        turnInputs(events, lead.id)
+          .flat()
+          .find((item) => item._tag === "SystemNotice" && item.kind === "permission"),
+      );
+      yield* orchestrator.answerChildPermission(lead.id, childId, "p1", {
+        decision: "allow",
+        scope: "session",
+      });
+      yield* waitFor((events) =>
+        turnInputs(events, lead.id)
+          .flat()
+          .find((item) => item._tag === "ChildFinishedTurn" && item.agentId === childId),
+      );
+
+      // A second turn asking for the same tool ("Bash") is approved deterministically without waking the lead again.
+      yield* orchestrator.continueChild(lead.id, childId, "step 2");
+      yield* waitFor(
+        (events) =>
+          turnInputs(events, lead.id)
+            .flat()
+            .filter((item) => item._tag === "ChildFinishedTurn" && item.agentId === childId).length >= 2 ||
+          undefined,
+      );
+
+      const permissionNotices = turnInputs(yield* orchestrator.threadEvents(thread.id), lead.id)
+        .flat()
+        .filter((item) => item._tag === "SystemNotice" && item.kind === "permission");
+      assert.lengthOf(permissionNotices, 1);
+    }).pipe(
+      Effect.provide(testLayer([leads.adapter, children.adapter], { catalog: [coder] })),
+      Effect.scoped,
+    );
+  });
+
+  it.live(
+    "gives a spawned child its own isolated worktree and cleans it up when the thread is deleted",
+    () => {
+      const fake = makeFakeAdapter("claude");
+      const checkedOut: Array<string> = [];
+      const removed: Array<string> = [];
+      const fakeWorktrees = Layer.succeed(Worktrees, {
+        plan: (project, name) =>
+          Effect.succeed({
+            worktree: {
+              project,
+              root: `/tmp/wt/${name}`,
+              branch: `cerium/${name}`,
+              base: "main",
+            },
+            cwd: `/tmp/wt/${name}`,
+          }),
+        checkOut: (worktree) =>
+          Effect.sync(() => {
+            checkedOut.push(worktree.root);
+            return [];
+          }),
+        changes: () => Effect.succeed({ uncommitted: 0, unmerged: 0 }),
+        remove: (_threadId, worktree) =>
+          Effect.sync(() => {
+            removed.push(worktree.root);
+          }),
+        restore: () => Effect.void,
+      });
+      return Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator;
+        const { waitFor } = yield* recordEvents;
+        const { thread, lead } = yield* startWorkThread;
+
+        const outcome = yield* orchestrator.spawn(lead.id, {
+          role: "auth-fix",
+          model: "scout",
+          prompt: "fix auth in isolation",
+          worktree: true,
+        });
+        assert.strictEqual(outcome._tag, "Spawned");
+        if (outcome._tag !== "Spawned") return;
+        assert.deepStrictEqual(outcome.worktree, {
+          root: "/tmp/wt/auth-fix",
+          branch: "cerium/auth-fix",
+          base: "main",
+        });
+
+        yield* waitFor((events) =>
+          turnInputs(events, lead.id)
+            .flat()
+            .find((item) => item._tag === "ChildFinishedTurn" && item.agentId === outcome.agentId),
+        );
+        assert.deepStrictEqual(checkedOut, ["/tmp/wt/auth-fix"]);
+        const childSession = fake.sessions[1];
+        assert.strictEqual(childSession?.options.cwd, "/tmp/wt/auth-fix");
+        assert.include(childSession?.options.appendSystemPrompt ?? "", "cerium/auth-fix");
+
+        const agents = yield* orchestrator.listAgents(thread.id);
+        const child = agents.find((a) => a.id === outcome.agentId);
+        assert.strictEqual(child?.worktree?.branch, "cerium/auth-fix");
+
+        yield* orchestrator.deleteThread(thread.id);
+        assert.deepStrictEqual(removed, ["/tmp/wt/auth-fix"]);
+      }).pipe(
+        Effect.provide(testLayer([fake.adapter], { catalog: [haiku], worktrees: fakeWorktrees })),
+        Effect.scoped,
+      );
+    },
+  );
 });

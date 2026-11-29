@@ -184,7 +184,7 @@ export const makeAgentSessions = (ctx: OrchestratorContext, turns: Turns, worksp
                 advisor.model !== undefined &&
                 !disabledProviders.includes(advisor.model.provider),
               neighbours: yield* neighboursOf(info, cwd),
-              worktree: threadWorktrees.get(info.threadId),
+              worktree: info.worktree ?? threadWorktrees.get(info.threadId),
             });
           }
           const mode = threadModes.get(info.threadId) ?? "work";

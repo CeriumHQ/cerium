@@ -139,7 +139,7 @@ export const makeTurns = (ctx: OrchestratorContext, requests: UserRequests, hook
               unseen.add(payload.requestId);
               return yield* session.respondToPermission(payload.requestId, {
                 decision: "allow",
-                scope: "once",
+                scope: rt.info.access === "fullAccess" ? "session" : "once",
               });
             }
             if (rt.info.parentId !== undefined) {
@@ -270,7 +270,7 @@ export const makeTurns = (ctx: OrchestratorContext, requests: UserRequests, hook
    * With `reuse`, the last one serves when nothing in the folder changed since it was taken.
    */
   const snapshotFor = (info: AgentInfo, reuse = false) => {
-    const folder = threadDirectories.get(info.threadId);
+    const folder = info.worktree?.root ?? threadDirectories.get(info.threadId);
     const saved =
       !savesFiles(info) || folder === undefined
         ? Effect.succeedNone

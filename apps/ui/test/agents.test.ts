@@ -137,8 +137,10 @@ describe("stopAllScope", () => {
 });
 
 describe("stateLabel", () => {
-  it("calls a child that went idle done, and a lead idle", () => {
+  it("calls a child that went idle or finished cleanly done, stopped when aborted, and a lead idle", () => {
     expect(stateLabel(summary("a", { parentId: "lead" }))).toBe("Done");
+    expect(stateLabel(summary("a", { parentId: "lead", state: "stopped", completed: true }))).toBe("Done");
+    expect(stateLabel(summary("a", { parentId: "lead", state: "stopped" }))).toBe("Stopped");
     expect(stateLabel(summary("lead"))).toBe("Idle");
     expect(stateLabel(summary("a", { parentId: "lead", awaitingApproval: true }))).toBe("Needs you");
   });
@@ -254,6 +256,35 @@ describe("toAgentSummaries", () => {
 
     const cleared = event("lead", 4, { _tag: "TodosUpdated", items: [] });
     expect(toAgentSummaries([info("lead")], [first, cleared], [])[0]?.todos).toEqual([]);
+  });
+
+  it("distinguishes reaped completed children from stopped children and omits misleading helper-only cost", () => {
+    const doneChild = info("done-child", "lead", "stopped");
+    const abortedChild = info("aborted-child", "lead", "stopped");
+    const leadInfo = info("lead", undefined, "running");
+    const summaries = toAgentSummaries(
+      [leadInfo, doneChild, abortedChild],
+      [
+        event("lead", 1, { _tag: "UsageReported", inputTokens: 6_800_000, outputTokens: 10_000 }),
+        event("lead", 2, {
+          _tag: "UsageReported",
+          purpose: "title",
+          inputTokens: 100,
+          outputTokens: 10,
+          costUsd: 0.00003,
+        }),
+        event("done-child", 1, { _tag: "TurnInput", items: [{ _tag: "SystemNotice", text: "go" }] }),
+        event("done-child", 2, { _tag: "TurnCompleted", stopReason: "completed" }),
+        event("aborted-child", 1, { _tag: "TurnInput", items: [{ _tag: "SystemNotice", text: "go" }] }),
+        event("aborted-child", 2, { _tag: "TurnCompleted", stopReason: "interrupted" }),
+      ],
+      [],
+    );
+    expect(summaries[0]?.usage.costUsd).toBeUndefined();
+    expect(summaries[1]?.completed).toBe(true);
+    expect(stateLabel(summaries[1]!)).toBe("Done");
+    expect(summaries[2]?.completed).toBeUndefined();
+    expect(stateLabel(summaries[2]!)).toBe("Stopped");
   });
 
   it("keeps a lead's spawn request until it is answered, and what the agent would run with", () => {

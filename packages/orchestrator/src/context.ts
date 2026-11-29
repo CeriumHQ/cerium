@@ -268,7 +268,7 @@ export const makeOrchestratorContext = Effect.gen(function* () {
   /** Starts noting what the agent's turn does in its thread's folder, from now. */
   const beginWork = (info: AgentInfo) =>
     Effect.map(Clock.currentTimeMillis, (start) => {
-      const folder = threadDirectories.get(info.threadId);
+      const folder = info.worktree?.root ?? threadDirectories.get(info.threadId);
       if (folder === undefined) return;
       activityIn(folder).begin(info.id, start);
       turnsInProgress.set(info.id, { folder, start, commands: [] });

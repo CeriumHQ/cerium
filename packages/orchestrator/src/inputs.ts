@@ -88,6 +88,8 @@ export interface SpawnRequest {
   readonly effort?: ReasoningEffort;
   readonly access?: AccessMode;
   readonly prompt: string;
+  /** Run this child in its own isolated git worktree and branch. */
+  readonly worktree?: boolean;
   /** Workers load user MCP connections only when the assignment needs them. */
   readonly includeUserMcpServers?: boolean;
 }
@@ -134,7 +136,11 @@ export interface ThreadRequest {
 }
 
 export type SpawnOutcome =
-  | { readonly _tag: "Spawned"; readonly agentId: AgentId }
+  | {
+      readonly _tag: "Spawned";
+      readonly agentId: AgentId;
+      readonly worktree?: { readonly root: string; readonly branch: string; readonly base: string };
+    }
   | { readonly _tag: "PendingApproval"; readonly requestId: string };
 
 export interface SpawnApproval {

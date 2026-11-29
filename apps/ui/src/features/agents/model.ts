@@ -92,28 +92,41 @@ export interface AgentSummary {
   readonly lastMessage?: string;
   /** What its harness last reported going wrong; what a failed agent stopped on. */
   readonly error?: string;
+  /**
+   * True for a child whose last turn completed cleanly, even after Cerium reaps its idle session
+   * (`state === "stopped"`), so completed workers stay marked `Done` rather than `Stopped`.
+   */
+  readonly completed?: boolean;
+  /** The child agent's own isolated git worktree, when spawned with `worktree: true`. */
+  readonly worktree?: { readonly root: string; readonly branch: string; readonly base: string };
   readonly startedAt: number;
 }
 
-export type AgentDisplayState = "needsYou" | "running" | "queued" | "idle" | "stopped" | "failed";
+export type AgentDisplayState = "needsYou" | "running" | "queued" | "idle" | "done" | "stopped" | "failed";
 
-export const displayState = (agent: AgentSummary): AgentDisplayState =>
-  agent.awaitingApproval ? "needsYou" : agent.state;
+export const displayState = (agent: AgentSummary): AgentDisplayState => {
+  if (agent.awaitingApproval) return "needsYou";
+  if (
+    agent.parentId !== undefined &&
+    (agent.state === "idle" || (agent.state === "stopped" && agent.completed === true))
+  ) {
+    return "done";
+  }
+  return agent.state;
+};
 
 export const displayStateLabel: Record<AgentDisplayState, string> = {
   needsYou: "Needs you",
   running: "Working",
   queued: "Queued",
   idle: "Idle",
+  done: "Done",
   stopped: "Stopped",
   failed: "Failed",
 };
 
-/** A child that went idle has delivered its result: that reads as done. */
-export const stateLabel = (agent: AgentSummary): string =>
-  agent.parentId !== undefined && displayState(agent) === "idle"
-    ? "Done"
-    : displayStateLabel[displayState(agent)];
+/** How an agent's state reads in the inspector and menus. */
+export const stateLabel = (agent: AgentSummary): string => displayStateLabel[displayState(agent)];
 
 export const accessLabel: Record<AccessMode, string> = {
   readOnly: "Read only",

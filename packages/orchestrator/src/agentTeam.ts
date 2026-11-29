@@ -17,7 +17,14 @@ import { Deferred, Effect } from "effect";
 import type { AgentSessions } from "./agentSessions.ts";
 import type { OrchestratorContext } from "./context.ts";
 import type { MessageOptions } from "./delivery.ts";
-import { noAdapter, notAllowed, notFound, OrchestratorError, unavailable } from "./errors.ts";
+import {
+  noAdapter,
+  notAllowed,
+  notFound,
+  OrchestratorError,
+  refusedWorktree,
+  unavailable,
+} from "./errors.ts";
 import type { SpawnApproval, SpawnOutcome, SpawnRequest } from "./inputs.ts";
 import { isAdvisor, isHelper, resolveTarget, type Runtime, type SpawnTarget } from "./runtime.ts";
 
@@ -32,9 +39,11 @@ export const makeAgentTeam = (ctx: OrchestratorContext, sessions: AgentSessions)
     catalog,
     config,
     settings,
+    worktrees,
     routerOn,
     runtimes,
     threadDirectories,
+    projectThreads,
     threadModes,
     pendingSpawns,
     messageDelivery,
@@ -87,6 +96,18 @@ export const makeAgentTeam = (ctx: OrchestratorContext, sessions: AgentSessions)
   const launchChild = (lead: Runtime, request: SpawnRequest, target: SpawnTarget) =>
     Effect.gen(function* () {
       const createdAt = yield* now;
+      const baseCwd = threadDirectories.get(lead.info.threadId) ?? ".";
+      const wantsWorktree = request.worktree === true;
+      if (
+        wantsWorktree &&
+        ((threadModes.get(lead.info.threadId) ?? "work") !== "work" ||
+          !projectThreads.has(lead.info.threadId))
+      ) {
+        return yield* notAllowed("Worktrees are only available in work threads with a project folder.");
+      }
+      const planned = wantsWorktree
+        ? yield* worktrees.plan(baseCwd, request.role).pipe(Effect.mapError(refusedWorktree))
+        : undefined;
       // A child of an Auto lead spawned without an effort is routed too, or runs at its lead's
       // level, as the user chose.
       const { children } = (yield* settings.get).effortRouter;
@@ -108,9 +129,18 @@ export const makeAgentTeam = (ctx: OrchestratorContext, sessions: AgentSessions)
         ...(target.speed ? { speed: target.speed } : {}),
         access: childAccess(lead, request),
         state: "idle",
+        ...(planned === undefined ? {} : { worktree: planned.worktree }),
         createdAt,
         updatedAt: createdAt,
       };
+      const worktreeSummary =
+        planned === undefined
+          ? undefined
+          : {
+              root: planned.worktree.root,
+              branch: planned.worktree.branch,
+              base: planned.worktree.base,
+            };
       yield* store.createAgent(child).pipe(Effect.mapError(unavailable));
       yield* emit(lead, {
         _tag: "AgentSpawned",
@@ -119,13 +149,24 @@ export const makeAgentTeam = (ctx: OrchestratorContext, sessions: AgentSessions)
         provider: child.provider,
         model: child.model,
         access: child.access,
+        ...(worktreeSummary === undefined ? {} : { worktree: worktreeSummary }),
       });
-      const cwd = threadDirectories.get(lead.info.threadId) ?? ".";
+      const cwd = planned?.cwd ?? baseCwd;
       yield* startRuntime(child, cwd, {
         includeUserMcpServers: request.includeUserMcpServers === true,
         initial: yield* assignmentFor(lead, child.id, request.prompt),
+        ...(planned === undefined
+          ? {}
+          : {
+              prepare: worktrees
+                .checkOut(planned.worktree)
+                .pipe(Effect.uninterruptible, Effect.mapError(refusedWorktree), Effect.asVoid),
+            }),
       });
-      return child.id;
+      return {
+        agentId: child.id,
+        ...(worktreeSummary === undefined ? {} : { worktree: worktreeSummary }),
+      };
     });
 
   /**
@@ -202,11 +243,19 @@ export const makeAgentTeam = (ctx: OrchestratorContext, sessions: AgentSessions)
         message: `The role "${REVIEWER_ROLE}" belongs to the reviews the user starts: give your agent another role, such as "reviewer".`,
       });
     }
+    if (
+      request.worktree === true &&
+      ((threadModes.get(lead.info.threadId) ?? "work") !== "work" || !projectThreads.has(lead.info.threadId))
+    ) {
+      return yield* notAllowed("Worktrees are only available in work threads with a project folder.");
+    }
     const target = resolveTarget(yield* catalog.entries, request);
     if (target !== undefined) {
+      const launched = yield* launchChild(lead, request, target);
       return {
         _tag: "Spawned",
-        agentId: yield* launchChild(lead, request, target),
+        agentId: launched.agentId,
+        ...(launched.worktree === undefined ? {} : { worktree: launched.worktree }),
       } satisfies SpawnOutcome;
     }
     if (request.provider === undefined) {
@@ -229,6 +278,7 @@ export const makeAgentTeam = (ctx: OrchestratorContext, sessions: AgentSessions)
       ...(request.effort ? { effort: request.effort } : {}),
       access: childAccess(lead, request),
       prompt: request.prompt,
+      ...(request.worktree === true ? { worktree: true } : {}),
     });
     return { _tag: "PendingApproval", requestId } satisfies SpawnOutcome;
   });
@@ -256,10 +306,13 @@ export const makeAgentTeam = (ctx: OrchestratorContext, sessions: AgentSessions)
       }),
       ...(effort ? { effort } : {}),
     };
-    const childId = yield* launchChild(lead, pending.request, target);
+    const launched = yield* launchChild(lead, pending.request, target);
+    const worktreeNote = launched.worktree
+      ? ` in worktree \`${launched.worktree.root}\` (branch \`${launched.worktree.branch}\`)`
+      : "";
     yield* deliver(lead.info.id, {
       _tag: "SystemNotice",
-      text: `The user approved your spawn request: agent ${childId} (${pending.request.role}) is running ${target.model}.`,
+      text: `The user approved your spawn request: agent ${launched.agentId} (${pending.request.role}) is running ${target.model}${worktreeNote}.`,
     });
   });
 

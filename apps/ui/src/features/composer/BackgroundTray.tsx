@@ -153,7 +153,14 @@ export function BackgroundTray({ background }: { readonly background: Background
                 <span className="flex-1" />
               ) : (
                 <span className="min-w-0 flex-1 truncate text-caption text-fg-tertiary">
-                  {entries.map((entry) => entry.task.description).join(", ")}
+                  {entries
+                    .map((entry) => {
+                      const label = (entry.task.description || entry.task.command || "Background task")
+                        .replace(/\s+/g, " ")
+                        .trim();
+                      return entry.role ? `${entry.role}: ${label}` : label;
+                    })
+                    .join(" · ")}
                 </span>
               )}
               <ChevronDown

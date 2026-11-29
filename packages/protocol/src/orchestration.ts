@@ -150,6 +150,8 @@ export const AgentInfo = Schema.Struct({
   access: AccessMode,
   state: AgentState,
   providerSessionId: Schema.optionalKey(Schema.NonEmptyString),
+  /** The child agent's own isolated git worktree, when spawned with `worktree: true`. */
+  worktree: Schema.optionalKey(ThreadWorktree),
   createdAt: EpochMillis,
   updatedAt: EpochMillis,
 });

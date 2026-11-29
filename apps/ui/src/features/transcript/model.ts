@@ -91,6 +91,7 @@ export type TranscriptBlock =
       readonly provider: ProviderId;
       readonly model: string;
       readonly access: AccessMode;
+      readonly worktree?: { readonly root: string; readonly branch: string; readonly base: string };
     }
   | {
       readonly kind: "permission";
@@ -212,6 +213,34 @@ export interface QuestionResolution {
 /** The notice that hands an agent the user's answer, which the question itself shows. */
 export const isAnswerNotice = (block: TranscriptBlock): boolean =>
   block.kind === "notice" && block.item._tag === "SystemNotice" && block.item.questionId !== undefined;
+
+const PERMISSION_NOTICE_PATTERN = /^Agent\s+agt_[^\s]+\s+\(([^)]+)\)\s+asks to use\s+([^:\n]+):\s*([^\n]*)/;
+
+/** An internal control-plane notice asking a lead to approve one of its child's tool calls. */
+export const isPermissionNotice = (block: TranscriptBlock): boolean =>
+  block.kind === "notice" &&
+  block.item._tag === "SystemNotice" &&
+  (block.item.kind === "permission" ||
+    (PERMISSION_NOTICE_PATTERN.test(block.item.text) && block.item.text.includes("answer_permission")));
+
+/** Extracts role, tool, summary and requestId from a child permission notice. */
+export const parsePermissionNotice = (
+  text: string,
+): {
+  readonly role: string;
+  readonly toolName: string;
+  readonly summary: string;
+  readonly requestId?: string;
+} => {
+  const match = PERMISSION_NOTICE_PATTERN.exec(text);
+  const reqMatch = /requestId\s+([^),\s]+)/.exec(text);
+  return {
+    role: match?.[1]?.trim() || "child",
+    toolName: match?.[2]?.trim() || "tool",
+    summary: match?.[3]?.trim() || text.split("\n")[0] || "Tool request",
+    ...(reqMatch?.[1] ? { requestId: reqMatch[1] } : {}),
+  };
+};
 
 const userBlock = (item: FromUser, id: string): UserBlock => ({
   kind: "user",
@@ -477,6 +506,7 @@ export const createTranscriptFold = (sameModel: (a: string, b: string) => boolea
             provider: payload.provider,
             model: payload.model,
             access: payload.access,
+            ...(payload.worktree ? { worktree: payload.worktree } : {}),
           });
           break;
         case "PermissionRequested":

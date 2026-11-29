@@ -421,6 +421,11 @@ export const InputItem = Schema.Union([
     text: Schema.String,
     /** The question whose answer this notice tells the agent; the thread shows the answer on the question. */
     questionId: Schema.optionalKey(Schema.NonEmptyString),
+    /**
+     * Classifies internal control-plane notices so the transcript can fold or format them apart from
+     * user-relevant updates (e.g. `permission` for a child's escalated permission request).
+     */
+    kind: Schema.optionalKey(withFallback(Schema.Literals(["permission"]), "permission")),
   }),
 ]);
 export type InputItem = typeof InputItem.Type;
@@ -550,6 +555,14 @@ export const AgentSpawned = Schema.TaggedStruct("AgentSpawned", {
   provider: ProviderId,
   model: Schema.NonEmptyString,
   access: AccessMode,
+  /** The isolated git worktree checked out for this child, when spawned with `worktree: true`. */
+  worktree: Schema.optionalKey(
+    Schema.Struct({
+      root: Schema.NonEmptyString,
+      branch: Schema.NonEmptyString,
+      base: Schema.NonEmptyString,
+    }),
+  ),
 });
 
 export const AgentStateChanged = Schema.TaggedStruct("AgentStateChanged", {
@@ -670,6 +683,7 @@ export const SpawnApprovalRequested = Schema.TaggedStruct("SpawnApprovalRequeste
   effort: Schema.optionalKey(ReasoningEffort),
   access: Schema.optionalKey(AccessMode),
   prompt: Schema.optionalKey(Schema.String),
+  worktree: Schema.optionalKey(Schema.Boolean),
 });
 
 export const SpawnApprovalResolved = Schema.TaggedStruct("SpawnApprovalResolved", {

@@ -1,6 +1,12 @@
 import type { ModelSpeed, ProviderId, ReasoningEffort } from "@cerium/protocol";
 
-import { isAnswerNotice, type RoutedDecision, type TranscriptBlock } from "./model.ts";
+import {
+  isAnswerNotice,
+  isPermissionNotice,
+  parsePermissionNotice,
+  type RoutedDecision,
+  type TranscriptBlock,
+} from "./model.ts";
 import { isPushCall } from "./push.ts";
 import { outputText, type ToolBlock } from "./tools.ts";
 
@@ -8,6 +14,17 @@ import { outputText, type ToolBlock } from "./tools.ts";
 // the end of each turn with the text it can copy.
 
 type Block<K extends TranscriptBlock["kind"]> = Extract<TranscriptBlock, { kind: K }>;
+
+/** One child permission request handled by the lead in the control plane. */
+export interface ChildApprovalEntry {
+  readonly id: string;
+  readonly role: string;
+  readonly toolName: string;
+  readonly summary: string;
+  readonly requestId?: string;
+  readonly decision?: "allow" | "allowForSession" | "deny";
+  readonly reason?: string;
+}
 
 export type Item =
   | { readonly kind: "input"; readonly id: string; readonly blocks: ReadonlyArray<TranscriptBlock> }
@@ -28,6 +45,12 @@ export type Item =
   | { readonly kind: "imported"; readonly id: string; readonly block: Block<"imported"> }
   | { readonly kind: "tools"; readonly id: string; readonly tools: ReadonlyArray<Block<"tool">> }
   | { readonly kind: "childResults"; readonly id: string; readonly notices: ReadonlyArray<Block<"notice">> }
+  /** Internal child permission handshakes folded out of the user-facing conversation stream. */
+  | {
+      readonly kind: "childApprovals";
+      readonly id: string;
+      readonly entries: ReadonlyArray<ChildApprovalEntry>;
+    }
   | { readonly kind: "spawns"; readonly id: string; readonly spawns: ReadonlyArray<Block<"spawn">> }
   /** A request to start an agent that waits for the user's approval, which leaves no card yet. */
   | { readonly kind: "spawnAsk"; readonly id: string; readonly call: Block<"tool"> }
@@ -71,10 +94,11 @@ export type Item =
 
 /** Arrays belong to this invocation until the finished layout is returned read-only. */
 type BuildingItem =
-  | Exclude<Item, { kind: "input" | "tools" | "spawns" | "childResults" }>
+  | Exclude<Item, { kind: "input" | "tools" | "spawns" | "childResults" | "childApprovals" }>
   | { kind: "input"; id: string; blocks: Array<TranscriptBlock> }
   | { kind: "tools"; id: string; tools: Array<Block<"tool">> }
   | { kind: "childResults"; id: string; notices: Array<Block<"notice">> }
+  | { kind: "childApprovals"; id: string; entries: Array<ChildApprovalEntry> }
   | { kind: "spawns"; id: string; spawns: Array<Block<"spawn">> };
 
 // Every update asks these of every call; most are a harness's own tools, which the prefix rules out
@@ -88,6 +112,32 @@ const isAskCall = (block: TranscriptBlock): block is ToolBlock =>
   block.kind === "tool" &&
   block.toolName.startsWith("mcp__") &&
   /^mcp__[^_]+__ask_user$/.test(block.toolName);
+
+const isAnswerPermissionCall = (block: TranscriptBlock): block is ToolBlock =>
+  block.kind === "tool" &&
+  block.toolName.startsWith("mcp__") &&
+  /^mcp__[^_]+__answer_permission$/.test(block.toolName);
+
+const answerPermissionDecision = (
+  call: ToolBlock,
+): {
+  readonly requestId?: string;
+  readonly decision?: "allow" | "allowForSession" | "deny";
+  readonly reason?: string;
+} => {
+  const input =
+    typeof call.input === "object" && call.input !== null ? (call.input as Record<string, unknown>) : {};
+  const requestId = typeof input["requestId"] === "string" ? input["requestId"] : undefined;
+  const raw = input["decision"];
+  const decision = raw === "allow" || raw === "allowForSession" || raw === "deny" ? raw : undefined;
+  const reason =
+    typeof input["reason"] === "string" && input["reason"].trim() ? input["reason"].trim() : undefined;
+  return {
+    ...(requestId === undefined ? {} : { requestId }),
+    ...(decision === undefined ? {} : { decision }),
+    ...(reason === undefined ? {} : { reason }),
+  };
+};
 
 /** How a spawn call turned out, from its result: the agent started, or the user must approve it first. */
 const spawnResult = (call: ToolBlock): "spawned" | "pendingApproval" | undefined => {
@@ -144,8 +194,96 @@ export const layout = (blocks: ReadonlyArray<TranscriptBlock>): ReadonlyArray<It
   let provider: ProviderId | undefined;
   // The router decides before the turn starts, and its word waits for the turn's footer.
   let routed: RoutedDecision | undefined;
-  for (const block of visible(blocks)) {
+  // Collect decisions from `answer_permission` calls so permission notices carry their outcome
+  // and internal approval-only turns can fold cleanly out of the main conversation stream.
+  const permissionDecisions = new Map<
+    string,
+    { readonly decision?: "allow" | "allowForSession" | "deny"; readonly reason?: string }
+  >();
+  for (const block of blocks) {
+    if (!isAnswerPermissionCall(block) || block.status === "error") continue;
+    const parsed = answerPermissionDecision(block);
+    if (parsed.requestId !== undefined) {
+      permissionDecisions.set(parsed.requestId, {
+        ...(parsed.decision === undefined ? {} : { decision: parsed.decision }),
+        ...(parsed.reason === undefined ? {} : { reason: parsed.reason }),
+      });
+    }
+  }
+
+  const visibleBlocks = visible(blocks);
+  /**
+   * True when the blocks from `start` through the next `turnEnd` (or end of list) are purely
+   * internal child-permission handshakes (permission notices, optional reasoning, `answer_permission`
+   * calls, and an optional `turnEnd` with no user-facing message or other work).
+   */
+  const permissionOnlyTurnEnd = (start: number): number | undefined => {
+    let sawPermission = false;
+    let index = start;
+    while (index < visibleBlocks.length) {
+      const current = visibleBlocks[index]!;
+      if (isPermissionNotice(current)) {
+        sawPermission = true;
+        index++;
+        continue;
+      }
+      if (current.kind === "routed") {
+        index++;
+        continue;
+      }
+      if (
+        sawPermission &&
+        (current.kind === "reasoning" || (isAnswerPermissionCall(current) && current.status !== "error"))
+      ) {
+        index++;
+        continue;
+      }
+      if (sawPermission && current.kind === "turnEnd") {
+        return index;
+      }
+      return undefined;
+    }
+    return sawPermission ? visibleBlocks.length - 1 : undefined;
+  };
+
+  const pushApproval = (block: Block<"notice">) => {
+    const parsed = parsePermissionNotice(block.item.text);
+    const outcome = parsed.requestId ? permissionDecisions.get(parsed.requestId) : undefined;
+    const entry: ChildApprovalEntry = {
+      id: block.id,
+      role: parsed.role,
+      toolName: parsed.toolName,
+      summary: parsed.summary,
+      ...(parsed.requestId === undefined ? {} : { requestId: parsed.requestId }),
+      ...(outcome?.decision === undefined ? {} : { decision: outcome.decision }),
+      ...(outcome?.reason === undefined ? {} : { reason: outcome.reason }),
+    };
+    const previous = items.at(-1);
+    if (previous?.kind === "childApprovals") previous.entries.push(entry);
+    else items.push({ kind: "childApprovals", id: `childApprovals:${block.id}`, entries: [entry] });
+  };
+
+  for (let index = 0; index < visibleBlocks.length; index++) {
+    const block = visibleBlocks[index]!;
     const last = items.at(-1);
+    if (block.kind === "notice" && isPermissionNotice(block)) {
+      const end = permissionOnlyTurnEnd(index);
+      if (end !== undefined) {
+        for (let cursor = index; cursor <= end; cursor++) {
+          const item = visibleBlocks[cursor]!;
+          if (item.kind === "notice" && isPermissionNotice(item)) pushApproval(item);
+        }
+        routed = undefined;
+        index = end;
+        continue;
+      }
+      pushApproval(block);
+      continue;
+    }
+    if (isAnswerPermissionCall(block) && block.status !== "error") {
+      // Already represented on the folded childApprovals entry above.
+      continue;
+    }
     if (block.kind === "routed") {
       routed = block.decision;
       continue;
@@ -263,6 +401,7 @@ const isBoundary = (item: Item) =>
   item.kind === "replaced" ||
   item.kind === "turnEnd" ||
   item.kind === "childResults" ||
+  item.kind === "childApprovals" ||
   // What the agent does with the user's answer is a new response, as after a message.
   (item.kind === "block" && (item.block.kind === "notice" || item.block.kind === "question"));
 

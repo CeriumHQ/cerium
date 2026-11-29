@@ -19,13 +19,13 @@ import { isAdvisor, sessionOf, type OpenQuestion, type Runtime } from "./runtime
 const MAX_OPEN_QUESTIONS = 4;
 
 /**
- * Read-only agents never wait on the user: each harness already keeps them from
- * writing, so Cerium approves what they ask itself. Tools of the user's own MCP servers still ask (the
- * user, or a child's lead), since those can change things outside Cerium; every adapter names them
- * `mcp__<server>…`.
+ * Read-only and full-access agents never wait on non-MCP harness prompts: each harness already keeps
+ * read-only agents from writing, and full-access agents are explicitly trusted to run without prompts.
+ * Tools of the user's own MCP servers still ask (the user, or a child's lead), since those can change
+ * things outside Cerium; every adapter names them `mcp__<server>…`.
  */
 export const approvesItself = (access: AccessMode, toolName: string) =>
-  access === "readOnly" && !toolName.startsWith("mcp__");
+  (access === "readOnly" || access === "fullAccess") && !toolName.startsWith("mcp__");
 
 export type PermissionRequest = Extract<EventPayload, { readonly _tag: "PermissionRequested" }>;
 
@@ -53,11 +53,33 @@ export const makeUserRequests = (ctx: OrchestratorContext) => {
     childrenOf,
   } = ctx;
 
+  /** Tool name per pending child→lead request, so `allowForSession` sticks across commands. */
+  const leadRequestTools = new Map<string, string>();
+
   const closeLeadRequest = (childId: AgentId, requestId: string) => {
+    leadRequestTools.delete(requestId);
     const open = leadRequests.get(childId);
     const found = open?.delete(requestId) ?? false;
     if (open?.size === 0) leadRequests.delete(childId);
     return found;
+  };
+
+  /**
+   * Deterministic policy for child tool permissions: avoids waking the lead LLM to rubber-stamp
+   * routine commands when the child is already within an autonomous trust boundary (`fullAccess`,
+   * `auto`, `readOnly`, or a tool the lead already approved for the child's session). External MCP
+   * tools (`mcp__...`) still escalate once until approved for the session.
+   */
+  const autoApprovesChild = (child: Runtime, lead: Runtime | undefined, toolName: string): boolean => {
+    if (approvesItself(child.info.access, toolName)) return true;
+    if (allowedTools.get(child.info.id)?.has(toolName) === true) return true;
+    if (toolName.startsWith("mcp__")) return false;
+    if (child.info.access === "auto") return true;
+    return (
+      child.info.access !== "readOnly" &&
+      lead !== undefined &&
+      (lead.info.access === "fullAccess" || lead.info.access === "auto")
+    );
   };
 
   /** Answers a permission request an agent waits on: its harness's, or one Cerium raised for its own tool. */
@@ -93,12 +115,19 @@ export const makeUserRequests = (ctx: OrchestratorContext) => {
     );
 
   /**
-   * Hands a child's permission request to its lead, which answers it with `answer_permission`. A
-   * lead that isn't running can't, so the request is denied rather than left waiting for good.
+   * Hands a child's permission request to its lead, which answers it with `answer_permission`, or
+   * approves it deterministically when it falls inside the child's or lead's autonomous policy.
+   * A lead that isn't running can't answer escalations, so those are denied rather than left waiting.
    */
   const askLead = (child: Runtime, session: AgentSession, request: PermissionRequest) =>
     Effect.gen(function* () {
       const lead = child.info.parentId === undefined ? undefined : runtimes.get(child.info.parentId);
+      if (autoApprovesChild(child, lead, request.toolName)) {
+        return yield* session.respondToPermission(request.requestId, {
+          decision: "allow",
+          scope: "session",
+        });
+      }
       if (lead === undefined || lead.ended) {
         return yield* session.respondToPermission(request.requestId, {
           decision: "deny",
@@ -106,9 +135,14 @@ export const makeUserRequests = (ctx: OrchestratorContext) => {
           message: "Your lead isn't running to approve this, so it was denied.",
         });
       }
+      leadRequestTools.set(request.requestId, request.toolName);
       const open = leadRequests.get(child.info.id) ?? new Set<string>();
       leadRequests.set(child.info.id, open.add(request.requestId));
-      yield* deliver(lead.info.id, { _tag: "SystemNotice", text: permissionNotice(child.info, request) });
+      yield* deliver(lead.info.id, {
+        _tag: "SystemNotice",
+        kind: "permission",
+        text: permissionNotice(child.info, request),
+      });
     });
 
   /** Denies what a lead's children wait on it to answer, once the lead can no longer answer. */
@@ -117,6 +151,7 @@ export const makeUserRequests = (ctx: OrchestratorContext) => {
       childrenOf(leadId),
       (child) => {
         const waiting = [...(leadRequests.get(child.info.id) ?? [])];
+        for (const requestId of waiting) leadRequestTools.delete(requestId);
         leadRequests.delete(child.info.id);
         return Effect.forEach(
           waiting,
@@ -205,10 +240,14 @@ export const makeUserRequests = (ctx: OrchestratorContext) => {
     if (child.info.parentId !== callerId) {
       return yield* notAllowed(`Agent ${childId} is not your child.`);
     }
+    const toolName = leadRequestTools.get(requestId);
     if (!closeLeadRequest(childId, requestId)) {
       return yield* notFound(
         `Agent ${childId} isn't waiting on request ${requestId}: it was answered, or the agent's turn ended.`,
       );
+    }
+    if (decision.decision === "allow" && decision.scope === "session" && toolName !== undefined) {
+      allowedTools.set(childId, (allowedTools.get(childId) ?? new Set()).add(toolName));
     }
     yield* answerRequest(child, requestId, decision);
   });
@@ -235,12 +274,20 @@ export const makeUserRequests = (ctx: OrchestratorContext) => {
     const payload = { _tag: "PermissionRequested", requestId, ...request } as const;
     if (rt.info.parentId !== undefined) {
       const lead = runtimes.get(rt.info.parentId);
+      if (autoApprovesChild(rt, lead, request.toolName)) {
+        return { decision: "allow", scope: "session" } satisfies PermissionDecision;
+      }
       if (lead === undefined || lead.ended) {
         return deny("Your lead isn't running to approve this, so it was denied.");
       }
+      leadRequestTools.set(requestId, request.toolName);
       ownRequests.set(requestId, { agentId: callerId, toolName: request.toolName, done });
       leadRequests.set(callerId, (leadRequests.get(callerId) ?? new Set<string>()).add(requestId));
-      yield* deliver(lead.info.id, { _tag: "SystemNotice", text: permissionNotice(rt.info, payload) });
+      yield* deliver(lead.info.id, {
+        _tag: "SystemNotice",
+        kind: "permission",
+        text: permissionNotice(rt.info, payload),
+      });
     } else {
       ownRequests.set(requestId, { agentId: callerId, toolName: request.toolName, done });
       pendingPermissions.set(

@@ -232,6 +232,68 @@ describe("layout", () => {
     const refused = tool("c2", "mcp__cerium__ask_user", "Ask at most four questions.", "error");
     expect(opened(layout([user("u"), refused])).map((item) => item.kind)).toEqual(["input", "run"]);
   });
+
+  it("folds consecutive child permission-handshake turns into one childApprovals item", () => {
+    const permNotice = (id: string, role: string, reqId: string, cmd: string): TranscriptBlock => ({
+      kind: "notice",
+      id,
+      item: {
+        _tag: "SystemNotice",
+        kind: "permission",
+        text: `Agent agt_123 (${role}) asks to use exec_command: Run ${cmd}\nAnswer it with \`answer_permission\` (agentId agt_123, requestId ${reqId}); the user won't see it, and the agent waits until you answer.`,
+      },
+    });
+    const answerCall = (
+      id: string,
+      reqId: string,
+      decision: "allow" | "allowForSession" | "deny",
+    ): TranscriptBlock => ({
+      kind: "tool",
+      id,
+      toolName: "mcp__cerium__answer_permission",
+      input: { agentId: "agt_123", requestId: reqId, decision },
+      output: { answered: true },
+      status: "done",
+      changedFiles: [],
+    });
+    const items = layout([
+      user("u"),
+      message("m1", "Delegated to workers."),
+      turnEnd("e0"),
+      permNotice("n1", "cold-offline", "req_1", "bun test"),
+      answerCall("t1", "req_1", "allowForSession"),
+      turnEnd("e1"),
+      permNotice("n2", "relay-admission", "req_2", "bun run typecheck"),
+      answerCall("t2", "req_2", "allow"),
+      turnEnd("e2"),
+      message("m2", "All workers integrated."),
+      turnEnd("e3"),
+    ]);
+    expect(items.map((item) => item.kind)).toEqual([
+      "input",
+      "block",
+      "turnEnd",
+      "childApprovals",
+      "block",
+      "turnEnd",
+    ]);
+    expect(items[3]).toMatchObject({
+      kind: "childApprovals",
+      entries: [
+        {
+          role: "cold-offline",
+          toolName: "exec_command",
+          summary: "Run bun test",
+          decision: "allowForSession",
+        },
+        {
+          role: "relay-admission",
+          summary: "Run bun run typecheck",
+          decision: "allow",
+        },
+      ],
+    });
+  });
 });
 
 describe("showsProgress", () => {

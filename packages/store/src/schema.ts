@@ -50,6 +50,8 @@ export const agents = sqliteTable(
     access: text("access", { enum: ["readOnly", "ask", "acceptEdits", "auto", "fullAccess"] }).notNull(),
     state: text("state", { enum: ["queued", "running", "idle", "stopped", "failed"] }).notNull(),
     providerSessionId: text("provider_session_id"),
+    /** The child agent's own git worktree (`ThreadWorktree`), when spawned in one. */
+    worktree: text("worktree", { mode: "json" }),
     createdAt: integer("created_at").notNull(),
     updatedAt: integer("updated_at").notNull(),
   },

@@ -87,7 +87,12 @@ export const SpawnAgent = Tool.make("spawn_agent", {
     provider: Schema.optionalKey(ProviderId),
     effort: Schema.optionalKey(ReasoningEffort),
     access: Schema.optionalKey(AccessMode).annotate({
-      description: "readOnly, ask, acceptEdits, auto or fullAccess. Never more than your own access.",
+      description:
+        "readOnly, ask, acceptEdits, auto or fullAccess. Defaults to your own access (never more than yours).",
+    }),
+    worktree: Schema.optionalKey(Schema.Boolean).annotate({
+      description:
+        "Run this child in its own isolated git worktree and branch (recommended for parallel code edits). Defaults to false.",
     }),
     prompt: Schema.NonEmptyString.annotate({
       description: "The assignment's necessary context; the child sees no parent history.",
@@ -97,7 +102,13 @@ export const SpawnAgent = Tool.make("spawn_agent", {
     }),
   }),
   success: Schema.Union([
-    Schema.Struct({ status: Schema.Literal("spawned"), agentId: AgentId }),
+    Schema.Struct({
+      status: Schema.Literal("spawned"),
+      agentId: AgentId,
+      worktree: Schema.optionalKey(
+        Schema.Struct({ root: Schema.String, branch: Schema.String, base: Schema.String }),
+      ),
+    }),
     Schema.Struct({
       status: Schema.Literal("pendingApproval"),
       requestId: Schema.String,
@@ -555,7 +566,11 @@ export const BusToolkitHandlers = BusToolkit.toLayer(
       spawn_agent: Effect.fn("Bus.spawn_agent")(function* (request) {
         const outcome = yield* orchestrator.spawn(yield* caller, request);
         return outcome._tag === "Spawned"
-          ? { status: "spawned" as const, agentId: outcome.agentId }
+          ? {
+              status: "spawned" as const,
+              agentId: outcome.agentId,
+              ...(outcome.worktree === undefined ? {} : { worktree: outcome.worktree }),
+            }
           : {
               status: "pendingApproval" as const,
               requestId: outcome.requestId,

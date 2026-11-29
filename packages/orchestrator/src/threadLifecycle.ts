@@ -332,6 +332,12 @@ export const makeThreadLifecycle = (
     }
     // Sessions end first, so nothing they record lands after the rows are gone.
     yield* stopThreadAgents(threadId);
+    const threadAgents = yield* store.listAgents(threadId).pipe(Effect.mapError(unavailable));
+    for (const agent of threadAgents) {
+      if (agent.parentId !== undefined && agent.worktree !== undefined) {
+        yield* worktrees.remove(threadId, agent.worktree, { keepBranch: true }).pipe(Effect.ignore);
+      }
+    }
     threadDirectories.delete(threadId);
     threadModes.delete(threadId);
     projectThreads.delete(threadId);

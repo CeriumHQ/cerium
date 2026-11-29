@@ -305,7 +305,7 @@ describe("buildTranscript", () => {
     const blocks = buildTranscript(transcriptFixture);
     const kinds = blocks.map((block) => block.kind);
     expect(kinds.slice(0, 3)).toEqual(["model", "routed", "user"]);
-    expect(kinds.filter((kind) => kind === "notice")).toHaveLength(2);
+    expect(kinds.filter((kind) => kind === "notice")).toHaveLength(3);
     expect(kinds.filter((kind) => kind === "spawn")).toHaveLength(2);
     expect(blocks.find((block) => block.kind === "turnEnd")).toMatchObject({
       usage: { inputTokens: 60_322, outputTokens: 1_390, costUsd: 0.142 },

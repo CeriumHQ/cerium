@@ -86,12 +86,15 @@ export const toAgentSummaries = (
   agents.map((agent) => {
     let inputTokens = 0;
     let outputTokens = 0;
-    let costUsd: number | undefined;
+    let mainCostUsd: number | undefined;
+    let helperCostUsd: number | undefined;
+    let hasUnpricedMain = false;
     let todos: ReadonlyArray<TodoItem> = [];
     let todosNote: string | undefined;
     let background: ReadonlyArray<BackgroundTask> = [];
     let lastMessage: string | undefined;
     let error: string | undefined;
+    let lastTurnCompleted = false;
     let model = agent.model;
     let context: AgentContext | undefined;
     const pending = new Map<string, PendingApproval>();
@@ -103,7 +106,18 @@ export const toAgentSummaries = (
         case "UsageReported":
           inputTokens += payload.inputTokens + (payload.cachedInputTokens ?? 0);
           outputTokens += payload.outputTokens;
-          if (payload.costUsd !== undefined) costUsd = (costUsd ?? 0) + payload.costUsd;
+          if (payload.purpose === undefined) {
+            if (payload.costUsd !== undefined) mainCostUsd = (mainCostUsd ?? 0) + payload.costUsd;
+            else if (payload.inputTokens + payload.outputTokens > 0) hasUnpricedMain = true;
+          } else if (payload.costUsd !== undefined) {
+            helperCostUsd = (helperCostUsd ?? 0) + payload.costUsd;
+          }
+          break;
+        case "TurnInput":
+          lastTurnCompleted = false;
+          break;
+        case "TurnCompleted":
+          lastTurnCompleted = payload.stopReason === "completed";
           break;
         case "MessageCompleted":
           lastMessage = payload.text;
@@ -138,6 +152,7 @@ export const toAgentSummaries = (
           break;
         case "AgentError":
           error = payload.message;
+          lastTurnCompleted = false;
           break;
         case "PermissionRequested":
           pending.set(payload.requestId, {
@@ -174,11 +189,21 @@ export const toAgentSummaries = (
           break;
       }
     }
+    // Don't present tiny helper/router costs (e.g. <$0.01) as the full cost of an unpriced harness session.
+    const costUsd =
+      mainCostUsd !== undefined
+        ? mainCostUsd + (helperCostUsd ?? 0)
+        : hasUnpricedMain
+          ? undefined
+          : helperCostUsd;
     // An agent that stopped or failed can't act on an answer: its requests ended with its session.
     const ended = agent.state === "stopped" || agent.state === "failed";
     const approvals = ended ? [] : [...pending.values()];
     const spawns = ended ? [] : [...spawning.values()];
     const questions = ended ? [] : [...asking.values()];
+    const completed =
+      agent.parentId !== undefined &&
+      (agent.state === "idle" || (agent.state === "stopped" && lastTurnCompleted));
     return {
       id: agent.id,
       ...(agent.parentId ? { parentId: agent.parentId } : {}),
@@ -190,6 +215,16 @@ export const toAgentSummaries = (
       ...(agent.speed ? { speed: agent.speed } : {}),
       access: agent.access,
       state: agent.state,
+      ...(completed ? { completed: true } : {}),
+      ...(agent.worktree
+        ? {
+            worktree: {
+              root: agent.worktree.root,
+              branch: agent.worktree.branch,
+              base: agent.worktree.base,
+            },
+          }
+        : {}),
       awaitingApproval: approvals.length > 0 || spawns.length > 0 || questions.length > 0,
       approvals,
       spawns,
