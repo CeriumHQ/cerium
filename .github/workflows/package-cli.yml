@@ -88,13 +88,11 @@ jobs:
         with:
           name: cli-ui-${{ inputs.version }}
           path: ${{ runner.temp }}/cli-ui
-      - run: bun run --cwd apps/cli build
-        env:
-          CERIUM_CLI_UI_DIR: ${{ runner.temp }}/cli-ui
       - name: Package the native host
         env:
           VERSION: ${{ inputs.version }}
           TARGET: ${{ matrix.target }}
+          CERIUM_CLI_UI_DIR: ${{ runner.temp }}/cli-ui
         run: |
           bun run --cwd apps/cli package -- --target="$TARGET" --version="$VERSION" --out="$RUNNER_TEMP/cli-release"
       - name: Install and start the Unix archive
