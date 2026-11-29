@@ -1,4 +1,11 @@
-import { Account, CLOSE_UNREACHABLE, openTunnel, unreachableReason, type RelayEvent } from "@cerium/account";
+import {
+  Account,
+  CLOSE_ENDED,
+  CLOSE_UNREACHABLE,
+  openTunnel,
+  unreachableReason,
+  type RelayEvent,
+} from "@cerium/account";
 import { DeviceId, FrameJoiner, framePieces, type ChannelId, type TunnelAddress } from "@cerium/protocol";
 import { RPC_TUNNEL } from "@cerium/rpc";
 import { Effect, Layer, Option, PubSub, Queue, Schema, Semaphore, Stream } from "effect";
@@ -41,7 +48,17 @@ const tunnelSocket = (
           { discard: true },
         ).pipe(
           oneFrameAtATime.withPermits(1),
-          Effect.mapError((error) => closed(CLOSE_UNREACHABLE, error.message)),
+          Effect.catch((error) =>
+            error.status === 413
+              ? account
+                  .send({ _tag: "Close", to, channel, reason: "tooLarge" })
+                  .pipe(
+                    Effect.ignore,
+                    Effect.andThen(Queue.fail(incoming, closed(CLOSE_ENDED, error.message))),
+                    Effect.andThen(Effect.fail(closed(CLOSE_ENDED, error.message))),
+                  )
+              : Effect.fail(closed(CLOSE_UNREACHABLE, error.message)),
+          ),
         );
   return Socket.make({
     reader: Effect.succeed({

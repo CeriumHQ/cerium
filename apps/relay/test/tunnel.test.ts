@@ -1,8 +1,15 @@
-import type { ConnectionId, DeviceId } from "@cerium/protocol";
+import {
+  MAX_RELAY_FRAME_BYTES,
+  utf8Bytes,
+  type AccountId,
+  type ConnectionId,
+  type DeviceId,
+} from "@cerium/protocol";
 import { describe, expect, it } from "@effect/vitest";
 
-import type { DeviceRow } from "../src/devices.ts";
-import { routeFrame, type Live } from "../src/tunnel.ts";
+import { sendState, stateFor, type DeviceRow } from "../src/devices.ts";
+import { sendJson } from "../src/socket.ts";
+import { forwardFrame, routeFrame, type Live } from "../src/tunnel.ts";
 
 const row = (id: string, extra: Partial<DeviceRow> = {}): DeviceRow => ({
   id,
@@ -67,5 +74,69 @@ describe("routing a frame", () => {
     });
     expect(routeFrame(sender("laptop"), device("phone"), rows, live)).toEqual({ undeliverable: "forbidden" });
     expect(routeFrame(undefined, device("desk"), rows, live)).toEqual({ undeliverable: "forbidden" });
+  });
+});
+
+describe("the relay socket writer", () => {
+  it("sends a complete account roster in bounded pages so the socket can become online", () => {
+    const rows = Array.from({ length: 12 }, (_, n) =>
+      row(String(n), { version: "文".repeat(n === 1 ? 500_000 : 70_000) }),
+    );
+    const state = stateFor(rows[0]!, rows, new Set(), { id: "fixture" as AccountId });
+    const sent: string[] = [];
+    sendState({ send: (json) => sent.push(json) }, state);
+    expect(sent.length).toBeGreaterThan(1);
+    const ids: string[] = [];
+    for (const [index, json] of sent.entries()) {
+      expect(utf8Bytes(json)).toBeLessThanOrEqual(MAX_RELAY_FRAME_BYTES);
+      const page = JSON.parse(json) as typeof state;
+      expect(page.more === true).toBe(index < sent.length - 1);
+      ids.push(...page.devices.map((device) => device.id));
+    }
+    expect(ids).toEqual(rows.map((row) => row.id));
+  });
+
+  it("accepts the exact wire budget and skips an oversized raw welcome frame", () => {
+    const written: string[] = [];
+    const socket = { send: (value: unknown) => written.push(String(value)) };
+    const prefix = '{"title":"界🦉';
+    const frame = prefix + "x".repeat(MAX_RELAY_FRAME_BYTES - utf8Bytes(prefix) - 2) + '"}';
+    expect(sendJson(socket, frame)).toBe(true);
+    expect(sendJson(socket, frame + " ")).toBe(false);
+    expect(sendJson(socket, "{}")).toBe(true);
+    expect(written.map(utf8Bytes)).toEqual([MAX_RELAY_FRAME_BYTES, 2]);
+  });
+
+  it("checks the rewritten Receive envelope and settles only the oversized channel at both ends", () => {
+    const from = { device: "laptop" as DeviceId, connection: "conn-laptop" as ConnectionId };
+    const to = { device: "phone" as DeviceId, connection: "conn-phone" as ConnectionId };
+    const source: string[] = [];
+    const destination: string[] = [];
+    const sender = { send: (json: unknown) => source.push(String(json)) };
+    const target = { send: (json: unknown) => destination.push(String(json)) };
+    const frame = {
+      _tag: "Send",
+      channel: "test-channel",
+      to: { connection: to.connection },
+      data: '界\n"',
+    } as const;
+    const head = JSON.stringify({ _tag: "Receive", channel: frame.channel, from, data: frame.data });
+    const data = frame.data + "x".repeat(MAX_RELAY_FRAME_BYTES - utf8Bytes(head));
+    forwardFrame({ ...frame, data }, from, to, sender, target);
+    expect(utf8Bytes(destination.shift()!)).toBe(MAX_RELAY_FRAME_BYTES);
+    expect(utf8Bytes(JSON.stringify({ ...frame, data: data + "!" }))).toBeLessThan(MAX_RELAY_FRAME_BYTES);
+    forwardFrame({ ...frame, data: data + "!" }, from, to, sender, target);
+    expect(source.map((json) => JSON.parse(json))).toEqual([
+      { _tag: "Closed", from: to, channel: frame.channel, reason: "tooLarge" },
+    ]);
+    expect(destination.map((json) => JSON.parse(json))).toEqual([
+      { _tag: "Closed", from, channel: frame.channel, reason: "tooLarge" },
+    ]);
+    forwardFrame({ ...frame, data: "ok", channel: "healthy-channel" }, from, to, sender, target);
+    expect(JSON.parse(destination.at(-1)!)).toMatchObject({
+      _tag: "Receive",
+      channel: "healthy-channel",
+      data: "ok",
+    });
   });
 });

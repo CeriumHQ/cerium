@@ -153,13 +153,31 @@ export const CloudCopy = Layer.effectDiscard(
       yield* Effect.gen(function* () {
         for (const threads of byteBatches(changed)) {
           if (connection !== active) return;
-          yield* account.send({ _tag: "SyncThreads", threads });
+          const sent = yield* account.send({ _tag: "SyncThreads", threads }).pipe(
+            Effect.as(true),
+            Effect.catchIf(
+              (error) => error.status === 413,
+              () => Effect.succeed(false),
+            ),
+          );
+          if (!sent) {
+            // Only a singleton with an unrepresentable identity can exceed the frame after batching.
+            // Retrying the same immutable bytes would also block later threads in every round.
+            for (const { thread } of threads) active.uploads.delete(thread.id);
+            continue;
+          }
           for (const { thread } of threads) {
             if (!active.cursors.has(thread.id)) active.cursors.set(thread.id, 0);
           }
         }
         if (gone.length === 0 || connection !== active) return;
-        for (const threadIds of byteBatches(gone)) yield* account.send({ _tag: "SyncRemoved", threadIds });
+        for (const threadIds of byteBatches(gone))
+          yield* account.send({ _tag: "SyncRemoved", threadIds }).pipe(
+            Effect.catchIf(
+              (error) => error.status === 413,
+              () => Effect.void,
+            ),
+          );
         for (const id of gone) {
           active.cursors.delete(id);
           active.positions.delete(id);
@@ -209,7 +227,13 @@ export const CloudCopy = Layer.effectDiscard(
         ({ thread: { id } }) =>
           Effect.gen(function* () {
             const result = yield* upload(active, id, active.cursors.get(id) ?? 0, deadline).pipe(
-              Effect.orElseSucceed(() => "retry" as const),
+              Effect.catch((error) =>
+                Effect.succeed(
+                  error._tag === "AccountError" && error.status === 413
+                    ? ("done" as const)
+                    : ("retry" as const),
+                ),
+              ),
             );
             if (result !== "done" && snapshot.has(id)) active.uploads.add(id);
             return result === "continue";

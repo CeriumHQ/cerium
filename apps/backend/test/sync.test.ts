@@ -12,7 +12,7 @@ import {
   type UiEvent,
   type DeviceMessage,
 } from "@cerium/protocol";
-import { Account, type RelayEvent } from "@cerium/account";
+import { Account, AccountError, type RelayEvent } from "@cerium/account";
 import { Orchestrator, OrchestratorError } from "@cerium/orchestrator";
 import { Store } from "@cerium/store";
 import { assert, describe, expect, it } from "@effect/vitest";
@@ -185,6 +185,37 @@ describe("cloud upload cursors", () => {
   it.effect("resumes a partial byte page from the relay's count after reconnect", () => exercise(true));
   it.effect("resolves a relay gap once and retries from the returned count", () => exercise(false));
 });
+
+it.effect("a permanently oversized upload does not keep the retry timer running for that record", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const store = yield* Store;
+      yield* store.createThread(thread);
+      yield* store.createAgent(agent);
+      yield* store.appendEvents([event(1)]);
+      const relay = yield* PubSub.unbounded<RelayEvent>();
+      const ready = yield* Deferred.make<void>();
+      let attempts = 0;
+      const account = {
+        relayEvents: PubSub.subscribe(relay).pipe(Effect.tap(() => Deferred.succeed(ready, undefined))),
+        send: (message: DeviceMessage) => {
+          if (message._tag !== "SyncEvents") return Effect.void;
+          attempts++;
+          return Effect.fail(new AccountError({ status: 413, message: "oversized" }));
+        },
+      } as unknown as Account["Service"];
+      const orchestrator = {
+        watchThreadOverviews: Stream.make({ _tag: "Reset", revision: 0, threads: [overview] }),
+      } as unknown as Orchestrator["Service"];
+      yield* startCopy(account, orchestrator, store);
+      yield* Deferred.await(ready);
+      yield* PubSub.publish(relay, { _tag: "SyncCursors", threads: {} });
+      yield* TestClock.adjust("2 seconds");
+      yield* TestClock.adjust("45 seconds");
+      assert.strictEqual(attempts, 1);
+    }),
+  ).pipe(Effect.provide(Store.layer({ filename: ":memory:" }))),
+);
 
 it.effect("syncs committed appends and overview patches without scanning idle history", () =>
   Effect.scoped(

@@ -43,7 +43,7 @@ import { Option, Schema } from "effect";
 import { directory } from "./admission.ts";
 import migrations from "../migrations/migrations.js";
 import { exchangeAssistantToken } from "./assistantTokens.ts";
-import { leftBehind, stateFor, type DeviceRow } from "./devices.ts";
+import { leftBehind, sendState, stateFor, type DeviceRow } from "./devices.ts";
 import { vapidKeys, type Env } from "./env.ts";
 import { refusedSocket, signOut } from "./http.ts";
 import {
@@ -76,7 +76,8 @@ import {
   withArchivedState,
 } from "./sync.ts";
 import { CloudThreadState } from "./threadState.ts";
-import { routeFrame, type Live } from "./tunnel.ts";
+import { send, sendJson } from "./socket.ts";
+import { forwardFrame, routeFrame, type Live } from "./tunnel.ts";
 import { pushTopic, sendPush } from "./webPush.ts";
 
 // One Cerium account: its devices, and every device's WebSocket. The sockets hibernate between
@@ -118,17 +119,6 @@ const PUSH_TTL_S = 24 * 60 * 60;
 const GONE_DRAFTS_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
 const decodeDeviceMessage = Schema.decodeUnknownOption(Schema.fromJsonString(DeviceMessage));
-
-const send = (socket: WebSocket, message: RelayMessage) => sendJson(socket, JSON.stringify(message));
-
-/** A `RelayMessage` written as JSON already. */
-const sendJson = (socket: WebSocket, json: string) => {
-  try {
-    socket.send(json);
-  } catch {
-    // The socket is closing; its close handler tells the others.
-  }
-};
 
 export class Account extends DurableObject<Env> {
   private readonly db: DrizzleSqliteDODatabase;
@@ -345,17 +335,12 @@ export class Account extends DurableObject<Env> {
     const target = live.find(({ attachment }) => attachment.connection === route.to.connection)?.socket;
     if (target === undefined) return;
     const from = { device: self.deviceId as DeviceId, connection: self.connection as ConnectionId };
-    send(
+    forwardFrame(
+      frame,
+      from,
+      { device: route.to.deviceId as DeviceId, connection: route.to.connection as ConnectionId },
+      socket,
       target,
-      frame._tag === "Send"
-        ? {
-            _tag: "Receive",
-            from,
-            channel: frame.channel,
-            data: frame.data,
-            ...(frame.more === undefined ? {} : { more: frame.more }),
-          }
-        : { _tag: "Closed", from, channel: frame.channel },
     );
   }
 
@@ -995,7 +980,7 @@ export class Account extends DurableObject<Env> {
         signOut(socket, "removed");
         continue;
       }
-      send(socket, stateFor(self, rows, online, profile, attachment.connection, notifications));
+      sendState(socket, stateFor(self, rows, online, profile, attachment.connection, notifications));
     }
   }
 

@@ -1,4 +1,7 @@
 import {
+  FRAME_TOO_LARGE,
+  MAX_RELAY_FRAME_BYTES,
+  jsonBytes,
   FrameJoiner,
   framePieces,
   TUNNEL_PIECE,
@@ -16,8 +19,8 @@ import { RpcClient, RpcSerialization } from "effect/rpc";
 import { Socket } from "effect/socket";
 import { TestClock } from "effect/testing";
 
-import type { Account, RelayEvent } from "../src/account.ts";
-import { HELLO_WITHIN, openTunnel, RELAY_WITHIN } from "../src/tunnel.ts";
+import { writeDeviceFrame, type Account, type RelayEvent } from "../src/account.ts";
+import { CLOSE_ENDED, HELLO_WITHIN, openTunnel, RELAY_WITHIN } from "../src/tunnel.ts";
 
 const desk = "desk" as DeviceId;
 const channel = "channel" as ChannelId;
@@ -215,6 +218,73 @@ describe("a tunnel's frames in pieces", () => {
           data: big,
           more: false,
         });
+      }),
+    ),
+  );
+});
+
+describe("the account socket writer", () => {
+  it.effect("accepts exactly 1 MiB including escaping and rejects the next byte before writing", () =>
+    Effect.gen(function* () {
+      const sent: string[] = [];
+      const writer: Pick<Socket.Writer, "write"> = {
+        write: (frame) =>
+          Effect.sync(() => {
+            sent.push(String(frame));
+          }),
+      };
+      const envelope = { _tag: "Send", to: { device: desk }, channel, data: '界🦉"\\\n' } as const;
+      const data = envelope.data + "x".repeat(MAX_RELAY_FRAME_BYTES - jsonBytes(envelope));
+      const exact = { ...envelope, data };
+      yield* writeDeviceFrame(writer, exact);
+      const failure = yield* Effect.flip(writeDeviceFrame(writer, { ...exact, data: data + "!" }));
+      assert.strictEqual(failure._tag, "AccountError");
+      if (failure._tag === "AccountError") assert.strictEqual(failure.status, 413);
+      yield* writeDeviceFrame(writer, { _tag: "OfferAssistants", enabled: true });
+      assert.deepStrictEqual(
+        sent.map((json) => new TextEncoder().encode(json).length),
+        [MAX_RELAY_FRAME_BYTES, jsonBytes({ _tag: "OfferAssistants", enabled: true })],
+      );
+    }),
+  );
+
+  it.effect("ends an oversized legacy channel once and sends on another channel over the same writer", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { account, relay } = yield* fakeAccount("online");
+        const sent: DeviceMessage[] = [];
+        const writer: Pick<Socket.Writer, "write"> = {
+          write: (json) =>
+            Effect.sync(() => {
+              sent.push(JSON.parse(String(json)));
+            }),
+        };
+        let channels = 0;
+        const service = {
+          ...account,
+          openChannel: Effect.sync(() => (channels++ === 0 ? channel : "other-channel")),
+          send: (message: DeviceMessage) =>
+            writeDeviceFrame(writer, message).pipe(Effect.catchTag("SocketError", Effect.die)),
+        };
+        const first = yield* openTunnel(service, desk);
+        const second = yield* openTunnel(service, desk);
+        const closed: Array<{ code: number | undefined; reason: string | undefined }> = [];
+        first.addEventListener("close", (event) => closed.push({ code: event.code, reason: event.reason }));
+        yield* relay(answer("legacy"));
+        first.send("界".repeat(350_000));
+        yield* until(() => closed.length > 0);
+        first.send("repeat");
+        second.send("healthy");
+        yield* until(() => sent.length >= 2);
+        assert.deepStrictEqual(closed, [{ code: CLOSE_ENDED, reason: FRAME_TOO_LARGE }]);
+        assert.deepStrictEqual(
+          sent.map((frame) => [frame._tag, "channel" in frame && frame.channel]),
+          [
+            ["Close", channel],
+            ["Send", "other-channel"],
+          ],
+        );
+        assert.strictEqual(second.readyState, 1);
       }),
     ),
   );

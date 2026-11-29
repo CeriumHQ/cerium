@@ -3,6 +3,15 @@ const encoder = new TextEncoder();
 export const utf8Bytes = (text: string): number => encoder.encode(text).byteLength;
 export const jsonBytes = (value: unknown): number => utf8Bytes(JSON.stringify(value));
 
+/** Application limit for a complete JSON message on either account WebSocket writer. */
+export const MAX_RELAY_FRAME_BYTES = 1024 * 1024;
+export const FRAME_TOO_LARGE = "This message is too large for this remote connection.";
+
+/** Already-serialized JSON, including the envelope and any escaping of tunneled strings. */
+export const fitsRelayFrame = (json: string): boolean =>
+  json.length * 3 <= MAX_RELAY_FRAME_BYTES ||
+  (json.length <= MAX_RELAY_FRAME_BYTES && utf8Bytes(json) <= MAX_RELAY_FRAME_BYTES);
+
 /** Leaves room for relay message headers and SQLite row keys. */
 export const MAX_SYNC_BATCH_BYTES = 900_000;
 

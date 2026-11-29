@@ -1,4 +1,5 @@
 import {
+  FRAME_TOO_LARGE,
   FrameJoiner,
   framePieces,
   type ConnectionId,
@@ -148,9 +149,10 @@ export const openTunnel = (
     let piecewise = false;
     const joiner = new FrameJoiner();
     const target = (): TunnelAddress => (host === undefined ? { device: machine } : { connection: host });
-    const sendClose = Effect.suspend(() => account.send({ _tag: "Close", to: target(), channel })).pipe(
-      Effect.ignore,
-    );
+    const sendClose = (reason?: "tooLarge") =>
+      Effect.suspend(() =>
+        account.send({ _tag: "Close", to: target(), channel, ...(reason === undefined ? {} : { reason }) }),
+      ).pipe(Effect.ignore);
 
     let greeted = options?.hello === undefined;
     let pingPending = false;
@@ -159,7 +161,7 @@ export const openTunnel = (
         if (greeted && data === options?.hello) pingPending = true;
         Queue.offerUnsafe(outgoing, data);
       },
-      () => Effect.runFork(sendClose),
+      () => Effect.runFork(sendClose()),
     );
     const answered = yield* Deferred.make<void, Socket.SocketError>();
     tunnel.addEventListener(
@@ -176,7 +178,13 @@ export const openTunnel = (
           const sent = yield* account
             .send({ _tag: "Send", to: target(), channel, data, more })
             .pipe(Effect.result);
-          if (sent._tag === "Failure") return tunnel.ended(CLOSE_UNREACHABLE, unreachableReason.lost);
+          if (sent._tag === "Failure") {
+            if (sent.failure.status === 413) {
+              yield* sendClose("tooLarge");
+              return tunnel.ended(CLOSE_ENDED, FRAME_TOO_LARGE);
+            }
+            return tunnel.ended(CLOSE_UNREACHABLE, unreachableReason.lost);
+          }
         }
       }
     }).pipe(Effect.forkScoped);
@@ -196,7 +204,10 @@ export const openTunnel = (
             break;
           case "Closed":
             if (event.channel === channel)
-              return tunnel.ended(CLOSE_ENDED, "That computer ended the connection.");
+              return tunnel.ended(
+                CLOSE_ENDED,
+                event.reason === "tooLarge" ? FRAME_TOO_LARGE : "That computer ended the connection.",
+              );
             break;
           case "Receive": {
             if (event.channel !== channel) break;
@@ -226,7 +237,7 @@ export const openTunnel = (
       }
     }).pipe(Effect.forkScoped);
 
-    yield* Effect.addFinalizer(() => (tunnel.readyState === 1 ? sendClose : Effect.void));
+    yield* Effect.addFinalizer(() => (tunnel.readyState === 1 ? sendClose() : Effect.void));
     if (options?.hello !== undefined) {
       tunnel.send(options.hello);
       yield* Deferred.await(answered).pipe(

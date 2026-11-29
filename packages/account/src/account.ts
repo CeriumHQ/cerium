@@ -9,6 +9,8 @@ import {
   CLOSE_REMOVED,
   CreateLinkResponse,
   DeviceId,
+  fitsRelayFrame,
+  FRAME_TOO_LARGE,
   formatCredential,
   hashSecret,
   LinkCallback,
@@ -27,6 +29,7 @@ import {
   type CreateLinkRequest,
   type Credential,
   type DeviceDraft,
+  type DeviceInfo,
   type DeviceMessage,
   type Installation,
   type PushMessage,
@@ -68,6 +71,17 @@ export class AccountError extends Schema.TaggedError<AccountError>()("AccountErr
   /** How many seconds the relay asked to wait before trying again, when it refused for too many requests. */
   retryAfter: Schema.optionalKey(Schema.Int),
 }) {}
+
+/** Only serialized messages within the relay budget reach the underlying account socket. */
+export const writeDeviceFrame = (
+  writer: Pick<Socket.Writer, "write">,
+  message: DeviceMessage,
+): Effect.Effect<void, Socket.SocketError | AccountError> => {
+  const json = JSON.stringify(message);
+  return fitsRelayFrame(json)
+    ? writer.write(json)
+    : Effect.fail(new AccountError({ status: 413, message: FRAME_TOO_LARGE }));
+};
 
 /** The seconds a response's `Retry-After` asks to wait, when it gives a number of them. */
 const retryAfterOf = (response: HttpClientResponse.HttpClientResponse): number | undefined => {
@@ -441,11 +455,13 @@ export class Account extends Context.Service<
             );
             yield* writer.write("ping").pipe(Effect.delay(PING_EVERY), Effect.forever, Effect.forkScoped);
             if (presence !== undefined) {
-              yield* writer.write(JSON.stringify({ _tag: "Presence", ...presence } satisfies DeviceMessage));
+              yield* writeDeviceFrame(writer, { _tag: "Presence", ...presence }).pipe(
+                Effect.catchTag("AccountError", () => Effect.void),
+              );
             }
             if (offeringAssistants) {
-              yield* writer.write(
-                JSON.stringify({ _tag: "OfferAssistants", enabled: true } satisfies DeviceMessage),
+              yield* writeDeviceFrame(writer, { _tag: "OfferAssistants", enabled: true }).pipe(
+                Effect.catchTag("AccountError", () => Effect.void),
               );
             }
             // A connection this new needs no check.
@@ -466,6 +482,7 @@ export class Account extends Context.Service<
               }
             });
             const reading = Effect.gen(function* () {
+              let roster: DeviceInfo[] = [];
               while (true) {
                 const frames = yield* pull.pipe(
                   Effect.timeoutOrElse({
@@ -502,13 +519,18 @@ export class Account extends Context.Service<
                   if (message.account.id !== credential.accountId || message.self !== credential.deviceId) {
                     return yield* new SignedOff({ reason: "invalid" });
                   }
+                  if (message.more === true) {
+                    for (const device of message.devices) roster.push(device);
+                    continue;
+                  }
                   yield* SubscriptionRef.set(state, {
                     _tag: "SignedIn",
                     account: message.account,
                     deviceId: linked.deviceId,
                     connection: "online",
-                    devices: message.devices,
+                    devices: roster.length === 0 ? message.devices : [...roster, ...message.devices],
                   });
+                  roster = [];
                 }
               }
             });
@@ -817,7 +839,10 @@ export class Account extends Context.Service<
             Effect.flatMap(
               Option.match({
                 onNone: () => Effect.fail(unreachable()),
-                onSome: (writer) => writer.write(JSON.stringify(message)).pipe(Effect.mapError(unreachable)),
+                onSome: (writer) =>
+                  writeDeviceFrame(writer, message).pipe(
+                    Effect.mapError((error) => (error._tag === "AccountError" ? error : unreachable())),
+                  ),
               }),
             ),
           );

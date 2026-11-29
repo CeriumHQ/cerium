@@ -1,12 +1,16 @@
-import type {
-  AccountProfile,
-  ConnectionId,
-  DeviceId,
-  DeviceInfo,
-  NotificationKind,
-  RelayMessage,
+import {
+  byteBatches,
+  jsonBytes,
+  MAX_RELAY_FRAME_BYTES,
+  type AccountProfile,
+  type ConnectionId,
+  type DeviceId,
+  type DeviceInfo,
+  type NotificationKind,
+  type RelayMessage,
 } from "@cerium/protocol";
 
+import { send, sendJson, type RelayWriter } from "./socket.ts";
 import type { devices } from "./schema.ts";
 
 // The account's devices as each of them sees them. Plain functions over the Account object's rows,
@@ -75,3 +79,25 @@ export const stateFor = (
   ...(connection === undefined ? {} : { connection: connection as ConnectionId }),
   devices: rows.map((row) => toDeviceInfo(row, online.has(row.id), notifications?.get(row.id))),
 });
+
+/** Old account profiles and device build strings predate wire limits. Keep a valid welcome even
+ * when a historical display field or the entire roster can no longer fit a single message. */
+export const sendState = (socket: RelayWriter, state: Extract<RelayMessage, { _tag: "State" }>): void => {
+  if (sendJson(socket, JSON.stringify(state))) return;
+  const { devices, ...header } = state;
+  if (jsonBytes(header) > MAX_RELAY_FRAME_BYTES / 2) header.account = { id: header.account.id };
+  const limit = MAX_RELAY_FRAME_BYTES - jsonBytes({ ...header, devices: [], more: true }) + 2;
+  function* rows() {
+    for (const device of devices) {
+      yield jsonBytes(device) + 2 <= limit
+        ? device
+        : { ...device, platform: device.platform.slice(0, 256), version: device.version.slice(0, 256) };
+    }
+  }
+  let last: DeviceInfo[] = [];
+  for (const batch of byteBatches(rows(), jsonBytes, limit)) {
+    if (last.length > 0) send(socket, { ...header, devices: last, more: true });
+    last = batch;
+  }
+  send(socket, { ...header, devices: last });
+};

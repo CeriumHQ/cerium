@@ -239,7 +239,11 @@ export const DeviceMessage = Schema.Union([
   /** One RPC frame for the other end, as text, or a piece of one. */
   Schema.TaggedStruct("Send", { to: TunnelAddress, channel: ChannelId, data: Schema.String, more: More }),
   /** This end of the channel is done. */
-  Schema.TaggedStruct("Close", { to: TunnelAddress, channel: ChannelId }),
+  Schema.TaggedStruct("Close", {
+    to: TunnelAddress,
+    channel: ChannelId,
+    reason: Schema.optionalKey(Schema.Literal("tooLarge")),
+  }),
 ]);
 export type DeviceMessage = typeof DeviceMessage.Type;
 
@@ -258,10 +262,16 @@ export const RelayMessage = Schema.Union([
     connection: Schema.optionalKey(ConnectionId),
     /** Every device of the account, this one included. */
     devices: Schema.Array(DeviceInfo),
+    /** More pages of this roster follow before it replaces the previous one. */
+    more: More,
   }),
   Schema.TaggedStruct("SignedOut", { reason: Schema.Literals(["removed", "invalid"]) }),
   Schema.TaggedStruct("Receive", { from: TunnelPeer, channel: ChannelId, data: Schema.String, more: More }),
-  Schema.TaggedStruct("Closed", { from: TunnelPeer, channel: ChannelId }),
+  Schema.TaggedStruct("Closed", {
+    from: TunnelPeer,
+    channel: ChannelId,
+    reason: Schema.optionalKey(Schema.Literal("tooLarge")),
+  }),
   Schema.TaggedStruct("Undeliverable", {
     channel: ChannelId,
     /** `offline`: the device isn't connected; `forbidden`: it isn't one this device may reach. */

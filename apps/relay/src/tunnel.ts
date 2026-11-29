@@ -1,6 +1,7 @@
-import type { TunnelAddress } from "@cerium/protocol";
+import type { DeviceMessage, TunnelAddress, TunnelPeer } from "@cerium/protocol";
 
 import type { DeviceRow } from "./devices.ts";
+import { send, sendJson, type RelayWriter } from "./socket.ts";
 
 // Where a tunnelled frame goes. The relay passes frames between an
 // account's devices without reading them; these rules decide which connection gets one.
@@ -41,4 +42,32 @@ export const routeFrame = (
   if (to === undefined) return offline;
   const target = rows.find((row) => row.id === to.deviceId);
   return target === undefined ? forbidden : { to };
+};
+
+/** A forwarded Receive has a different envelope than the Send the sender budgeted. */
+export const forwardFrame = (
+  frame: Extract<DeviceMessage, { _tag: "Close" | "Send" }>,
+  from: TunnelPeer,
+  to: TunnelPeer,
+  sender: RelayWriter,
+  target: RelayWriter,
+): void => {
+  const { channel } = frame;
+  if (frame._tag === "Close") {
+    send(target, {
+      _tag: "Closed",
+      from,
+      channel,
+      ...(frame.reason === undefined ? {} : { reason: frame.reason }),
+    });
+    return;
+  }
+  if (
+    sendJson(target, JSON.stringify({ _tag: "Receive", from, channel, data: frame.data, more: frame.more }))
+  )
+    return;
+  // A peer that did not negotiate pieces may send an unsplittable frame. Settle both ends of
+  // this channel, leaving every other channel on both account sockets usable.
+  send(target, { _tag: "Closed", from, channel, reason: "tooLarge" });
+  send(sender, { _tag: "Closed", from: to, channel, reason: "tooLarge" });
 };

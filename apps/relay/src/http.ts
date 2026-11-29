@@ -1,5 +1,6 @@
 import { CLOSE_BAD_CREDENTIAL, CLOSE_REMOVED, RELAY_PROTOCOL, type RelayMessage } from "@cerium/protocol";
 import { Option, Schema } from "effect";
+import { send } from "./socket.ts";
 
 // Small helpers for the relay's JSON API. Refusals carry a `message` written for the user, which
 // the backend shows as it is.
@@ -43,7 +44,7 @@ const signOutClose: Record<SignOutReason, readonly [number, string]> = {
 /** Tells a device it's signed out, and why, then closes its socket with the matching code. */
 export const signOut = (socket: WebSocket, reason: SignOutReason) => {
   try {
-    socket.send(JSON.stringify({ _tag: "SignedOut", reason } satisfies RelayMessage));
+    send(socket, { _tag: "SignedOut", reason });
     socket.close(...signOutClose[reason]);
   } catch {
     // Already closing.
