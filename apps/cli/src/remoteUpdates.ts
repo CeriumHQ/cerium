@@ -35,6 +35,7 @@ export function remoteUpdates(options: {
   root: string | undefined;
   send: (state: RemoteUpdates) => void;
   working: () => Promise<boolean>;
+  canRestart: () => boolean;
   restart: () => void;
   check?: typeof checkRelease;
   prepare?: typeof prepareRelease;
@@ -50,13 +51,26 @@ export function remoteUpdates(options: {
     channel: options.channel,
     buildChannel: options.channel,
     autoDownload: false,
-    manual: !options.root,
+    manual: false,
     restart: "idle",
-    status: { kind: options.root ? "checking" : "unsupported" },
+    status: { kind: "checking" },
   };
+  function send() {
+    if (!closed)
+      options.send(
+        options.root && options.canRestart()
+          ? state
+          : {
+              ...state,
+              manual: true,
+              restart: "idle",
+              status: { kind: "unsupported" },
+            },
+      );
+  }
   function publish(status: RemoteUpdates["status"], restart: RemoteUpdates["restart"] = "idle") {
     state = { ...state, status, restart };
-    if (!closed) options.send(state);
+    send();
   }
   async function check() {
     checked = true;
@@ -88,11 +102,17 @@ export function remoteUpdates(options: {
       if (closed) return;
       if (await options.working()) return publish({ kind: "ready", version }, "working");
       if (closed) return;
+      if (!options.canRestart()) {
+        await staged.discard();
+        staged = undefined;
+        return send();
+      }
       publish({ kind: "installing", version }, "requested");
       await staged.activate(() => {});
       await staged.discard();
       staged = undefined;
-      if (!closed) options.restart();
+      if (!closed && options.canRestart()) options.restart();
+      else send();
     } catch {
       await staged?.discard();
       staged = undefined;
@@ -103,8 +123,8 @@ export function remoteUpdates(options: {
     async receive(message: unknown) {
       if (!isRequest(message) || closed) return;
       const { command } = message;
-      options.send(state);
-      if (!options.root || operation) return;
+      send();
+      if (!options.root || !options.canRestart() || operation) return;
       if (
         command?.kind === "apply" &&
         offer?.version === command.version &&

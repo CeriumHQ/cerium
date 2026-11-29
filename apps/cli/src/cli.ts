@@ -1,6 +1,7 @@
 import { fork } from "node:child_process";
-import { closeSync, openSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDaemonRunning, readRuntimeConnection } from "@cerium/backend/runtime";
 import { DEFAULT_RELAY_URL } from "@cerium/account";
@@ -83,6 +84,25 @@ async function main() {
     const { accountCommand } = await import("./account.ts");
     await accountCommand(args.command, { ...args, relayUrl, channel, version });
   } else {
+    const supervised = () =>
+      process.connected === true && process.env["CERIUM_HOST_SUPERVISOR_PID"] === String(process.ppid);
+    // An installed bootstrap survives CLI updates. Older versions may exec the CLI directly.
+    // Adopt the release's supervisor before accepting remote restarts in that case.
+    if (
+      installRoot &&
+      !supervised() &&
+      (root === installRoot || dirname(root) === join(installRoot, "releases"))
+    ) {
+      const launcher = join(root, "bin", "standalone.mjs");
+      if (
+        existsSync(launcher) &&
+        existsSync(join(root, "runtime", process.platform === "win32" ? "node.exe" : "bin/node"))
+      ) {
+        const { launch } = await import(pathToFileURL(launcher).href);
+        process.exitCode = await launch(installRoot, process.argv.slice(2));
+        return;
+      }
+    }
     // A service may already hold the lock while its backend is still starting.
     const attach =
       args.command === "ui" &&
@@ -139,6 +159,7 @@ async function main() {
         version,
         channel: channel === "nightly" ? channel : "stable",
         working: () => (connection ? agentsWorking(connection) : Promise.resolve(true)),
+        canRestart: () => !stopping && supervised(),
         restart: () => {
           relaunch = true;
           stop();

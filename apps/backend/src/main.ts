@@ -42,6 +42,7 @@ import {
   terminalLines,
   watchAccount,
 } from "./headless.ts";
+import { preventHostSleep } from "./hostSleep.ts";
 import { crashReport, reportLogger } from "./reports.ts";
 import { backendLayer } from "./layers.ts";
 import { RPC_PATH } from "./rpc.ts";
@@ -142,6 +143,11 @@ const serve = Effect.gen(function* () {
     Effect.sync(() => acquireDaemonLock(dataDirectory, device)),
     (lock) => Effect.sync(() => lock.release()),
   );
+  if (headless.headless)
+    yield* Effect.acquireRelease(
+      Effect.sync(() => preventHostSleep()),
+      (release) => Effect.sync(release),
+    );
   if (shell === undefined && process.platform !== "win32" && (headless.headless || !process.stdin.isTTY)) {
     const path = yield* Effect.promise(() => loginShellPath(process.env));
     if (path !== undefined) process.env["PATH"] = mergePaths(path, process.env["PATH"] ?? "");
