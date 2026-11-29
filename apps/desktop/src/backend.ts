@@ -197,6 +197,7 @@ export const startBackend = async (
   };
 
   return {
+    checkRelay: () => child?.postMessage("check-relay"),
     attached: (): boolean => attachedBackend !== undefined,
     onAttachedChange: (listener: (attached: boolean) => void): (() => void) => {
       attachedListeners.add(listener);

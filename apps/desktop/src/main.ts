@@ -935,6 +935,9 @@ void app.whenReady().then(() => {
       if (initialFailure !== undefined) publishFailure(initialFailure);
     });
   }
+  const wakeBackend = () => backend?.checkRelay();
+  powerMonitor.on("resume", wakeBackend);
+  app.once("will-quit", () => powerMonitor.off("resume", wakeBackend));
   attention = watchAttention((attended) => mainWindow?.webContents.send("cerium:attended", attended));
   // A Mac shutting down would stop the update helper partway too (installOnExit).
   if (mac) {

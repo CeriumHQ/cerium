@@ -118,7 +118,7 @@ export interface AccountOptions {
    * `away` is how many milliseconds the device was away, when it knows; without it the check is as
    * strict as after a long sleep.
    */
-  readonly wakes?: (check: (away?: number) => void) => () => void;
+  readonly wakes?: (check: (away?: number) => void, connected: () => boolean) => () => void;
   /** How the sign-in page hands this device its code; a device without one can't sign in. */
   readonly handoff?: LinkHandoff | undefined;
 }
@@ -348,13 +348,6 @@ export class Account extends Context.Service<
             return wait;
           }),
         );
-        const { wakes } = options;
-        if (wakes !== undefined) {
-          yield* Effect.acquireRelease(
-            Effect.sync(() => wakes(check)),
-            (stop) => Effect.sync(stop),
-          );
-        }
         yield* Effect.gen(function* () {
           let last = Date.now();
           while (true) {
@@ -591,6 +584,13 @@ export class Account extends Context.Service<
             const credential = parseCredential(linked.credential);
             if (credential === undefined) return yield* forget(signedOffMessage.invalid);
             if (options.connect === false) return;
+            const { wakes } = options;
+            if (wakes !== undefined) {
+              yield* Effect.acquireRelease(
+                Effect.sync(() => wakes(check, () => Option.isSome(Ref.getUnsafe(live)))),
+                (stop) => Effect.sync(stop),
+              );
+            }
             let failures = 0;
             while (true) {
               const online = yield* SubscriptionRef.get(state).pipe(
@@ -612,7 +612,7 @@ export class Account extends Context.Service<
               // A check meanwhile, such as the page shown again, tries again at once.
               yield* Effect.raceFirst(Effect.sleep(reconnectDelay(failures)), takeCheck);
             }
-          });
+          }).pipe(Effect.scoped);
 
         const setSignedIn = (linked: Linked) =>
           SubscriptionRef.set(state, {

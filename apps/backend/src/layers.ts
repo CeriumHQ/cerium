@@ -29,6 +29,7 @@ import { Repositories } from "./clone.ts";
 import { CatalogLive, OfferedModels } from "./catalog.ts";
 import { checkpointsLayer } from "./checkpoints.ts";
 import { ComputerLive, computerUseFollowsUser } from "./computerUse.ts";
+import { hostWakes } from "./hostWakes.ts";
 import { thisMachine } from "./device.ts";
 import { AssistantCalls } from "./assistants.ts";
 import { discordPresence } from "./discord.ts";
@@ -234,6 +235,7 @@ export const backendLayer = (options: BackendOptions) => {
       Layer.provideMerge(
         Account.layer({
           handoff: loopbackHandoff,
+          wakes: hostWakes,
           ...(options.account ?? { relayUrl: DEFAULT_RELAY_URL, device: thisMachine("dev", "dev") }),
         }).pipe(
           Layer.provide(options.vault ?? fileVault(join(options.dataDirectory, "account.json"))),
