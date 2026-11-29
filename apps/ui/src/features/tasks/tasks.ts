@@ -10,7 +10,7 @@ import {
 import { Option, Schema } from "effect";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
-import { remember, stored } from "../../lib/storage.ts";
+import { remember, storageKey, stored } from "../../lib/storage.ts";
 
 // The user's own tasks (the rail's Tasks): what they mean to do, ticked off once done. They live in
 // the window's local storage, deleted ones as a stamp a while, and signed in they follow the user to
@@ -276,7 +276,7 @@ export const applyTaken = (tasks: TaskStore, take: ReadonlyArray<TaskEntry>): Ta
 export const tasksAtom: Atom.Writable<TaskStore> = Atom.writable(
   (get): TaskStore => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key === TASKS_KEY) get.setSelf(parseTasks(event.newValue ?? undefined));
+      if (event.key === storageKey(TASKS_KEY)) get.setSelf(parseTasks(event.newValue ?? undefined));
     };
     window.addEventListener("storage", onStorage);
     get.addFinalizer(() => window.removeEventListener("storage", onStorage));

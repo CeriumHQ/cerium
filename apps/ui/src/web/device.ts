@@ -5,31 +5,56 @@ import { FetchHttpClient } from "effect/http";
 import { Socket } from "effect/socket";
 
 import { BUILD_VERSION } from "../backend/target.ts";
+import { webAccount } from "./accountStorage.ts";
 
 // The web client as a device of the account: its sign-in, its relay
 // connection and the account's threads, running in the page. Both RPC clients use this one layer,
 // which the atom runtimes' shared memo map builds once.
 
-const SIGN_IN_KEY = "cerium:device";
 const INSTALLATION_KEY = "cerium:installation";
 
 const blocked = new VaultError({
   message: "This browser keeps no data for Cerium's site, so it can't stay signed in. Allow site data.",
 });
 
+/** Drops notifications already shown and the endpoint the outgoing account could still address offline. */
+const forgetNotifications = async () => {
+  const registration = await navigator.serviceWorker?.getRegistration("/");
+  await Promise.allSettled([
+    registration?.getNotifications?.().then((shown) => {
+      for (const notification of shown) notification.close();
+    }),
+    navigator.clearAppBadge?.(),
+    registration?.pushManager?.getSubscription().then((subscription) => subscription?.unsubscribe()),
+  ]);
+};
+
 /** The sign-in, in the browser's storage for the relay's origin only. */
 const browserVault = Layer.succeed(
   Vault,
   Vault.of({
-    read: Effect.try({ try: () => localStorage.getItem(SIGN_IN_KEY) ?? undefined, catch: () => blocked }),
+    read: Effect.try({
+      try: () => {
+        if (!webAccount) throw blocked;
+        return webAccount.read();
+      },
+      catch: () => blocked,
+    }),
     write: (value) =>
-      Effect.try({
-        try: () =>
-          value === undefined
-            ? localStorage.removeItem(SIGN_IN_KEY)
-            : localStorage.setItem(SIGN_IN_KEY, value),
+      Effect.tryPromise({
+        try: async () => {
+          const session = webAccount;
+          if (!session) throw blocked;
+          // Serialize vault changes with other tabs, including checking the expected sign-in.
+          const save = async () => {
+            const stay = session.write(value);
+            if (value === undefined) await forgetNotifications().catch(() => undefined);
+            return stay;
+          };
+          return navigator.locks ? await navigator.locks.request("cerium:device", save) : save();
+        },
         catch: () => blocked,
-      }),
+      }).pipe(Effect.flatMap((stay) => (stay ? Effect.void : Effect.never))),
   }),
 );
 

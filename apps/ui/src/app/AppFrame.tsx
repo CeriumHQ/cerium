@@ -153,6 +153,9 @@ export function AppFrame(props: AppFrameProps) {
   const title = settings.open ? "Settings" : page ? page.title : thread?.title;
   useEffect(() => {
     document.title = title ? `${title} · Cerium` : "Cerium";
+    return () => {
+      document.title = "Cerium";
+    };
   }, [title]);
   return compact ? <CompactFrame {...props} /> : <DesktopFrame {...props} />;
 }

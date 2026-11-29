@@ -6,7 +6,7 @@ import { useContext, useEffect, useEffectEvent } from "react";
 
 import type { ConnectionState } from "../../backend/liveness.ts";
 import type { DrivenMachine } from "../../backend/machine.ts";
-import { remember, stored } from "../../lib/storage.ts";
+import { remember, storageKey, stored } from "../../lib/storage.ts";
 import type { OutgoingMessage } from "./composerTypes.ts";
 import { draftText, type Draft, type Segment } from "./draft.ts";
 import { draftsAtom, withDraft } from "./drafts.ts";
@@ -189,7 +189,7 @@ export const outboxAtom: Atom.Writable<Outbox> = Atom.writable(
   (get): Outbox => {
     if (typeof window !== "undefined") {
       const onStorage = (event: StorageEvent) => {
-        if (event.key === OUTBOX_KEY) get.setSelf(parseOutbox(event.newValue ?? undefined));
+        if (event.key === storageKey(OUTBOX_KEY)) get.setSelf(parseOutbox(event.newValue ?? undefined));
       };
       window.addEventListener("storage", onStorage);
       get.addFinalizer(() => window.removeEventListener("storage", onStorage));

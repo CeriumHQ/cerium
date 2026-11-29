@@ -4,6 +4,9 @@ import { createContext, useEffect, useEffectEvent } from "react";
 
 import { HISTORY_KEY } from "./threadHistory.ts";
 
+import { WEB } from "../backend/target.ts";
+import { webAccount } from "./accountStorage.ts";
+
 // The web client's last look at the account's threads, kept in the browser's storage for the relay's
 // origin, so the Home Screen app shows them the moment it opens while its relay connection and the
 // tunnel to the machine it drives come up behind them. Only ever a stand-in: the relay's word
@@ -88,6 +91,7 @@ export const hasCachedThreads = () => {
 };
 
 const save = (cached: CachedThreads) => {
+  if (WEB && !webAccount?.owns(cached.account)) return;
   const text = encodeCached(cached);
   if (text === undefined) return;
   try {

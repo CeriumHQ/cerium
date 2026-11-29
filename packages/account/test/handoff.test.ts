@@ -31,6 +31,9 @@ describe("manual account sign-in", () => {
             const web = yield* HttpClientRequest.toWeb(request).pipe(Effect.orDie);
             if (web.method === "DELETE") {
               assert.strictEqual(web.url, `${relay}/api/devices/${deviceId}`);
+              // Local sign-out has already finished even if a disconnected relay takes time to answer.
+              assert.isUndefined(saved);
+              assert.match(web.headers.get("Authorization") ?? "", /^Bearer cer1\.user_1\./);
               signedOut = true;
               return HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }));
             }
@@ -124,6 +127,65 @@ describe("manual account sign-in", () => {
           assert.isUndefined(saved);
           assert.strictEqual(socketAttempts, 0);
         }).pipe(Effect.provide(account));
+      }),
+    );
+  }
+});
+
+describe("authenticated relay refusals", () => {
+  for (const replaced of [false, true]) {
+    it.effect(replaced ? "leaves a replacement sign-in alone" : "forgets a rejected credential", () =>
+      Effect.gen(function* () {
+        const relay = "https://relay.example";
+        const linked = (id: string) =>
+          JSON.stringify({
+            relayUrl: relay,
+            credential: `cer1.${id}.phone.secret`,
+            deviceId: "phone",
+            account: { id },
+          });
+        let saved: string | undefined = linked("Alice");
+        const layer = Account.layer({
+          relayUrl: relay,
+          connect: false,
+          device: { kind: "browser", name: "Phone", platform: "ios", channel: "stable", version: "1" },
+        }).pipe(
+          Layer.provide(
+            Layer.succeed(Vault, {
+              read: Effect.sync(() => saved),
+              write: (next) =>
+                Effect.sync(() => {
+                  saved = next;
+                }),
+            }),
+          ),
+          Layer.provide(
+            Layer.succeed(
+              HttpClient.HttpClient,
+              HttpClient.make((request) =>
+                Effect.sync(() => {
+                  if (replaced) saved = linked("Bev");
+                  return HttpClientResponse.fromWeb(
+                    request,
+                    Response.json({ message: "Invalid device" }, { status: 401 }),
+                  );
+                }),
+              ),
+            ),
+          ),
+          Layer.provide(
+            Layer.succeed(Socket.WebSocketConstructor, () => {
+              throw new Error("unexpected socket");
+            }),
+          ),
+        );
+        yield* Effect.gen(function* () {
+          const account = yield* Account;
+          yield* Effect.flip(account.assistants);
+          assert.strictEqual(saved, replaced ? linked("Bev") : undefined);
+          if (!replaced)
+            assert.strictEqual(Option.getOrThrow(yield* Stream.runHead(account.changes))._tag, "SignedOut");
+        }).pipe(Effect.provide(layer));
       }),
     );
   }

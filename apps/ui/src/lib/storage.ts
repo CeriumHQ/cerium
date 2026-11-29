@@ -1,8 +1,11 @@
+import { storageKey } from "../web/accountStorage.ts";
+
 // Remembered window preferences are a convenience only: storage failing must never break the app.
 
 export const stored = (key: string): string | undefined => {
   try {
-    return localStorage.getItem(key) ?? undefined;
+    const owned = storageKey(key);
+    return owned === undefined ? undefined : (localStorage.getItem(owned) ?? undefined);
   } catch {
     return undefined;
   }
@@ -10,7 +13,8 @@ export const stored = (key: string): string | undefined => {
 
 export const remember = (key: string, value: string): void => {
   try {
-    localStorage.setItem(key, value);
+    const owned = storageKey(key);
+    if (owned !== undefined) localStorage.setItem(owned, value);
   } catch {
     // Not remembered this time.
   }
@@ -19,7 +23,10 @@ export const remember = (key: string, value: string): void => {
 /** Per-tab state survives a reload, and the desktop's main tab also keeps it through hibernation. */
 export const storedForTab = (key: string): string | undefined => {
   try {
-    return sessionStorage.getItem(key) ?? window.cerium?.tabState?.(key);
+    const owned = storageKey(key);
+    return owned === undefined
+      ? undefined
+      : (sessionStorage.getItem(owned) ?? window.cerium?.tabState?.(owned));
   } catch {
     return undefined;
   }
@@ -27,9 +34,13 @@ export const storedForTab = (key: string): string | undefined => {
 
 export const rememberForTab = (key: string, value: string): void => {
   try {
-    sessionStorage.setItem(key, value);
-    window.cerium?.rememberTabState?.(key, value);
+    const owned = storageKey(key);
+    if (owned === undefined) return;
+    sessionStorage.setItem(owned, value);
+    window.cerium?.rememberTabState?.(owned, value);
   } catch {
     // Not remembered this time.
   }
 };
+
+export { storageKey };

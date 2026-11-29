@@ -10,7 +10,7 @@ import {
 import { Option, Schema } from "effect";
 import { Atom } from "effect/reactivity";
 
-import { remember, stored } from "../../lib/storage.ts";
+import { remember, storageKey, stored } from "../../lib/storage.ts";
 import {
   draftText,
   hasContent,
@@ -259,7 +259,7 @@ export const mergeDrafts = (current: Drafts, incoming: Drafts): Drafts =>
 export const draftsAtom: Atom.Writable<Drafts> = Atom.writable(
   (get): Drafts => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== DRAFTS_KEY) return;
+      if (event.key !== storageKey(DRAFTS_KEY)) return;
       const current = Option.getOrElse(get.self<Drafts>(), () => ({}));
       const merged = mergeDrafts(current, parseDrafts(event.newValue ?? undefined));
       revokeLostPreviews(current, merged);

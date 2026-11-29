@@ -177,6 +177,18 @@ const pastedCode = (line: string, pending: Pending): string | undefined => {
 
 const SavedJson = Schema.fromJsonString(Schema.Union([Linked, Pending]));
 
+const decodeLinked = Schema.decodeUnknownOption(Schema.fromJsonString(Linked));
+
+/** The owner of a saved sign-in, once its recorded profile and device match the relay credential. */
+export const savedAccountId = (text: string | null, relayUrl: string): string | undefined => {
+  const linked = Option.getOrUndefined(decodeLinked(text));
+  if (!linked || linked.relayUrl !== relayUrl) return undefined;
+  const credential = parseCredential(linked.credential);
+  return credential?.accountId === linked.account.id && credential.deviceId === linked.deviceId
+    ? credential.accountId
+    : undefined;
+};
+
 const decodeMessage = Schema.decodeUnknownOption(Schema.fromJsonString(RelayMessage));
 
 /** How often a connected device pings the relay, and how long a silent connection is trusted. */
@@ -487,6 +499,9 @@ export class Account extends Context.Service<
                     );
                     continue;
                   }
+                  if (message.account.id !== credential.accountId || message.self !== credential.deviceId) {
+                    return yield* new SignedOff({ reason: "invalid" });
+                  }
                   yield* SubscriptionRef.set(state, {
                     _tag: "SignedIn",
                     account: message.account,
@@ -730,31 +745,49 @@ export class Account extends Context.Service<
           }),
         );
 
+        const sendAuthenticated = (request: HttpClientRequest.HttpClientRequest) =>
+          Effect.gen(function* () {
+            const credential = yield* signedIn;
+            return yield* send(withCredential(request, credential)).pipe(
+              Effect.tapError((error) =>
+                error.status !== 401
+                  ? Effect.void
+                  : Effect.gen(function* () {
+                      const current = yield* signedIn;
+                      // A response can arrive after another sign-in replaced the rejected credential.
+                      if (formatCredential(current) !== formatCredential(credential)) return;
+                      yield* FiberHandle.clear(session);
+                      yield* forget(signedOffMessage.invalid);
+                    }).pipe(Effect.ignore),
+              ),
+            );
+          });
+
         const deviceRequest = (
           make: (url: string) => HttpClientRequest.HttpClientRequest,
           deviceId: DeviceId,
           body?: unknown,
         ) =>
           Effect.gen(function* () {
-            const credential = yield* signedIn;
-            let request = withCredential(make(`${relay}/api/devices/${deviceId}`), credential);
+            let request = make(`${relay}/api/devices/${deviceId}`);
             if (body !== undefined)
               request = yield* HttpClientRequest.bodyJson(request, body).pipe(Effect.orDie);
-            yield* send(request);
+            yield* sendAuthenticated(request);
           });
 
         const signOut = Effect.gen(function* () {
           const current = yield* SubscriptionRef.get(state);
           if (current._tag === "SigningIn") return yield* cancelSignIn;
           if (current._tag !== "SignedIn") return;
+          const credential = yield* signedIn.pipe(Effect.orElseSucceed(() => undefined));
           // Stop reconnecting first, so the relay closing the socket isn't taken as a dropped line.
           yield* FiberHandle.clear(session);
-          // Best effort: a device the relay never hears from stays listed until another removes it.
-          yield* deviceRequest(HttpClientRequest.delete, current.deviceId).pipe(
-            Effect.timeout("10 seconds"),
-            Effect.ignore,
-          );
+          // The local boundary takes effect even if the browser closes while removal is in flight.
           yield* forget();
+          if (credential?.accountId !== current.account.id || credential.deviceId !== current.deviceId)
+            return;
+          const request = HttpClientRequest.delete(`${relay}/api/devices/${current.deviceId}`);
+          yield* send(withCredential(request, credential)).pipe(Effect.timeout("10 seconds"), Effect.ignore);
         });
 
         // ---- Startup -------------------------------------------------------------------------
@@ -803,27 +836,17 @@ export class Account extends Context.Service<
               return sendFrame({ _tag: "OfferAssistants", enabled }).pipe(Effect.ignore);
             }),
           assistants: Effect.gen(function* () {
-            const credential = yield* signedIn;
-            const response = yield* send(
-              withCredential(HttpClientRequest.get(`${relay}/api/assistants`), credential),
-            );
+            const response = yield* sendAuthenticated(HttpClientRequest.get(`${relay}/api/assistants`));
             const { assistants } = yield* decode(ConnectedAssistants)(response);
             return { url: `${relay}${ASSISTANT_MCP_PATH}`, assistants };
           }),
           disconnectAssistant: (id) =>
-            Effect.gen(function* () {
-              const credential = yield* signedIn;
-              yield* send(
-                withCredential(
-                  HttpClientRequest.delete(`${relay}/api/assistants/${encodeURIComponent(id)}`),
-                  credential,
-                ),
-              );
-            }),
+            sendAuthenticated(
+              HttpClientRequest.delete(`${relay}/api/assistants/${encodeURIComponent(id)}`),
+            ).pipe(Effect.asVoid),
           relayEvents: PubSub.subscribe(tunnelEvents),
           readThread: (machine, threadId, page) =>
             Effect.gen(function* () {
-              const credential = yield* signedIn;
               const query = new URLSearchParams();
               if (page !== undefined) {
                 query.set("page", "1");
@@ -833,7 +856,7 @@ export class Account extends Context.Service<
               const request = HttpClientRequest.get(`${relay}/api/sync/${machine}/${threadId}`, {
                 urlParams: query,
               });
-              const response = yield* send(withCredential(request, credential));
+              const response = yield* sendAuthenticated(request);
               return yield* response.json.pipe(
                 Effect.mapError(
                   () => new AccountError({ message: "Cerium's cloud sent a thread Cerium can't read." }),
