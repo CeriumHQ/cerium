@@ -1261,6 +1261,18 @@ describe("Orchestrator", () => {
         const child = agents.find((a) => a.id === outcome.agentId);
         assert.strictEqual(child?.worktree?.branch, "cerium/auth-fix");
 
+        // The lead wakes to hear the child finished; deletion waits until that turn is done.
+        yield* waitFor((events) =>
+          events.find((event) => event.agentId === lead.id && event.payload._tag === "TurnCompleted"),
+        );
+        yield* waitFor((events) =>
+          events.find(
+            (event) =>
+              event.agentId === lead.id &&
+              event.payload._tag === "AgentStateChanged" &&
+              event.payload.state === "idle",
+          ),
+        );
         yield* orchestrator.deleteThread(thread.id);
         assert.deepStrictEqual(removed, ["/tmp/wt/auth-fix"]);
       }).pipe(

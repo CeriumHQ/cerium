@@ -183,13 +183,12 @@ describe("Keep this one", () => {
 
   it("offers to archive eligible siblings while retaining the winner and reporting blocked siblings", () => {
     const plan = planKeepRun([winner, clean, running, approval, remote, closed], winner.id);
-    expect(plan.act).toEqual([clean]);
+    expect(plan.act).toEqual([clean, remote]);
     expect(plan.skipped).toEqual([
       { id: "running", title: "running", reason: "its agents are still working" },
       { id: "approval", title: "approval", reason: "it's waiting on you" },
-      { id: "remote", title: "remote", reason: "it's on another machine" },
     ]);
-    expect(planKeepRun([winner, running, approval, remote], winner.id).act).toEqual([]);
+    expect(planKeepRun([winner, running, approval, remote], winner.id).act).toEqual([remote]);
     expect(planKeepRun([winner], winner.id).act).toEqual([]);
     expect(planKeepRun([remote, clean], remote.id).act).toEqual([]);
     expect(planKeepRun([closed, clean], closed.id).act).toEqual([]);
