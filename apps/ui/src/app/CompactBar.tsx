@@ -5,8 +5,8 @@ import type { ReactNode } from "react";
 import { connectionSubtitle, statusMark, type ShownStatus } from "./connectionStatus.ts";
 import { NoticeSwap } from "./Notice.tsx";
 
-/** One line of `text-meta leading-tight`, whatever it holds, so a swap never moves the title. */
-const subtitleLine = "flex h-[1.25em] min-w-0 items-center gap-1.5 text-meta leading-tight text-fg-tertiary";
+const subtitleLine =
+  "flex min-h-[1.25em] min-w-0 items-center gap-1.5 text-meta leading-tight text-fg-tertiary";
 
 /**
  * The narrow window's top bar, past the status bar and the notch: what the pane is,
@@ -128,7 +128,9 @@ export function connectionLine(
     subtitle: (
       <>
         <StatusMarkView status={status} />
-        <span className="min-w-0 truncate">{text}</span>
+        <span className={status.kind === "offline" ? "line-clamp-2 min-w-0" : "min-w-0 truncate"}>
+          {text}
+        </span>
       </>
     ),
     // Details such as a later "last seen" update in place rather than crossfading.
