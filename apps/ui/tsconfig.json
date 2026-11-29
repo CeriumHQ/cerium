@@ -7,7 +7,7 @@
     "jsx": "react-jsx",
     "types": ["vite-plus/client"]
   },
-  "include": ["src", "test", "vite.config.ts", "scripts/reactCompiler.ts"],
+  "include": ["src", "test", "vite.config.ts", "scripts/reactCompiler.ts", "scripts/webPolicy.ts"],
   "references": [
     {
       "path": "../../packages/account"

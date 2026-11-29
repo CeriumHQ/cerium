@@ -15,8 +15,6 @@ import { OPEN_PARAMS } from "./serviceWorker.ts";
 /** The address Cerium opened at, before it tidies it: a tapped notification's thread rides in it. */
 const launchQuery = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
 
-let available: Promise<ReadonlySet<string>> | undefined;
-
 /** The versions `/v/builds.json` lists. */
 const listedVersions = (listed: unknown): ReadonlySet<string> => {
   const versions =
@@ -24,12 +22,28 @@ const listedVersions = (listed: unknown): ReadonlySet<string> => {
   return new Set(Array.isArray(versions) ? versions.filter((each) => typeof each === "string") : []);
 };
 
-/** The versions whose builds the relay serves; none when it can't say, as under the dev server. */
-const availableBuilds = () =>
-  (available ??= fetch("/v/builds.json", { cache: "no-store" })
-    .then((response): Promise<unknown> | undefined => (response.ok ? response.json() : undefined))
-    .then(listedVersions)
-    .catch(() => new Set<string>()));
+/** Statuses that say the relay may answer if asked again: it timed out, was busy or failed. */
+const transient = (status: number) => status === 408 || status === 429 || status >= 500;
+
+/**
+ * The versions whose builds the relay serves: none when it says it has no list, as under the dev
+ * server, and `undefined` when it couldn't say this time (offline, or the relay failed), to ask again.
+ */
+export const fetchAvailableBuilds = async (
+  get: typeof fetch = fetch,
+): Promise<ReadonlySet<string> | undefined> => {
+  let response: Response;
+  try {
+    response = await get("/v/builds.json", { cache: "no-store" });
+  } catch {
+    return undefined;
+  }
+  if (!response.ok) return transient(response.status) ? undefined : new Set();
+  return listedVersions(await response.json().catch(() => undefined));
+};
+
+/** How long to wait before asking the relay again after the `attempt`th failure: 2 s up to a minute. */
+export const retryDelay = (attempt: number) => Math.min(60_000, 2_000 * 2 ** attempt);
 
 /** What a build is: its release, and the RPC version it speaks. */
 export interface Build {
@@ -88,11 +102,20 @@ export function useMatchingBuild(driven: DeviceInfo | undefined, thread: string 
   useEffect(() => {
     if (moving === undefined) return;
     let current = true;
-    void availableBuilds().then((versions) => {
-      if (current && versions.has(moving)) location.replace(buildAddress(moving, { thread, machine }));
-    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Each time the build to move to changes, ask the relay afresh: a list read before it published
+    // that version, or a request that failed, says nothing about it now.
+    const check = (attempt: number) => {
+      void fetchAvailableBuilds().then((versions) => {
+        if (!current) return;
+        if (versions === undefined) timer = setTimeout(() => check(attempt + 1), retryDelay(attempt));
+        else if (versions.has(moving)) location.replace(buildAddress(moving, { thread, machine }));
+      });
+    };
+    check(0);
     return () => {
       current = false;
+      clearTimeout(timer);
     };
   }, [moving, thread, machine]);
 }

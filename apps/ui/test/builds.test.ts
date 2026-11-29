@@ -1,7 +1,8 @@
 import { MIN_RPC_VERSION, RPC_VERSION } from "@cerium/rpc";
 import { describe, expect, it } from "@effect/vitest";
 
-import { buildAddress, buildToMoveTo } from "../src/web/builds.ts";
+import { webContentPolicy } from "../scripts/webPolicy.ts";
+import { buildAddress, buildToMoveTo, fetchAvailableBuilds, retryDelay } from "../src/web/builds.ts";
 
 const current = { version: "2.0.0", rpcVersion: RPC_VERSION };
 
@@ -46,5 +47,54 @@ describe("where a build opens", () => {
 
   it("carries no machine without a thread", () => {
     expect(buildAddress("1.2.3", { machine: "desk" }, none)).toBe("/v/1.2.3/");
+  });
+});
+
+describe("which builds the relay serves", () => {
+  const answering = (response: Response | Error) =>
+    (async () => {
+      if (response instanceof Error) throw response;
+      return response;
+    }) as unknown as typeof fetch;
+  const listing = (body: unknown, status = 200) => answering(new Response(JSON.stringify(body), { status }));
+
+  it("reads the versions the relay lists", async () => {
+    const versions = await fetchAvailableBuilds(listing({ versions: ["1.0.0", 2, "1.1.0"] }));
+    expect([...(versions ?? [])]).toEqual(["1.0.0", "1.1.0"]);
+  });
+
+  it("takes a missing or unreadable list as none, so it stays on this build", async () => {
+    expect((await fetchAvailableBuilds(listing({}, 404)))?.size).toBe(0);
+    expect((await fetchAvailableBuilds(answering(new Response("<!doctype html>"))))?.size).toBe(0);
+  });
+
+  it("can't say when the request fails or the relay does, so it asks again", async () => {
+    expect(await fetchAvailableBuilds(answering(new TypeError("Failed to fetch")))).toBeUndefined();
+    expect(await fetchAvailableBuilds(listing({}, 503))).toBeUndefined();
+    expect(await fetchAvailableBuilds(listing({}, 429))).toBeUndefined();
+  });
+
+  it("asks again sooner at first, then once a minute", () => {
+    expect(retryDelay(0)).toBe(2_000);
+    expect(retryDelay(1)).toBe(4_000);
+    expect(retryDelay(10)).toBe(60_000);
+  });
+});
+
+describe("the web client's content policy", () => {
+  const imageSources = webContentPolicy()
+    .split("; ")
+    .find((directive) => directive.startsWith("img-src "))
+    ?.split(" ")
+    .slice(1);
+
+  it("shows the account's picture from Clerk's image host", () => {
+    expect(imageSources).toContain("https://img.clerk.com");
+  });
+
+  it("loads images from no other site than GitHub's and Clerk's", () => {
+    expect(imageSources).not.toContain("https:");
+    expect(imageSources).not.toContain("*");
+    expect(imageSources).not.toContain("https://*.clerk.com");
   });
 });

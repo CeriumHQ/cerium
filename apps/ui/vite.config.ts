@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { artifactHostPage } from "@cerium/artifacts";
 import { defaultClientConditions, defineConfig, transformWithOxc, type Plugin } from "vite-plus";
 import { reactCompiler } from "./scripts/reactCompiler.ts";
+import { webContentPolicy } from "./scripts/webPolicy.ts";
 
 /** Written by `bun run dev:backend`: where the development backend listens and its launch token. */
 const connectionFile = fileURLToPath(new URL("../../.cerium-dev/connection.json", import.meta.url));
@@ -67,29 +68,6 @@ const serviceWorkerScript = async () => {
   return `${code.replace(/^export /gm, "").trim()}\nserviceWorker(self);\n`;
 };
 
-/**
- * The web client's Content-Security-Policy: every script is the app's own. Artifact frames load
- * `artifact.html`, which brings a policy of its own.
- */
-const contentPolicy = () =>
-  [
-    "default-src 'self'",
-    "script-src 'self'",
-    "style-src 'self' 'unsafe-inline'",
-    // GitHub's avatars, and the images in pull requests and issues, come from GitHub's own hosts.
-    "img-src 'self' data: blob: https://avatars.githubusercontent.com https://*.githubusercontent.com https://github.com",
-    // The file viewer plays a thread's sounds and videos from the bytes it read.
-    "media-src 'self' blob:",
-    "font-src 'self' data:",
-    "connect-src 'self'",
-    "worker-src 'self' blob:",
-    "manifest-src 'self'",
-    "object-src 'none'",
-    "base-uri 'none'",
-    "form-action 'none'",
-    "frame-ancestors 'none'",
-  ].join("; ");
-
 /** Files only the web client ships: its manifest and Home Screen icons (apps/ui/web). */
 const webFiles = [
   "manifest.webmanifest",
@@ -145,7 +123,7 @@ const webClient = (version: string): Plugin => ({
     }
     this.emitFile({ type: "asset", fileName: "sw.js", source: await serviceWorkerScript() });
     const pageHeaders = [
-      `Content-Security-Policy: ${contentPolicy()}`,
+      `Content-Security-Policy: ${webContentPolicy()}`,
       "X-Content-Type-Options: nosniff",
       "Referrer-Policy: no-referrer",
       "Permissions-Policy: camera=(), microphone=(), geolocation=()",
