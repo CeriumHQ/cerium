@@ -65,6 +65,7 @@ export function GeneralSettings() {
   const openWelcome = useAtomSet(welcomeOpenAtom);
   const account = AsyncResult.getOrElse(useAtomValue(accountAtom), () => undefined);
   const local = useAtomValue(machineAtom) === undefined;
+  if (WEB) return <WebGeneralSettings connected={!local} />;
   const openChromiumNotices = shellBridge()?.openChromiumNotices;
   // Closing the window keeps a signed-in Cerium in the tray, which a start at login opens to.
   const startup = account?._tag === "SignedIn" && shellBridge()?.startAtLogin !== undefined;
@@ -121,6 +122,26 @@ export function GeneralSettings() {
       ) : null}
       <CrashReportsSection />
       {openChromiumNotices ? <ChromiumNoticesSection open={openChromiumNotices} /> : null}
+    </SettingsPage>
+  );
+}
+
+/**
+ * The browser's General: only what the computer it drives applies to its own threads. The desktop
+ * app's startup, storage and crash reports belong to that computer's own window.
+ */
+function WebGeneralSettings({ connected }: { readonly connected: boolean }) {
+  return (
+    <SettingsPage title="General" perMachine>
+      {connected ? (
+        <SettingsSection title="Usage limits">
+          <SettingsList>
+            <OnLimitRow />
+          </SettingsList>
+        </SettingsSection>
+      ) : (
+        <SettingsNote>Connect to a computer to change its settings.</SettingsNote>
+      )}
     </SettingsPage>
   );
 }

@@ -9,6 +9,7 @@ import { useState } from "react";
 
 import { accountAtom, assistantsAtom, disconnectAssistant } from "../../backend/atoms.ts";
 import { machineAtom } from "../../backend/machine.ts";
+import { WEB } from "../../backend/target.ts";
 import { SelectItem, SelectPopup, SelectRoot, SelectTrigger } from "../../components/ui/Select.tsx";
 import { accessLabel } from "../agents/model.ts";
 import { copyText } from "../transcript/menus.ts";
@@ -75,6 +76,9 @@ export function AssistantSettings({ onOpen }: { onOpen?: () => void }) {
         <>
           {driven !== undefined && (driven.rpcVersion ?? 0) < ASSISTANTS_RPC_VERSION ? (
             <SettingsNote>Update Cerium on {driven.name} to manage its threads over MCP.</SettingsNote>
+          ) : WEB && machine === undefined ? (
+            // A browser runs no threads: remote MCP is allowed on each computer, from its own settings.
+            <SettingsNote>Connect to a computer to allow remote MCP on it.</SettingsNote>
           ) : (
             <SettingsSection title={machine === undefined ? "This computer" : machine.name}>
               <SettingsList>

@@ -6,7 +6,14 @@ import {
   type DeviceId,
   type ThreadId,
 } from "@cerium/protocol";
-import { Server, WebStandardStreamableHTTPServerTransport, type Tool } from "@modelcontextprotocol/server";
+import {
+  ProtocolError,
+  ProtocolErrorCode,
+  ResourceNotFoundError,
+  Server,
+  WebStandardStreamableHTTPServerTransport,
+  type Tool,
+} from "@modelcontextprotocol/server";
 import { Option, Schema } from "effect";
 
 // The relay's remote MCP server (Streamable HTTP, answering with plain JSON), for managing the
@@ -21,9 +28,10 @@ const INSTRUCTIONS = [
   "Cerium runs coding agents (Claude Code, Codex, Cursor and others) on the user's own computers;",
   "these tools manage their threads. Start one with create_thread when the user asks for work there,",
   "one thread per task; its lead agent takes your prompt as the user's request, so make it stand alone.",
-  "list_projects names the folders it can work in, list_threads and read_thread show how threads are",
-  "going, and send_message adds to one. Threads run on the user's computer, which must be online with",
-  "remote MCP allowed in Cerium (Settings → Remote MCP).",
+  "list_projects names the folders it can work in and list_models the models it can start on;",
+  "list_threads and read_thread show how threads are going, and send_message adds to one. Threads run",
+  "on the user's computers, which list_computers names; one must be online with remote MCP allowed in",
+  "Cerium (Settings → Remote MCP). A thread waiting on the user needs them to answer it in Cerium.",
 ].join(" ");
 
 /** One of the account's desktops, as the tools see it. */
@@ -392,13 +400,19 @@ const ask = async (
 
 /** The thread an assistant names, with the computer it lives on. */
 const findThread = (desk: AssistantDesk, threadId: string) => {
-  const thread = desk.threads().find((each) => each.threadId === threadId);
+  const wanted = threadId.trim();
+  const thread = desk.threads().find((each) => each.threadId === wanted);
   if (thread === undefined) return "No thread has that id. list_threads shows the user's threads.";
   const computer = desk.computers().find((each) => each.id === thread.machine);
   return computer === undefined
     ? "That thread's computer is no longer in the account."
     : { thread, computer };
 };
+
+/** What `read_thread` adds for a thread an agent of which waits on the user. */
+export const WAITING_NOTE =
+  "An agent of this thread is waiting on the user: a permission to grant, a question to answer or an" +
+  " agent to approve. They answer it in Cerium, on any of their devices; it goes on once they do.";
 
 export const callTool = async (desk: AssistantDesk, name: string, args: unknown): Promise<ToolResult> => {
   switch (name as ToolName) {
@@ -432,7 +446,12 @@ export const callTool = async (desk: AssistantDesk, name: string, args: unknown)
       if (parsed.computer !== undefined) {
         const key = parsed.computer.trim().toLowerCase();
         only = computers.find((each) => each.id === parsed.computer || each.name.toLowerCase() === key)?.id;
-        if (only === undefined) return failure(`No computer is called "${parsed.computer}".`);
+        if (only === undefined)
+          return failure(
+            computers.length === 0
+              ? "This Cerium account has no computers. Install Cerium on one and sign in to it."
+              : `No computer is called "${parsed.computer}". The account has: ${computers.map((each) => each.name).join(", ")}.`,
+          );
       }
       const query = parsed.query?.trim().toLowerCase();
       const threads = desk
@@ -459,14 +478,19 @@ export const callTool = async (desk: AssistantDesk, name: string, args: unknown)
       if (parsed === undefined) return badArguments(name);
       const found = findThread(desk, parsed.thread_id);
       if (typeof found === "string") return failure(found);
+      const { thread, computer } = found;
       return answer({
-        title: found.thread.title,
-        status: found.thread.status,
-        computer: found.computer.name,
-        messages: desk.messages(found.thread.machine, found.thread.threadId).map(({ at, ...rest }) => ({
+        threadId: thread.threadId,
+        title: thread.title,
+        ...(thread.project === undefined ? {} : { project: thread.project }),
+        status: thread.status,
+        computer: computer.name,
+        lastActiveAt: new Date(thread.lastActiveAt).toISOString(),
+        messages: desk.messages(thread.machine, thread.threadId).map(({ at, ...rest }) => ({
           ...rest,
           at: new Date(at).toISOString(),
         })),
+        ...(thread.status === "waiting on the user" ? { note: WAITING_NOTE } : {}),
       });
     }
     case "send_message": {
@@ -499,8 +523,20 @@ export const handleMcp = async (body: unknown, desk: AssistantDesk): Promise<unk
   server.setRequestHandler("tools/call", async ({ params }) => ({
     ...(await callTool(desk, params.name, params.arguments)),
   }));
+  // Resources and prompts are offered empty, for clients that list them on connecting; every method
+  // a client may call on what it was offered gets an answer rather than "Method not found".
   server.setRequestHandler("resources/list", () => ({ resources: [] }));
+  server.setRequestHandler("resources/templates/list", () => ({ resourceTemplates: [] }));
+  server.setRequestHandler("resources/read", ({ params }) => {
+    throw new ResourceNotFoundError(params.uri, "Cerium offers no resources. Its tools read threads.");
+  });
   server.setRequestHandler("prompts/list", () => ({ prompts: [] }));
+  server.setRequestHandler("prompts/get", ({ params }) => {
+    throw new ProtocolError(
+      ProtocolErrorCode.InvalidParams,
+      `Cerium offers no prompts, so none is called ${params.name}.`,
+    );
+  });
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

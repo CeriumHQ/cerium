@@ -20,7 +20,15 @@ import { Socket } from "effect/socket";
 import { TestClock } from "effect/testing";
 
 import { writeDeviceFrame, type Account, type RelayEvent } from "../src/account.ts";
-import { CLOSE_ENDED, HELLO_WITHIN, openTunnel, RELAY_WITHIN } from "../src/tunnel.ts";
+import {
+  CLOSE_ENDED,
+  CLOSE_UNREACHABLE,
+  HELLO_WITHIN,
+  openTunnel,
+  RELAY_WITHIN,
+  tunnelFailureReason,
+  unreachableReason,
+} from "../src/tunnel.ts";
 
 const desk = "desk" as DeviceId;
 const channel = "channel" as ChannelId;
@@ -97,6 +105,39 @@ describe("a tunnel with a hello", () => {
         yield* relay({ _tag: "Undeliverable", channel, reason: "offline" });
         const exit = yield* Fiber.await(opening);
         assert.isTrue(Exit.isFailure(exit));
+      }),
+    ),
+  );
+
+  it.effect("says why it couldn't open, for the user to read", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { account, sent, relay } = yield* fakeAccount("online");
+        const opening = yield* openTunnel(account, desk, { hello: "hello" }).pipe(Effect.forkScoped);
+        yield* until(() => sent.length > 0);
+        yield* relay({ _tag: "Undeliverable", channel, reason: "forbidden" });
+        const exit = yield* Fiber.await(opening);
+        assert.isTrue(Exit.isFailure(exit));
+        if (Exit.isFailure(exit)) {
+          const error = exit.cause.reasons.find((each) => each._tag === "Fail")?.error;
+          assert.strictEqual(error && tunnelFailureReason(error), unreachableReason.forbidden);
+        }
+      }),
+    ),
+  );
+
+  it.effect("says when the machine stayed silent", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { account, sent } = yield* fakeAccount("online");
+        const opening = yield* openTunnel(account, desk, { hello: "hello" }).pipe(Effect.forkScoped);
+        yield* until(() => sent.length > 0);
+        yield* TestClock.adjust(HELLO_WITHIN);
+        const exit = yield* Fiber.await(opening);
+        if (Exit.isFailure(exit)) {
+          const error = exit.cause.reasons.find((each) => each._tag === "Fail")?.error;
+          assert.strictEqual(error && tunnelFailureReason(error), unreachableReason.silent);
+        } else assert.fail("opened");
       }),
     ),
   );
@@ -338,4 +379,31 @@ describe("opening a tunnel", () => {
       }),
     ),
   );
+});
+
+describe("a tunnel's failure reason", () => {
+  const closed = (code: number, closeReason?: string) =>
+    new Socket.SocketError({ reason: new Socket.SocketCloseError({ code, closeReason }) });
+
+  it("is what the tunnel closed with", () => {
+    assert.strictEqual(
+      tunnelFailureReason(closed(CLOSE_UNREACHABLE, unreachableReason.lost)),
+      unreachableReason.lost,
+    );
+    assert.strictEqual(tunnelFailureReason(closed(CLOSE_ENDED, FRAME_TOO_LARGE)), FRAME_TOO_LARGE);
+  });
+
+  it("is none for a socket closed on purpose, or closed without one", () => {
+    assert.isUndefined(tunnelFailureReason(closed(1000, "Bye")));
+    assert.isUndefined(tunnelFailureReason(closed(4000, "Switching machines")));
+    assert.isUndefined(tunnelFailureReason(closed(CLOSE_UNREACHABLE)));
+  });
+
+  it("reads an open's cause, as an error or as text", () => {
+    const open = (cause: unknown) =>
+      new Socket.SocketError({ reason: new Socket.SocketOpenError({ kind: "Unknown", cause }) });
+    assert.strictEqual(tunnelFailureReason(open(new Error("No route."))), "No route.");
+    assert.strictEqual(tunnelFailureReason(open("No computer is chosen.")), "No computer is chosen.");
+    assert.isUndefined(tunnelFailureReason(open(undefined)));
+  });
 });

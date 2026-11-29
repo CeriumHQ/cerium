@@ -53,6 +53,22 @@ export interface TunnelOptions {
 const openFailed = (reason: string, kind: "Unknown" | "Timeout" = "Unknown") =>
   new Socket.SocketError({ reason: new Socket.SocketOpenError({ kind, cause: new Error(reason) }) });
 
+/**
+ * What a tunnel that failed to open, or closed, said about why, written for the user; none for a
+ * failure that isn't the tunnel's own, such as a socket closed on purpose.
+ */
+export const tunnelFailureReason = (error: Socket.SocketError): string | undefined => {
+  const { reason } = error;
+  if (reason._tag === "SocketCloseError")
+    return reason.code === CLOSE_UNREACHABLE || reason.code === CLOSE_ENDED
+      ? reason.closeReason || undefined
+      : undefined;
+  if (reason._tag !== "SocketOpenError") return undefined;
+  const cause = reason.cause;
+  const message = cause instanceof Error ? cause.message : typeof cause === "string" ? cause : "";
+  return message === "" ? undefined : message;
+};
+
 type Listener = (event: Socket.WebSocketEvent) => void;
 type EventType = "open" | "message" | "error" | "close";
 

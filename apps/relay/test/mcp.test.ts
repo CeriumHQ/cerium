@@ -7,6 +7,7 @@ import {
   threadMessages,
   threadSummary,
   TOOLS,
+  WAITING_NOTE,
   type AssistantDesk,
   type Computer,
   type ThreadSummary,
@@ -101,6 +102,19 @@ describe("the MCP endpoint", () => {
     expect(await handleMcp([notification("notifications/initialized")], target)).toBeUndefined();
     expect(await handleMcp(rpc("sampling/createMessage"), target)).toMatchObject({ error: { code: -32601 } });
     expect(await handleMcp({ hello: "there" }, target)).toMatchObject({ error: { code: -32700 } });
+  });
+
+  it("answers what a client may call on the resources and prompts it was offered", async () => {
+    const { desk: target } = desk();
+    expect(await handleMcp(rpc("resources/templates/list", {}), target)).toMatchObject({
+      result: { resourceTemplates: [] },
+    });
+    expect(await handleMcp(rpc("resources/read", { uri: "cerium://threads" }), target)).toMatchObject({
+      error: { code: -32602, data: { uri: "cerium://threads" } },
+    });
+    expect(await handleMcp(rpc("prompts/get", { name: "start" }), target)).toMatchObject({
+      error: { code: -32602 },
+    });
   });
 
   it("answers a batch with one answer per request", async () => {
@@ -201,11 +215,33 @@ describe("threads", () => {
   });
 
   it("reads a thread's latest messages from the cloud copy", async () => {
-    const { desk: target } = desk({ threads: [thread("thr_1", { status: "working" })] });
-    const result = await call(target, "read_thread", { thread_id: "thr_1" });
-    expect(result.structuredContent).toMatchObject({
+    const { desk: target } = desk({
+      threads: [thread("thr_1", { status: "working", project: "/code/cerium", lastActiveAt: 0 })],
+    });
+    const result = await call(target, "read_thread", { thread_id: " thr_1 " });
+    expect(result.structuredContent).toEqual({
+      threadId: "thr_1",
+      title: "Thread thr_1",
+      project: "/code/cerium",
       status: "working",
-      messages: [{ from: "lead", text: "Done." }],
+      computer: "Laptop",
+      lastActiveAt: "1970-01-01T00:00:00.000Z",
+      messages: [{ from: "lead", text: "Done.", at: "1970-01-01T00:00:00.000Z" }],
+    });
+  });
+
+  it("says a thread waiting on the user needs them to answer in Cerium", async () => {
+    const { desk: target } = desk({ threads: [thread("thr_1", { status: "waiting on the user" })] });
+    const result = await call(target, "read_thread", { thread_id: "thr_1" });
+    expect(result.structuredContent).toMatchObject({ status: "waiting on the user", note: WAITING_NOTE });
+  });
+
+  it("names the account's computers when the one asked for isn't one", async () => {
+    const { desk: target } = desk({ computers: [computer("Laptop"), computer("Desk")] });
+    const result = await call(target, "list_threads", { computer: "Studio" });
+    expect(result).toMatchObject({
+      isError: true,
+      content: [{ text: 'No computer is called "Studio". The account has: Laptop, Desk.' }],
     });
   });
 });

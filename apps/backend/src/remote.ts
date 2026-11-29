@@ -3,6 +3,7 @@ import {
   CLOSE_ENDED,
   CLOSE_UNREACHABLE,
   openTunnel,
+  tunnelFailureReason,
   unreachableReason,
   type RelayEvent,
 } from "@cerium/account";
@@ -188,7 +189,12 @@ const pipe = Effect.gen(function* () {
     state.devices.some((device) => device.id === machine && device.online && device.kind === "desktop");
   if (!reachable) return HttpServerResponse.text(unreachableReason.offline, { status: 503 });
   const opened = yield* openTunnel(account, machine, RPC_TUNNEL).pipe(Effect.result);
-  if (opened._tag === "Failure") return HttpServerResponse.text(unreachableReason.silent, { status: 503 });
+  // Says what went wrong (the relay lost, the machine not in the account, too long a frame) rather
+  // than that the machine stayed silent, which is only one of the ways an open fails.
+  if (opened._tag === "Failure")
+    return HttpServerResponse.text(tunnelFailureReason(opened.failure) ?? unreachableReason.silent, {
+      status: 503,
+    });
 
   const socket = yield* Effect.orDie(request.upgrade);
   const toUi = yield* socket.writer;

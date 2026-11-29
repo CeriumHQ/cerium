@@ -1,9 +1,12 @@
 import {
   Account,
+  CLOSE_ENDED,
+  CLOSE_UNREACHABLE,
   deviceHandlers,
   noBrowserHosting,
   openTunnel,
   refuseEffortRouterKey,
+  tunnelFailureReason,
 } from "@cerium/account";
 import type { DeviceId } from "@cerium/protocol";
 import { DeviceRpcs, MachineRpcs, RPC_TUNNEL } from "@cerium/rpc";
@@ -48,6 +51,12 @@ export const connectionAtom = Atom.make<ConnectionState>("connecting").pipe(Atom
  * line comes back, then reads afresh what changed meanwhile, which never arrives.
  */
 export const connectionEpochAtom = Atom.make(0).pipe(Atom.keepAlive);
+
+/**
+ * Why the driven machine can't be reached, as its tunnel last said (the relay lost, the machine not
+ * connected to it, a frame too large), while it isn't connected; none when nothing said why.
+ */
+export const connectionProblemAtom = Atom.make<string | undefined>(undefined).pipe(Atom.keepAlive);
 
 /**
  * Whether the UI is connected to this device's own side right now: a desktop's backend, or for the
@@ -174,6 +183,8 @@ const backendSocket = <R>(
   open: Effect.Effect<Socket.WebSocketLike, Socket.SocketError, R>,
   target: Target,
   live: Liveness,
+  /** Keeps what a failed open or a tunnel's close said about why. */
+  report: (problem: string | undefined) => void = () => undefined,
 ) =>
   Layer.effect(
     Socket.Socket,
@@ -189,6 +200,7 @@ const backendSocket = <R>(
       }
       if (target === "driven") {
         const stop = onMachineChange(() => {
+          report(undefined);
           live.restart();
           current?.close(SWITCHING, "Switching machines");
         });
@@ -210,8 +222,24 @@ const backendSocket = <R>(
       return yield* Socket.fromWebSocket(
         Effect.andThen(
           live.backoff,
-          Effect.acquireRelease(open.pipe(Effect.tap((ws) => Effect.sync(() => (current = ws)))), (ws) =>
-            Effect.sync(() => ws.close(1000)),
+          Effect.acquireRelease(
+            open.pipe(
+              Effect.tapError((error) => Effect.sync(() => report(tunnelFailureReason(error)))),
+              Effect.tap((ws) =>
+                Effect.sync(() => {
+                  current = ws;
+                  // A tunnel that ends says why: the relay lost, the machine gone, a frame too large.
+                  ws.addEventListener(
+                    "close",
+                    ({ code, reason }) => {
+                      if ((code === CLOSE_UNREACHABLE || code === CLOSE_ENDED) && reason) report(reason);
+                    },
+                    { once: true },
+                  );
+                }),
+              ),
+            ),
+            (ws) => Effect.sync(() => ws.close(1000)),
           ),
         ),
       );
@@ -222,13 +250,14 @@ const backendSocket = <R>(
  * A desktop's UI opens WebSockets to its backend; the web client opens tunnels on the page's relay
  * connection, which every client shares.
  */
-const socketLayer = (target: Target, live: Liveness) =>
+const socketLayer = (target: Target, live: Liveness, report?: (problem: string | undefined) => void) =>
   WEB
-    ? backendSocket(openTunnelSocket, target, live).pipe(Layer.provide(WebDevice))
+    ? backendSocket(openTunnelSocket, target, live, report).pipe(Layer.provide(WebDevice))
     : backendSocket(
         desktopSocket(() => (target === "driven" ? drivenMachine()?.id : undefined)),
         target,
         live,
+        report,
       ).pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal));
 
 /** A short-lived RPC connection pinned to one outbox destination, independent of window navigation. */
@@ -274,16 +303,23 @@ const protocol = (target: Target, registry: AtomRegistry.AtomRegistry) => {
     target === "local"
       ? liveness(registry, localConnectionAtom)
       : liveness(registry, connectionAtom, connectionEpochAtom);
+  const report =
+    target === "driven"
+      ? (problem: string | undefined) => registry.set(connectionProblemAtom, problem)
+      : undefined;
   return RpcClient.layerProtocolSocket({
     retryTransientErrors: true,
     retryPolicy: Schedule.forever.pipe(Schedule.modifyDelay(() => Effect.sync(live.deferRetry))),
     ...(target === "driven" ? { pingTimeout: DRIVEN_PING_TIMEOUT } : {}),
   }).pipe(
-    Layer.provide(socketLayer(target, live)),
+    Layer.provide(socketLayer(target, live, report)),
     Layer.provide(RpcSerialization.layerJson),
     Layer.provide(
       Layer.succeed(RpcClient.ConnectionHooks, {
-        onConnect: Effect.sync(live.connected),
+        onConnect: Effect.sync(() => {
+          report?.(undefined);
+          live.connected();
+        }),
         onDisconnect: Effect.sync(live.lost),
       }),
     ),

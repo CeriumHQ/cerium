@@ -53,19 +53,24 @@ const linkClass =
 export function UnreachableNotice({
   machine,
   presence,
+  reason,
   onBack,
 }: {
   machine: string;
   /** Since when it's been offline, such as "Last seen 3 hours ago", when the relay knows. */
   presence?: string | undefined;
+  /** Why the connection to it failed, as its tunnel said: shown while the relay counts it online. */
+  reason?: string | undefined;
   /** Drives this computer again; none in the web client, which picks from the menu. */
   onBack?: (() => void) | undefined;
 }) {
   return (
     <Notice tone="attention">
-      {presence === undefined
-        ? `Can't reach ${machine}.`
-        : `${machine} is offline (${presence.toLowerCase()}).`}
+      {presence !== undefined
+        ? `${machine} is offline (${presence.toLowerCase()}).`
+        : reason === undefined
+          ? `Can't reach ${machine}.`
+          : `Can't reach ${machine}. ${reason}`}
       {onBack ? (
         <>
           {" "}

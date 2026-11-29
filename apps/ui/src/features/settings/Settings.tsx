@@ -66,8 +66,9 @@ const page = (
   offered = true,
 ): ReadonlyArray<Page> => (offered ? [{ id, label, description, icon }] : []);
 
-// The desktop's own pages (starting at login, dictation, Discord) are left out of a browser,
-// which has none of them; notifications are a browser's push, or the desktop shell's own.
+// The desktop's own pages (dictation, Discord) are left out of a browser, which has none of them,
+// and General keeps only what the driven computer applies there; notifications are a browser's push,
+// or the desktop shell's own.
 const desktop = !WEB;
 
 /** The pages under the headings the sidebar groups them in, each heading a part of Cerium. */
@@ -75,7 +76,12 @@ const groups: ReadonlyArray<{ readonly label: string; readonly pages: ReadonlyAr
   {
     label: "App",
     pages: [
-      ...page("general", "General", "Startup, storage, crash reports", settingsGlyphs.general, desktop),
+      ...page(
+        "general",
+        "General",
+        WEB ? "When a plan's limit runs out" : "Startup, storage, crash reports",
+        settingsGlyphs.general,
+      ),
       ...page("appearance", "Appearance", "Theme, mode and size", settingsGlyphs.appearance),
       ...page(
         "notifications",
@@ -149,12 +155,23 @@ const pages = groups.flatMap((group) => group.pages);
 
 const groupOf = (id: SettingsCategory) => groups.find((group) => group.pages.some((each) => each.id === id));
 
+/** General's settings only the desktop app has, which a browser's search leaves out. */
+const desktopOnly: ReadonlySet<string> = new Set([
+  "Start with Windows",
+  "Open at login",
+  "Slim old threads",
+  "Send crash reports",
+  "Welcome tour",
+  "Chromium third-party notices",
+]);
+
 /** Every setting by name, with the page that holds it, for the sidebar's search. */
 const settingsIndex: ReadonlyArray<{ readonly name: string; readonly category: SettingsCategory }> = (
   [
     ["general", "Start with Windows"],
     ["general", "Open at login"],
     ["general", "Slim old threads"],
+    ["general", "When a limit runs out"],
     ["general", "Send crash reports"],
     ["general", "Welcome tour"],
     ["general", "Chromium third-party notices"],
@@ -219,7 +236,8 @@ const settingsIndex: ReadonlyArray<{ readonly name: string; readonly category: S
   ] as const
 )
   .map(([category, name]) => ({ category, name }))
-  .filter(({ category }) => pages.some((each) => each.id === category));
+  .filter(({ category }) => pages.some((each) => each.id === category))
+  .filter(({ name }) => desktop || !desktopOnly.has(name));
 
 /** The pages this window offers, which the command palette lists to jump to, each with its heading. */
 export const settingsPages: ReadonlyArray<Page & { readonly group: string }> = groups.flatMap((group) =>
