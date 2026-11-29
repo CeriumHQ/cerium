@@ -37,6 +37,7 @@ import {
   ProviderId,
   QuestionResponse,
   ReasoningEffort,
+  RemoteThreadActionKind,
   RestorePreview,
   Settings,
   SettingsPatch,
@@ -945,6 +946,11 @@ export const DeviceRpcs = RpcGroup.make(
   }),
   /** Tells the account's other devices these threads were seen here. */
   Rpc.make("MarkThreadsRead", { payload: { entries: Schema.Array(ReadEntry) }, error: CeriumError }),
+  /** Archives, unarchives or deletes a thread on another machine, queuing it if that machine is offline. */
+  Rpc.make("RemoteThreadAction", {
+    payload: { machine: DeviceId, threadId: ThreadId, action: RemoteThreadActionKind },
+    error: CeriumError,
+  }),
   /** The account's drafts, now and after every change. Empty, and not ready, while signed out. */
   Rpc.make("WatchAccountDrafts", { success: AccountDrafts, stream: true }),
   /** Shares drafts written, sent or discarded here with the account's other devices. */

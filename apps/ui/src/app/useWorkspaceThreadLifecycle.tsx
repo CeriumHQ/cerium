@@ -1,4 +1,4 @@
-import { type ThreadId, type WorktreeChanges } from "@cerium/protocol";
+import { type DeviceId, type ThreadId, type WorktreeChanges } from "@cerium/protocol";
 import { type TeardownReport } from "@cerium/rpc";
 import { RegistryContext, useAtomSet } from "@effect/atom-react";
 import { useContext, useLayoutEffect, useRef, useState } from "react";
@@ -6,6 +6,7 @@ import { useContext, useLayoutEffect, useRef, useState } from "react";
 import {
   continueThread,
   deleteThread,
+  remoteThreadAction,
   renameThread,
   setThreadArchived,
   setThreadLater,
@@ -56,6 +57,7 @@ export function useWorkspaceThreadLifecycle({
   const continueIn = useAtomSet(continueThread, { mode: "promise" });
   const putOff = useAtomSet(setThreadLater, { mode: "promise" });
   const remove = useAtomSet(deleteThread, { mode: "promise" });
+  const actRemote = useAtomSet(remoteThreadAction, { mode: "promise" });
   const changesOf = useAtomSet(worktreeChanges, { mode: "promise" });
   /** A thread whose worktree holds unmerged work, waiting on the user to confirm archiving it. */
   const [archiving, setArchiving] = useState<{ thread: ThreadSummary; changes: WorktreeChanges }>();
@@ -77,17 +79,30 @@ export function useWorkspaceThreadLifecycle({
    * `discardWork` once the user confirmed losing its worktree's work.
    */
   const archive = (threadId: string, { discardWork = false, closeTab = true } = {}): Promise<boolean> => {
+    const thread = summaries.find((summary) => summary.id === threadId);
     if (closeTab) putAway(threadId, false);
-    return attempt(
-      setArchived({
-        payload: { threadId: threadId as ThreadId, archived: true, ...(discardWork ? { discardWork } : {}) },
-      }).then(({ title, teardown }) => reportTeardown(title, teardown)),
-    ).then((archived) => {
+    const request =
+      thread?.elsewhere !== undefined
+        ? actRemote({
+            payload: {
+              machine: thread.elsewhere.machine as DeviceId,
+              threadId: threadId as ThreadId,
+              action: "archive",
+            },
+          })
+        : setArchived({
+            payload: {
+              threadId: threadId as ThreadId,
+              archived: true,
+              ...(discardWork ? { discardWork } : {}),
+            },
+          }).then(({ title, teardown }) => reportTeardown(title, teardown));
+    return attempt(request).then((archived) => {
       if (closeTab) settlePutAway(threadId, archived);
       if (!archived) return false;
       if (!closeTab) beginPutAway(threadId, false, true);
       previewDocks.retire(threadId);
-      refreshThreads();
+      if (thread?.elsewhere === undefined) refreshThreads();
       return true;
     });
   };
@@ -95,7 +110,7 @@ export function useWorkspaceThreadLifecycle({
   /** Checks the worktree for both archive actions. A comparison leaves changed worktrees in place. */
   const archiveFromSidebar = async (threadId: string, comparison = false): Promise<string | undefined> => {
     const thread = summaries.find((summary) => summary.id === threadId);
-    if (thread?.worktree !== undefined) {
+    if (thread?.elsewhere === undefined && thread?.worktree !== undefined) {
       try {
         const changes = await changesOf({ payload: { threadId: threadId as ThreadId } });
         if (changes.uncommitted + changes.unmerged > 0) {
@@ -181,28 +196,46 @@ export function useWorkspaceThreadLifecycle({
     });
 
   const restoreArchived = (threadId: string, optimistic = false): Promise<boolean> => {
+    const thread = summaries.find((summary) => summary.id === threadId);
     const undo = optimistic ? undoPutAway(threadId) : undefined;
-    return attempt(setArchived({ payload: { threadId: threadId as ThreadId, archived: false } })).then(
-      (restored) => {
-        if (restored) {
-          // Undo can restore the thread before the list ever sees it archived.
-          undo?.();
-          refreshThreads();
-        }
-        return restored;
-      },
-    );
+    const request =
+      thread?.elsewhere !== undefined
+        ? actRemote({
+            payload: {
+              machine: thread.elsewhere.machine as DeviceId,
+              threadId: threadId as ThreadId,
+              action: "unarchive",
+            },
+          })
+        : setArchived({ payload: { threadId: threadId as ThreadId, archived: false } });
+    return attempt(request).then((restored) => {
+      if (restored) {
+        // Undo can restore the thread before the list ever sees it archived.
+        undo?.();
+        if (thread?.elsewhere === undefined) refreshThreads();
+      }
+      return restored;
+    });
   };
 
   // Deleting a thread closes its tab. Its dialog said a worktree goes with it.
   const deleteFromSidebar = (threadId: string): Promise<boolean> => {
-    const title = summaries.find((summary) => summary.id === threadId)?.title ?? "the thread";
+    const thread = summaries.find((summary) => summary.id === threadId);
+    const title = thread?.title ?? "the thread";
     putAway(threadId, true);
-    return attempt(
-      remove({ payload: { threadId: threadId as ThreadId, discardWork: true } }).then((teardown) =>
-        reportTeardown(title, teardown),
-      ),
-    ).then((deleted) => {
+    const request =
+      thread?.elsewhere !== undefined
+        ? actRemote({
+            payload: {
+              machine: thread.elsewhere.machine as DeviceId,
+              threadId: threadId as ThreadId,
+              action: "delete",
+            },
+          })
+        : remove({ payload: { threadId: threadId as ThreadId, discardWork: true } }).then((teardown) =>
+            reportTeardown(title, teardown),
+          );
+    return attempt(request).then((deleted) => {
       settlePutAway(threadId, deleted);
       if (!deleted) return false;
       const held = registry.get(draftsAtom);
@@ -213,7 +246,7 @@ export function useWorkspaceThreadLifecycle({
       const unlinked = unlinkDeletedThread(taskStore, threadId, Date.now());
       if (unlinked !== taskStore) registry.set(tasksAtom, unlinked);
       previewDocks.close(threadId);
-      refreshThreads();
+      if (thread?.elsewhere === undefined) refreshThreads();
       return true;
     });
   };

@@ -1,4 +1,4 @@
-import type { ReadEntry } from "@cerium/protocol";
+import type { ReadEntry, ThreadOverview } from "@cerium/protocol";
 
 // The cloud copy of each thread: its events in the order the machine
 // stored them, appended in batches. A batch can arrive again (its answer was lost) or out of turn
@@ -57,6 +57,20 @@ export const accountDraftsJson = (
       `{"key":${JSON.stringify(key)},"updatedAt":${JSON.stringify(updatedAt)}${draft === null ? "" : `,"draft":${draft}`}}`,
   );
   return `{"_tag":"AccountDrafts","drafts":[${list.join(",")}]}`;
+};
+
+/** Applies a queued archive or unarchive action to a stored overview without losing its other fields. */
+export const withArchivedState = (
+  overview: ThreadOverview,
+  action: "archive" | "unarchive",
+  at: number,
+): ThreadOverview => {
+  if (action === "archive") {
+    const { laterUntil: _, ...thread } = overview.thread;
+    return { ...overview, thread: { ...thread, archivedAt: at } };
+  }
+  const { archivedAt: _, ...thread } = overview.thread;
+  return { ...overview, thread };
 };
 
 /** `AccountTasks` from the stored rows, each task's JSON as it was stored. */

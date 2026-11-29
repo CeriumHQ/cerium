@@ -39,22 +39,28 @@ describe("planBulk", () => {
   const threads = byId([idle, running, waiting, away]);
   const ids = ["idle", "running", "waiting", "away"];
 
-  it("archives and deletes only quiet threads here, saying which it skipped and why", () => {
-    for (const action of ["archive", "later", "delete"] as const) {
+  it("archives and deletes quiet threads here and on other machines, saying which it skipped and why", () => {
+    for (const action of ["archive", "delete"] as const) {
       const plan = planBulk(threads, ids, action);
-      expect(plan.act.map(({ id }) => id)).toEqual(["idle"]);
+      expect(plan.act.map(({ id }) => id)).toEqual(["idle", "away"]);
       expect(plan.skipped).toEqual([
         { id: "running", title: "running", reason: "its agents are still working" },
         { id: "waiting", title: "waiting", reason: "it's waiting on you" },
-        { id: "away", title: "away", reason: "it's on Laptop" },
       ]);
     }
+    const later = planBulk(threads, ids, "later");
+    expect(later.act.map(({ id }) => id)).toEqual(["idle"]);
+    expect(later.skipped).toEqual([
+      { id: "running", title: "running", reason: "its agents are still working" },
+      { id: "waiting", title: "waiting", reason: "it's waiting on you" },
+      { id: "away", title: "away", reason: "it's on Laptop" },
+    ]);
   });
 
-  it("brings back every thread here, whatever its agents do", () => {
+  it("brings back every thread, including another machine's, whatever its agents do", () => {
     const plan = planBulk(threads, ["running", "away"], "restore");
-    expect(plan.act.map(({ id }) => id)).toEqual(["running"]);
-    expect(plan.skipped).toEqual([{ id: "away", title: "away", reason: "it's on Laptop" }]);
+    expect(plan.act.map(({ id }) => id)).toEqual(["running", "away"]);
+    expect(plan.skipped).toEqual([]);
   });
 
   it("pins and marks read everywhere, including another machine's threads", () => {

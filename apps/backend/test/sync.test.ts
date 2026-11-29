@@ -10,7 +10,7 @@ import {
   type DeviceMessage,
 } from "@cerium/protocol";
 import { Account, type RelayEvent } from "@cerium/account";
-import { Orchestrator } from "@cerium/orchestrator";
+import { Orchestrator, OrchestratorError } from "@cerium/orchestrator";
 import { Store } from "@cerium/store";
 import { assert, describe, expect, it } from "@effect/vitest";
 import { Deferred, Effect, Layer, PubSub, Stream } from "effect";
@@ -295,6 +295,69 @@ it.effect("syncs committed appends and overview patches without scanning idle hi
         { _tag: "SyncEvents", threadId: thread.id, start: 3, events: [cloudEvent(event(5))] },
       ]);
       assert.strictEqual(scans, 2);
+    }),
+  ).pipe(Effect.provide(Store.layer({ filename: ":memory:" }))),
+);
+
+it.effect("applies queued remote archive, unarchive and delete actions and confirms completion", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const store = yield* Store;
+      const relay = yield* PubSub.unbounded<RelayEvent>();
+      const ready = yield* Deferred.make<void>();
+      const sent: DeviceMessage[] = [];
+      const calls: Array<string> = [];
+      const account = {
+        relayEvents: PubSub.subscribe(relay).pipe(Effect.tap(() => Deferred.succeed(ready, undefined))),
+        send: (message: DeviceMessage) =>
+          Effect.sync(() => {
+            sent.push(message);
+          }),
+      } as unknown as Account["Service"];
+      const orchestrator = {
+        watchThreadOverviews: Stream.make({ _tag: "Reset", revision: 0, threads: [] }),
+        setThreadArchived: (id: ThreadId, archived: boolean) => {
+          calls.push(`${archived ? "archive" : "unarchive"}:${id}`);
+          if (id === ("thr_busy" as ThreadId)) {
+            return Effect.fail(new OrchestratorError({ reason: "notAllowed", message: "still running" }));
+          }
+          return Effect.succeed(thread);
+        },
+        deleteThread: (id: ThreadId) => {
+          calls.push(`delete:${id}`);
+          if (id === ("thr_gone" as ThreadId)) {
+            return Effect.fail(new OrchestratorError({ reason: "notFound", message: "missing" }));
+          }
+          return Effect.void;
+        },
+      } as unknown as Orchestrator["Service"];
+      yield* startCopy(account, orchestrator, store);
+      yield* Deferred.await(ready);
+      yield* PubSub.publish(relay, {
+        _tag: "PendingThreadActions",
+        actions: [
+          { threadId: "thr_a" as ThreadId, action: "archive", at: 10 },
+          { threadId: "thr_b" as ThreadId, action: "unarchive", at: 20 },
+          { threadId: "thr_c" as ThreadId, action: "delete", at: 30 },
+          { threadId: "thr_gone" as ThreadId, action: "delete", at: 40 },
+          { threadId: "thr_busy" as ThreadId, action: "archive", at: 50 },
+        ],
+      });
+      yield* Effect.yieldNow;
+      yield* Effect.yieldNow;
+      assert.deepEqual(calls, [
+        "archive:thr_a",
+        "unarchive:thr_b",
+        "delete:thr_c",
+        "delete:thr_gone",
+        "archive:thr_busy",
+      ]);
+      assert.deepEqual(sent, [
+        { _tag: "ThreadActionDone", threadId: "thr_a", at: 10 },
+        { _tag: "ThreadActionDone", threadId: "thr_b", at: 20 },
+        { _tag: "ThreadActionDone", threadId: "thr_c", at: 30 },
+        { _tag: "ThreadActionDone", threadId: "thr_gone", at: 40 },
+      ]);
     }),
   ).pipe(Effect.provide(Store.layer({ filename: ":memory:" }))),
 );

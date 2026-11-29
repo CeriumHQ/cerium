@@ -1,4 +1,4 @@
-import type { Channel, DeviceKind } from "@cerium/protocol";
+import type { Channel, DeviceKind, RemoteThreadActionKind } from "@cerium/protocol";
 import { sql } from "drizzle-orm";
 import { check, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
@@ -94,6 +94,21 @@ export const readState = sqliteTable("read_state", {
   thread: text("thread").primaryKey(),
   seenAt: integer("seen_at").notNull(),
 });
+
+/**
+ * Archive, unarchive or delete actions requested from another device while a machine was offline
+ * (or without switching to it). Held until the owning machine confirms it applied them.
+ */
+export const threadActions = sqliteTable(
+  "thread_actions",
+  {
+    machine: text("machine").notNull(),
+    thread: text("thread").notNull(),
+    action: text("action").$type<RemoteThreadActionKind>().notNull(),
+    at: integer("at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.machine, table.thread] })],
+);
 
 /**
  * Drafts being written, by thread or new thread; a gone one keeps its row (draft NULL) a while, so a

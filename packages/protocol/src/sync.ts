@@ -90,6 +90,18 @@ export const MAX_DRAFT_BYTES = 256_000;
 export const AccountTasks = Schema.Struct({ ready: Schema.Boolean, tasks: Schema.Array(TaskEntry) });
 export type AccountTasks = typeof AccountTasks.Type;
 
+/** What another device can ask a machine to do to one of its threads, even while it is offline. */
+export const RemoteThreadActionKind = Schema.Literals(["archive", "unarchive", "delete"]);
+export type RemoteThreadActionKind = typeof RemoteThreadActionKind.Type;
+
+/** A queued action waiting for the machine that owns `threadId` to apply it locally. */
+export const PendingThreadAction = Schema.Struct({
+  threadId: ThreadId,
+  action: RemoteThreadActionKind,
+  at: EpochMillis,
+});
+export type PendingThreadAction = typeof PendingThreadAction.Type;
+
 /** Streamed text isn't kept in the cloud copy: each stream ends in a completed event that holds it all. */
 export const isStreamDelta = (tag: string) => tag === "MessageDelta" || tag === "ReasoningDelta";
 
@@ -115,6 +127,14 @@ export const SyncMessage = Schema.Union([
   Schema.TaggedStruct("SaveDrafts", { drafts: Schema.Array(DraftEntry) }),
   /** Tasks added, changed or deleted on this device. A relay before tasks drops it unread. */
   Schema.TaggedStruct("SaveTasks", { tasks: Schema.Array(TaskEntry) }),
+  /** Another device asks to archive, unarchive or delete a thread owned by `machine`. */
+  Schema.TaggedStruct("ThreadAction", {
+    machine: DeviceId,
+    threadId: ThreadId,
+    action: RemoteThreadActionKind,
+  }),
+  /** The owning desktop applied (or no longer has) a queued remote action stamped at `at`. */
+  Schema.TaggedStruct("ThreadActionDone", { threadId: ThreadId, at: EpochMillis }),
 ]);
 export type SyncMessage = typeof SyncMessage.Type;
 
@@ -124,6 +144,8 @@ export const SyncNotice = Schema.Union([
   Schema.TaggedStruct("SyncCursors", { threads: Schema.Record(ThreadId, NonNegativeInt) }),
   /** After `SyncEvents`: how many of the thread's events the cloud has now. */
   Schema.TaggedStruct("SyncAccepted", { threadId: ThreadId, count: NonNegativeInt }),
+  /** Queued archive/unarchive/delete actions for this desktop to apply to its own threads. */
+  Schema.TaggedStruct("PendingThreadActions", { actions: Schema.Array(PendingThreadAction) }),
   /** On connecting: every thread of the account, and what has been seen. */
   Schema.TaggedStruct("AccountThreads", {
     threads: AccountThreadList,

@@ -5,6 +5,7 @@ import {
   UiEvent,
   withoutImages,
   type AgentEvent,
+  type PendingThreadAction,
   type ThreadId,
   type ThreadOverview,
 } from "@cerium/protocol";
@@ -101,6 +102,7 @@ export const CloudCopy = Layer.effectDiscard(
     const orchestrator = yield* Orchestrator;
     const store = yield* Store;
     const kick = yield* Queue.sliding<void>(1);
+    const pendingActions = yield* Queue.unbounded<PendingThreadAction>();
 
     let connection: SyncConnection | undefined;
     let local: Map<ThreadId, ThreadOverview> | undefined;
@@ -271,6 +273,8 @@ export const CloudCopy = Layer.effectDiscard(
           connection?.cursors.set(event.threadId, event.count);
           const answer = connection?.accepted.get(event.threadId);
           if (answer !== undefined) yield* Deferred.succeed(answer, event.count);
+        } else if (event._tag === "PendingThreadActions") {
+          for (const action of event.actions) yield* Queue.offer(pendingActions, action);
         } else if (event._tag === "RelayLost") {
           yield* setConnection(undefined);
         }
@@ -327,5 +331,22 @@ export const CloudCopy = Layer.effectDiscard(
       Effect.forever,
       Effect.forkScoped,
     );
+    yield* Effect.gen(function* () {
+      while (true) {
+        const { threadId, action, at } = yield* Queue.take(pendingActions);
+        const applied = yield* (
+          action === "delete"
+            ? orchestrator.deleteThread(threadId, { discardWork: true })
+            : orchestrator.setThreadArchived(threadId, action === "archive", { discardWork: true })
+        ).pipe(Effect.result);
+        if (applied._tag === "Success" || applied.failure.reason === "notFound") {
+          yield* account.send({ _tag: "ThreadActionDone", threadId, at }).pipe(Effect.ignore);
+        } else {
+          yield* Effect.logWarning(
+            `Queued remote ${action} for ${threadId} could not be applied: ${applied.failure.message}`,
+          );
+        }
+      }
+    }).pipe(Effect.forkScoped);
   }),
 );

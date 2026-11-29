@@ -28,9 +28,10 @@ const busyReason = (thread: ThreadSummary): string =>
 
 /**
  * Splits `ids` into the threads `action` takes and the ones it skips. Unknown ids are dropped.
- * Pinning and marking read are local to this window, so they take every thread; anything that acts
- * where the thread lives skips one on another machine, and archiving, putting off and deleting
- * refuse a thread whose agents are working or waiting, as the rows do.
+ * Pinning and marking read are local to this window, so they take every thread; putting off for
+ * later stays on the thread's own machine, while archiving, restoring and deleting also reach
+ * another machine's threads via the relay. Archiving, putting off and deleting refuse a thread
+ * whose agents are working or waiting, as the rows do.
  */
 export const planBulk = (
   byId: ReadonlyMap<string, ThreadSummary>,
@@ -46,7 +47,7 @@ export const planBulk = (
       act.push(thread);
       continue;
     }
-    if (thread.elsewhere !== undefined) {
+    if (action === "later" && thread.elsewhere !== undefined) {
       skipped.push({ id, title: thread.title, reason: `it's on ${thread.machine ?? "another machine"}` });
       continue;
     }

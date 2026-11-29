@@ -304,6 +304,7 @@ function ChatList({
         </nav>
       </ScrollArea>
       {/* At the list's foot, so ticking a chat never moves the chats under the pointer. */}
+      <BulkNote note={note} />
       {pickedHere.length > 0 ? (
         <BulkBar
           box="chat"
@@ -318,9 +319,7 @@ function ChatList({
           onSettled={(taken) => setPicked(taken, false)}
           onNote={setNote}
         />
-      ) : (
-        <BulkNote note={note} />
-      )}
+      ) : null}
     </>
   );
 }
@@ -400,54 +399,58 @@ function ChatRow({
       onRename={onRename}
       onDelete={onDelete}
       selection={{ active: selecting, checked, onToggle }}
-      // Another machine's chat is renamed, archived or deleted there, so its row has no menu here.
-      {...(thread.elsewhere
-        ? {}
-        : {
-            menu: ({ rename, remove }) => (
+      menu={({ rename, remove }) => {
+        const here = thread.elsewhere === undefined;
+        return (
+          <>
+            <MenuItem icon={pinned ? PinOff : Pin} onClick={() => setPins(togglePin(pins, thread.id))}>
+              {pinned ? "Unpin" : "Pin"}
+            </MenuItem>
+            {here && onOpenWindow ? (
+              <MenuItem icon={AppWindow} onClick={() => onOpenWindow(thread.id)}>
+                Open in new window
+              </MenuItem>
+            ) : null}
+            {here ? (
+              <MenuItem icon={Pencil} onClick={rename}>
+                Rename
+              </MenuItem>
+            ) : null}
+            {here && onMoveToWork ? (
+              <MenuItem
+                icon={Briefcase}
+                disabled={!canArchive(thread)}
+                onClick={() => onMoveToWork(thread.id)}
+              >
+                Move to work…
+              </MenuItem>
+            ) : null}
+            {here && onContinue ? (
+              <MenuItem
+                icon={CornerDownRight}
+                disabled={!canArchive(thread)}
+                onClick={() => void onContinue(thread.id)}
+              >
+                Continue in new chat
+              </MenuItem>
+            ) : null}
+            <MenuItem icon={Archive} disabled={!canArchive(thread)} onClick={() => onArchive(thread.id)}>
+              Archive
+            </MenuItem>
+            {here ? (
               <>
-                <MenuItem icon={pinned ? PinOff : Pin} onClick={() => setPins(togglePin(pins, thread.id))}>
-                  {pinned ? "Unpin" : "Pin"}
-                </MenuItem>
-                {onOpenWindow ? (
-                  <MenuItem icon={AppWindow} onClick={() => onOpenWindow(thread.id)}>
-                    Open in new window
-                  </MenuItem>
-                ) : null}
-                <MenuItem icon={Pencil} onClick={rename}>
-                  Rename
-                </MenuItem>
-                {onMoveToWork ? (
-                  <MenuItem
-                    icon={Briefcase}
-                    disabled={!canArchive(thread)}
-                    onClick={() => onMoveToWork(thread.id)}
-                  >
-                    Move to work…
-                  </MenuItem>
-                ) : null}
-                {onContinue ? (
-                  <MenuItem
-                    icon={CornerDownRight}
-                    disabled={!canArchive(thread)}
-                    onClick={() => void onContinue(thread.id)}
-                  >
-                    Continue in new chat
-                  </MenuItem>
-                ) : null}
-                <MenuItem icon={Archive} disabled={!canArchive(thread)} onClick={() => onArchive(thread.id)}>
-                  Archive
-                </MenuItem>
                 <MenuSeparator />
                 <CopyLinkMenuItem threadId={thread.id} />
                 <ExportMenuItems threadId={thread.id} />
-                <MenuSeparator />
-                <MenuItem icon={Trash2} tone="danger" disabled={!canDelete(thread)} onClick={remove}>
-                  Delete
-                </MenuItem>
               </>
-            ),
-          })}
+            ) : null}
+            <MenuSeparator />
+            <MenuItem icon={Trash2} tone="danger" disabled={!canDelete(thread)} onClick={remove}>
+              Delete
+            </MenuItem>
+          </>
+        );
+      }}
     />
   );
 }

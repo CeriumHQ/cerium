@@ -9,6 +9,7 @@ import {
   type UiEvent,
   type DeviceId,
   type ReadEntry,
+  type RemoteThreadActionKind,
   type ThreadId,
   type CloudThreadStateView,
 } from "@cerium/protocol";
@@ -124,6 +125,12 @@ export class CloudThreads extends Context.Service<
     ): Effect.Effect<CloudHistoryPage, AccountError>;
     /** Tells the account's other devices these threads were seen here. */
     markRead(entries: ReadonlyArray<ReadEntry>): Effect.Effect<void, AccountError>;
+    /** Archives, unarchives or deletes another machine's thread via the relay. */
+    threadAction(
+      machine: DeviceId,
+      threadId: ThreadId,
+      action: RemoteThreadActionKind,
+    ): Effect.Effect<void, AccountError>;
     /** The account's drafts, now and after every change. */
     readonly accountDrafts: Stream.Stream<AccountDrafts>;
     /** Shares drafts written, sent or discarded here with the account's other devices. */
@@ -212,6 +219,8 @@ export class CloudThreads extends Context.Service<
         },
         markRead: (entries) =>
           entries.length === 0 ? Effect.void : account.send({ _tag: "MarkRead", entries }),
+        threadAction: (machine, threadId, action) =>
+          account.send({ _tag: "ThreadAction", machine, threadId, action }),
         accountDrafts: SubscriptionRef.changes(drafts),
         // The relay tells the sender only of the edits that lost, so its own count as known once sent.
         saveDrafts: (entries) =>

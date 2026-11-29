@@ -438,7 +438,7 @@ export function Inbox({
         onNote={(text) => setBulkNote({ box: forBox, text })}
       />
     ) : null;
-    const note = !bar && bulkNote?.box === forBox ? <BulkNote note={bulkNote.text} /> : null;
+    const note = bulkNote?.box === forBox ? <BulkNote note={bulkNote.text} /> : null;
     return <BulkFooter bar={bar} note={note} />;
   };
   // Esc clears the pick, unless it belongs to a field, a menu or a dialog.
@@ -749,9 +749,10 @@ function restorePanelFocus(element: HTMLElement | null, afterRemoval = false) {
   }
 }
 
-/** Both layers share the foot of the list while the footer sizes to the one taking over. */
+/** Both layers share the foot of the list while the footer sizes to whichever are showing. */
 function BulkFooter({ bar, note }: { bar: ReactNode; note: ReactNode }) {
   const footer = useRef<HTMLDivElement>(null);
+  const stack = useRef<HTMLDivElement>(null);
   const barLayer = useRef<HTMLDivElement>(null);
   const noteLayer = useRef<HTMLDivElement>(null);
   const barFocused = useRef(false);
@@ -769,48 +770,49 @@ function BulkFooter({ bar, note }: { bar: ReactNode; note: ReactNode }) {
   }, [hasBar, barPhase]);
   useLayoutEffect(() => {
     const element = footer.current;
-    if (element === null) return;
-    const active = hasBar ? barLayer.current : hasNote ? noteLayer.current : null;
+    const content = stack.current;
+    if (element === null || content === null) return;
     const resize = () => {
-      element.style.height = `${active?.offsetHeight ?? 0}px`;
+      element.style.height = `${content.offsetHeight}px`;
     };
     resize();
-    if (active === null) return;
     const observer = new ResizeObserver(resize);
-    observer.observe(active);
+    observer.observe(content);
     return () => observer.disconnect();
-  }, [hasBar, hasNote]);
+  }, [hasBar, hasNote, barPhase, notePhase]);
 
   return (
     <div ref={footer} className="relative h-0 shrink-0 transition-[height] duration-200 ease-out-soft">
-      {barPhase === "gone" ? null : (
-        <div
-          ref={barLayer}
-          data-phase={barPhase}
-          inert={barPhase === "leaving"}
-          onFocusCapture={() => {
-            barFocused.current = true;
-          }}
-          onBlurCapture={(event) => {
-            const next = event.relatedTarget;
-            if (next && next !== document.body && !event.currentTarget.contains(next))
-              barFocused.current = false;
-          }}
-          className="absolute inset-x-0 bottom-0 transition-[opacity,translate] duration-200 ease-out-soft starting:translate-y-1.5 starting:opacity-0 data-[phase=leaving]:translate-y-1.5 data-[phase=leaving]:opacity-0"
-        >
-          {lastBar}
-        </div>
-      )}
-      {notePhase === "gone" ? null : (
-        <div
-          ref={noteLayer}
-          data-phase={notePhase}
-          inert={notePhase === "leaving"}
-          className="absolute inset-x-0 bottom-0 transition-opacity duration-200 ease-out-soft starting:opacity-0 data-[phase=leaving]:opacity-0"
-        >
-          {lastNote}
-        </div>
-      )}
+      <div ref={stack} className="absolute inset-x-0 bottom-0 flex flex-col">
+        {notePhase === "gone" ? null : (
+          <div
+            ref={noteLayer}
+            data-phase={notePhase}
+            inert={notePhase === "leaving"}
+            className="transition-opacity duration-200 ease-out-soft starting:opacity-0 data-[phase=leaving]:opacity-0"
+          >
+            {lastNote}
+          </div>
+        )}
+        {barPhase === "gone" ? null : (
+          <div
+            ref={barLayer}
+            data-phase={barPhase}
+            inert={barPhase === "leaving"}
+            onFocusCapture={() => {
+              barFocused.current = true;
+            }}
+            onBlurCapture={(event) => {
+              const next = event.relatedTarget;
+              if (next && next !== document.body && !event.currentTarget.contains(next))
+                barFocused.current = false;
+            }}
+            className="transition-[opacity,translate] duration-200 ease-out-soft starting:translate-y-1.5 starting:opacity-0 data-[phase=leaving]:translate-y-1.5 data-[phase=leaving]:opacity-0"
+          >
+            {lastBar}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -1327,19 +1329,19 @@ function InboxRun({
         }
       : undefined;
   const back =
-    box === "later" && onLater
+    box === "later" && onLater && here
       ? each((threadId) => onLater(threadId, undefined))
       : box === "archive"
         ? each(onRestore)
         : undefined;
 
   const quick: Array<CardAction> = [];
-  if (box === "inbox" && here && archivable) {
+  if (box === "inbox" && archivable) {
     if (putOff)
       quick.push({ icon: Clock, label: "Later", key: "h", run: () => putOff(laterTime(Date.now())) });
     quick.push({ icon: Archive, label: "Archive", key: "e", run: each(onArchive) });
   }
-  if (back && here) quick.push({ icon: Undo2, label: "Back to Inbox", key: "u", run: back });
+  if (back) quick.push({ icon: Undo2, label: "Back to Inbox", key: "u", run: back });
 
   const count = (status: ThreadSummary["status"]) =>
     threads.filter((thread) => thread.status === status).length;
@@ -1380,7 +1382,7 @@ function InboxRun({
           )}
         </>
       ) : null}
-      {here ? (
+      {back || box !== "archive" ? (
         <>
           <MenuSeparator />
           {back ? (
@@ -1505,14 +1507,15 @@ function InboxRowCard({
   const pins = useAtomValue(pinnedAtom);
   const setPins = useAtomSet(pinnedAtom);
   const pinned = pins.includes(thread.id);
-  // Another machine's thread is put off, archived, renamed and deleted there: open it there.
+  // Another machine's thread can still be archived, restored and deleted via the relay; renaming,
+  // putting off, continuing and exporting stay on the machine where it lives.
   const here = thread.elsewhere === undefined;
   const putOff =
     onLater && box === "inbox" && here && canArchive(thread)
       ? (until: number) => void onLater(thread.id, until)
       : undefined;
   const back =
-    box === "later" && onLater
+    box === "later" && onLater && here
       ? () => onLater(thread.id, undefined)
       : box === "archive"
         ? () => onRestore(thread.id)
@@ -1520,16 +1523,16 @@ function InboxRowCard({
   const archive = () => onArchive(thread.id, box === "inbox" ? thread.title : undefined);
 
   const quick: Array<CardAction> = [];
-  if (box === "inbox" && here && canArchive(thread)) {
+  if (box === "inbox" && canArchive(thread)) {
     if (putOff)
       quick.push({ icon: Clock, label: "Later", key: "h", run: () => putOff(laterTime(Date.now())) });
     quick.push({ icon: Archive, label: "Archive", key: "e", run: archive });
   }
-  if (back && here) quick.push({ icon: Undo2, label: "Back to Inbox", key: "u", run: back });
+  if (back) quick.push({ icon: Undo2, label: "Back to Inbox", key: "u", run: back });
 
   // Swipes are shortcuts to what the menu offers; each leaves a pill to undo it.
   let primary: CardSwipe["primary"];
-  if (here && box === "inbox" && canArchive(thread)) {
+  if (box === "inbox" && canArchive(thread)) {
     primary = {
       kind: "done",
       run: () =>
@@ -1539,7 +1542,7 @@ function InboxRowCard({
           undo: () => void onRestore(thread.id),
         }),
     };
-  } else if (here && back) {
+  } else if (back) {
     const until = thread.laterUntil;
     primary = {
       kind: "inbox",
@@ -1606,40 +1609,42 @@ function InboxRowCard({
           )}
         </>
       ) : null}
+      <MenuSeparator />
+      {here ? (
+        <MenuItem icon={Pencil} onClick={rename}>
+          Rename
+        </MenuItem>
+      ) : null}
+      {back ? (
+        <MenuItem icon={box === "archive" ? ArchiveRestore : Undo2} onClick={back}>
+          Back to Inbox
+        </MenuItem>
+      ) : null}
+      {here && box !== "archive" && onContinue ? (
+        <MenuItem
+          icon={CornerDownRight}
+          disabled={!canArchive(thread)}
+          onClick={() => void onContinue(thread.id)}
+        >
+          Continue in new thread
+        </MenuItem>
+      ) : null}
+      {box === "archive" ? null : (
+        <MenuItem icon={Archive} disabled={!canArchive(thread)} onClick={archive}>
+          Archive
+        </MenuItem>
+      )}
       {here ? (
         <>
           <MenuSeparator />
-          <MenuItem icon={Pencil} onClick={rename}>
-            Rename
-          </MenuItem>
-          {back ? (
-            <MenuItem icon={box === "archive" ? ArchiveRestore : Undo2} onClick={back}>
-              Back to Inbox
-            </MenuItem>
-          ) : null}
-          {box !== "archive" && onContinue ? (
-            <MenuItem
-              icon={CornerDownRight}
-              disabled={!canArchive(thread)}
-              onClick={() => void onContinue(thread.id)}
-            >
-              Continue in new thread
-            </MenuItem>
-          ) : null}
-          {box === "archive" ? null : (
-            <MenuItem icon={Archive} disabled={!canArchive(thread)} onClick={archive}>
-              Archive
-            </MenuItem>
-          )}
-          <MenuSeparator />
           <CopyLinkMenuItem threadId={thread.id} />
           <ExportMenuItems threadId={thread.id} />
-          <MenuSeparator />
-          <MenuItem icon={Trash2} tone="danger" disabled={!canDelete(thread)} onClick={remove}>
-            Delete
-          </MenuItem>
         </>
       ) : null}
+      <MenuSeparator />
+      <MenuItem icon={Trash2} tone="danger" disabled={!canDelete(thread)} onClick={remove}>
+        Delete
+      </MenuItem>
     </>
   );
   return (
@@ -1656,7 +1661,7 @@ function InboxRowCard({
       {...(putOff ? { onLater: putOff } : {})}
       onDelete={onDelete}
       menu={menu}
-      {...(here ? { swipe } : {})}
+      {...(primary || putOff ? { swipe } : {})}
       selection={{ active: selecting, checked, mixed: false, onToggle: (mode) => onToggle(thread.id, mode) }}
     />
   );

@@ -28,6 +28,9 @@ export function DeleteThreadDialog({
             ? `, with its worktree and what isn't committed there; commits stay on ${thread.worktree.branch}`
             : ""}
           . This can't be undone.
+          {thread.elsewhere?.online === false
+            ? ` It will also be removed from ${thread.machine ?? "that computer"} next time it's online.`
+            : ""}
         </>
       }
       confirmLabel="Delete"

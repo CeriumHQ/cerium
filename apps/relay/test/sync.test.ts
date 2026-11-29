@@ -16,6 +16,7 @@ import {
   accountThreadsJson,
   appendBatch,
   cloudHistorySlice,
+  withArchivedState,
 } from "../src/sync.ts";
 
 describe("cloud history pages", () => {
@@ -136,5 +137,28 @@ describe("what a device is sent on connecting", () => {
     } satisfies RelayMessage;
     expect(accountTasksJson(tasks)).toBe(JSON.stringify(message));
     expect(decode(accountTasksJson(tasks))).toEqual(message);
+  });
+});
+
+describe("queued archive and unarchive state", () => {
+  const base: ThreadOverview = {
+    thread: {
+      id: "thr_1" as ThreadId,
+      title: "Offline thread",
+      mode: "work",
+      createdAt: 1,
+      updatedAt: 2,
+      laterUntil: 999,
+    },
+    agents: [],
+    awaitingApproval: false,
+  };
+
+  it("sets archivedAt and clears laterUntil when archiving, and removes archivedAt when unarchiving", () => {
+    const archived = withArchivedState(base, "archive", 500);
+    expect(archived.thread.archivedAt).toBe(500);
+    expect(archived.thread.laterUntil).toBeUndefined();
+    const restored = withArchivedState(archived, "unarchive", 600);
+    expect(restored.thread.archivedAt).toBeUndefined();
   });
 });

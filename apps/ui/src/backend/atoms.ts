@@ -1018,6 +1018,7 @@ export const renameDevice = LocalBackend.mutation("RenameDevice");
 export const removeDevice = LocalBackend.mutation("RemoveDevice");
 export const disconnectAssistant = LocalBackend.mutation("DisconnectAssistant");
 export const markThreadsRead = LocalBackend.mutation("MarkThreadsRead");
+export const remoteThreadAction = LocalBackend.mutation("RemoteThreadAction");
 export const saveDrafts = LocalBackend.mutation("SaveDrafts");
 export const saveTasks = LocalBackend.mutation("SaveTasks");
 

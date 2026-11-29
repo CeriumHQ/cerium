@@ -22,6 +22,7 @@ import {
   type DraftEntry,
   type Installation,
   type NotificationKind,
+  type PendingThreadAction,
   type PushMessage,
   type PushPayload,
   type ReadEntry,
@@ -29,9 +30,10 @@ import {
   type SyncMessage,
   type TaskEntry,
   type ThreadId,
+  type ThreadOverview,
 } from "@cerium/protocol";
 import { DurableObject } from "cloudflare:workers";
-import { and, asc, desc, eq, isNotNull, isNull, lt, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
 import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import { Option, Schema } from "effect";
@@ -77,6 +79,7 @@ import {
   accountThreadsJson,
   appendBatch,
   cloudHistorySlice,
+  withArchivedState,
 } from "./sync.ts";
 import { CloudThreadState } from "./threadState.ts";
 import { routeFrame, type Live } from "./tunnel.ts";
@@ -375,6 +378,7 @@ export class Account extends DurableObject<Env> {
     const gone = this.db.select({ thread: tables.threads.thread }).from(tables.threads).where(machine).all();
     this.db.delete(tables.eventBatches).where(eq(tables.eventBatches.machine, target.id)).run();
     this.deleteThreadState(target.id);
+    this.db.delete(tables.threadActions).where(eq(tables.threadActions.machine, target.id)).run();
     this.db.delete(tables.threads).where(machine).run();
     if (gone.length > 0) {
       this.toDevices({
@@ -464,18 +468,34 @@ export class Account extends DurableObject<Env> {
     switch (message._tag) {
       case "SyncThreads": {
         if (sender.kind !== "desktop" || message.threads.length === 0) return;
-        for (const overview of message.threads) {
+        const pending = new Map(
+          this.db
+            .select()
+            .from(tables.threadActions)
+            .where(eq(tables.threadActions.machine, machine))
+            .all()
+            .map((row) => [row.thread, row]),
+        );
+        const applied: Array<ThreadOverview> = [];
+        for (const incoming of message.threads) {
+          const queued = pending.get(incoming.thread.id);
+          // A queued delete wins until the owning machine confirms it deleted the thread locally.
+          if (queued?.action === "delete") continue;
+          const overview =
+            queued === undefined ? incoming : withArchivedState(incoming, queued.action, queued.at);
           const latest = { overview: JSON.stringify(overview), updatedAt: now };
           this.db
             .insert(tables.threads)
             .values({ machine, thread: overview.thread.id, ...latest })
             .onConflictDoUpdate({ target: [tables.threads.machine, tables.threads.thread], set: latest })
             .run();
+          applied.push(overview);
         }
+        if (applied.length === 0) return;
         return this.toDevices(
           {
             _tag: "ThreadsChanged",
-            threads: message.threads.map((overview) => ({ machine, overview })),
+            threads: applied.map((overview) => ({ machine, overview })),
             removed: [],
           },
           self.connection,
@@ -487,6 +507,7 @@ export class Account extends DurableObject<Env> {
           this.db.delete(tables.eventBatches).where(this.batchesOf(machine, threadId)).run();
           this.deleteThreadState(machine, threadId);
           this.db.delete(tables.threads).where(this.threadOf(machine, threadId)).run();
+          this.db.delete(tables.threadActions).where(this.actionOf(machine, threadId)).run();
         }
         return this.toDevices(
           {
@@ -611,6 +632,72 @@ export class Account extends DurableObject<Env> {
         // As with drafts: the sender hears only of the edits its own lost to.
         if (lost.length > 0) send(socket, { _tag: "TasksChanged", tasks: lost });
         if (accepted.length > 0) this.toDevices({ _tag: "TasksChanged", tasks: accepted }, self.connection);
+        return;
+      }
+      case "ThreadAction": {
+        const target = this.row(message.machine);
+        if (target?.kind !== "desktop") return;
+        const { threadActions } = tables;
+        this.db
+          .insert(threadActions)
+          .values({ machine: message.machine, thread: message.threadId, action: message.action, at: now })
+          .onConflictDoUpdate({
+            target: [threadActions.machine, threadActions.thread],
+            set: { action: message.action, at: now },
+          })
+          .run();
+        if (message.action === "delete") {
+          this.db.delete(tables.eventBatches).where(this.batchesOf(message.machine, message.threadId)).run();
+          this.deleteThreadState(message.machine, message.threadId);
+          this.db.delete(tables.threads).where(this.threadOf(message.machine, message.threadId)).run();
+          // Every device hears it, the sender too, so its list updates immediately.
+          this.toDevices({
+            _tag: "ThreadsChanged",
+            threads: [],
+            removed: [{ machine: message.machine, threadId: message.threadId }],
+          });
+        } else {
+          const row = this.db
+            .select({ overview: tables.threads.overview })
+            .from(tables.threads)
+            .where(this.threadOf(message.machine, message.threadId))
+            .get();
+          if (row !== undefined) {
+            const overview = withArchivedState(
+              JSON.parse(row.overview) as ThreadOverview,
+              message.action,
+              now,
+            );
+            this.db
+              .update(tables.threads)
+              .set({ overview: JSON.stringify(overview), updatedAt: now })
+              .where(this.threadOf(message.machine, message.threadId))
+              .run();
+            this.toDevices({
+              _tag: "ThreadsChanged",
+              threads: [{ machine: message.machine, overview }],
+              removed: [],
+            });
+          }
+        }
+        const pending: PendingThreadAction = {
+          threadId: message.threadId,
+          action: message.action,
+          at: now,
+        };
+        for (const live of this.live()) {
+          if (live.attachment.deviceId === message.machine) {
+            send(live.socket, { _tag: "PendingThreadActions", actions: [pending] });
+          }
+        }
+        return;
+      }
+      case "ThreadActionDone": {
+        if (sender.kind !== "desktop") return;
+        this.db
+          .delete(tables.threadActions)
+          .where(and(this.actionOf(machine, message.threadId), lte(tables.threadActions.at, message.at)))
+          .run();
         return;
       }
     }
@@ -761,6 +848,17 @@ export class Account extends DurableObject<Env> {
           threads.filter((row) => row.machine === device.id).map((row) => [row.thread, row.events]),
         ),
       });
+      const actions = this.db
+        .select()
+        .from(tables.threadActions)
+        .where(eq(tables.threadActions.machine, device.id))
+        .all()
+        .map((row): PendingThreadAction => ({
+          threadId: row.thread as ThreadId,
+          action: row.action,
+          at: row.at,
+        }));
+      if (actions.length > 0) send(socket, { _tag: "PendingThreadActions", actions });
     }
     // Every overview and draft of the account goes out as it's stored, without parsing each to send it.
     sendJson(
@@ -808,6 +906,10 @@ export class Account extends DurableObject<Env> {
 
   private threadOf(machine: string, threadId: string) {
     return and(eq(tables.threads.machine, machine), eq(tables.threads.thread, threadId));
+  }
+
+  private actionOf(machine: string, threadId: string) {
+    return and(eq(tables.threadActions.machine, machine), eq(tables.threadActions.thread, threadId));
   }
 
   private deleteThreadState(machine: string, thread?: string) {

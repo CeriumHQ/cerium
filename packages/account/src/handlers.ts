@@ -78,6 +78,8 @@ export const deviceHandlers = <W, N, K, B, O = never>(own: {
         CloudThreadHistory: ({ machine, threadId, before, state }) =>
           cloud.cloudHistory(machine, threadId, before, state).pipe(Effect.mapError(refuse)),
         MarkThreadsRead: ({ entries }) => cloud.markRead(entries).pipe(Effect.mapError(refuse)),
+        RemoteThreadAction: ({ machine, threadId, action }) =>
+          cloud.threadAction(machine, threadId, action).pipe(Effect.mapError(refuse)),
         WatchAccountDrafts: () => cloud.accountDrafts,
         SaveDrafts: ({ drafts }) => cloud.saveDrafts(drafts).pipe(Effect.mapError(refuse)),
         WatchAccountTasks: () => cloud.accountTasks,
