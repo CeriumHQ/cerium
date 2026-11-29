@@ -1,5 +1,6 @@
 import { ASSISTANT_MCP_PATH, type AccountId } from "@cerium/protocol";
 
+import { admittedAccount } from "./admission.ts";
 import type { Account } from "./account.ts";
 import { clerkUser } from "./clerk.ts";
 import type { Env } from "./env.ts";
@@ -84,7 +85,11 @@ const token = async (request: Request, env: Env): Promise<Response> => {
       return tokenAnswer(oauthError("invalid_grant", "That isn't a code Cerium issued."), 400);
     if (clientId === undefined || verifier === null)
       return tokenAnswer(oauthError("invalid_request", "client_id and code_verifier are required."), 400);
-    const outcome = await accountStub(env, code.accountId).redeemAssistant(
+    const account = await admittedAccount(env, code);
+    if (account === "busy") return withCors(tooMany(60));
+    if (account === "missing")
+      return tokenAnswer(oauthError("invalid_grant", "That isn't a code Cerium issued."), 400);
+    const outcome = await account.redeemAssistant(
       code,
       clientId,
       params.get("redirect_uri") ?? undefined,
@@ -96,7 +101,11 @@ const token = async (request: Request, env: Env): Promise<Response> => {
     const refresh = parseToken("refresh", params.get("refresh_token") ?? undefined);
     if (refresh === undefined)
       return tokenAnswer(oauthError("invalid_grant", "That isn't a refresh token Cerium issued."), 400);
-    const outcome = await accountStub(env, refresh.accountId).refreshAssistant(refresh, clientId);
+    const account = await admittedAccount(env, refresh);
+    if (account === "busy") return withCors(tooMany(60));
+    if (account === "missing")
+      return tokenAnswer(oauthError("invalid_grant", "That isn't a refresh token Cerium issued."), 400);
+    const outcome = await account.refreshAssistant(refresh, clientId);
     return tokenAnswer(outcome, "error" in outcome ? 400 : 200);
   }
   return tokenAnswer(oauthError("unsupported_grant_type", "Use authorization_code or refresh_token."), 400);
@@ -117,6 +126,9 @@ const mcp = async (request: Request, env: Env): Promise<Response> => {
   if (presented === undefined) return unauthorized();
   const access = parseToken("access", presented);
   if (access === undefined) return unauthorized("invalid_token");
+  const address = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  const addressLimit = await limited(env.ADDRESS_LIMIT, address, PERIODS.ADDRESS_LIMIT);
+  if (addressLimit !== undefined) return addressLimit;
   const over = await limited(
     env.ASSISTANT_LIMIT,
     `${access.accountId}/${access.grantId}`,
@@ -135,7 +147,10 @@ const mcp = async (request: Request, env: Env): Promise<Response> => {
   } catch {
     return withCors(json(parseError, 400));
   }
-  const outcome = await accountStub(env, access.accountId).assistantMcp(access, body);
+  const account = await admittedAccount(env, access);
+  if (account === "busy") return withCors(tooMany(60));
+  if (account === "missing") return unauthorized("invalid_token");
+  const outcome = await account.assistantMcp(access, body);
   if (outcome === "unauthorized") return unauthorized("invalid_token");
   if (outcome.answer === undefined) return withCors(new Response(null, { status: 202 }));
   return withCors(

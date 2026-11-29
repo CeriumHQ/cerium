@@ -15,15 +15,19 @@
     "directory": "./dist/assets",
     "binding": "ASSETS",
     // Assistants' MCP endpoint and OAuth, and the metadata that points at them (src/assistants.ts).
-    "run_worker_first": ["/api/*", "/mcp", "/oauth/*", "/.well-known/*"],
+    "run_worker_first": ["/link", "/link/", "/link.html", "/api/*", "/mcp", "/oauth/*", "/.well-known/*"],
   },
   "durable_objects": {
     "bindings": [
+      { "name": "ADMISSION", "class_name": "Admission" },
       { "name": "ACCOUNTS", "class_name": "Account" },
       { "name": "LINKS", "class_name": "Link" },
     ],
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Account", "Link"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Account", "Link"] },
+    { "tag": "v2", "new_sqlite_classes": ["Admission"] },
+  ],
   // What src/limits.ts allows each client, per Cloudflare location. Each namespace_id is unique in
   // the Cloudflare account, so no other Worker shares these counters; a period changed here changes
   // in src/limits.ts too, which tells refused clients how long to wait.

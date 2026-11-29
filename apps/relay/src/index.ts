@@ -8,34 +8,29 @@ import {
   DeviceId,
   LinkId,
   parseCredential,
-  randomToken,
   RenameDeviceRequest,
   ThreadId,
   type CreateLinkResponse,
-  type Credential,
 } from "@cerium/protocol";
 
+import { admittedAccount, admittedLink, linkBucket } from "./admission.ts";
 import type { Outcome } from "./account.ts";
 import { assistantApproval, assistantRoute } from "./assistants.ts";
 import { clerkUser } from "./clerk.ts";
 import { vapidKeys, type Env } from "./env.ts";
 import { bearer, json, param, readBody, refuse, refusedSocket } from "./http.ts";
-import { limit } from "./limits.ts";
+import linkHtml from "./link.html";
+import { linkPage } from "./linkPage.ts";
+import { limit, tooMany } from "./limits.ts";
 
+export { Admission } from "./admission.ts";
 export { Account } from "./account.ts";
 export { Link } from "./link.ts";
 
-// Cerium's relay. Static files (the sign-in page) are served from
-// public/; everything under /api comes here, and assistants' MCP and OAuth routes (assistants.ts). Each account is one `Account` object and each pending
-// sign-in one `Link` object; this Worker only checks requests and routes them.
+// The Worker admits requests before routing them to account objects or the shared sign-in buckets.
 
 const answer = (outcome: Outcome): Response =>
   outcome.ok ? new Response(null, { status: 204 }) : refuse(outcome.status, outcome.message);
-
-const linkStub = (env: Env, id: LinkId) => env.LINKS.get(env.LINKS.idFromName(id));
-
-const accountStub = (env: Env, credential: Credential) =>
-  env.ACCOUNTS.get(env.ACCOUNTS.idFromName(credential.accountId));
 
 const route = async (request: Request, env: Env): Promise<Response> => {
   const url = new URL(request.url);
@@ -58,8 +53,8 @@ const route = async (request: Request, env: Env): Promise<Response> => {
   if (resource === "links" && id === undefined && method === "POST") {
     const body = await readBody(request, CreateLinkRequest);
     if (body === undefined) return refuse(400, "That sign-in request isn't one the relay understands.");
-    const linkId = randomToken(32) as LinkId;
-    const created = await linkStub(env, linkId).create(body);
+    const linkId = env.LINKS.newUniqueId().toString() as LinkId;
+    const created = await linkBucket(env, linkId).create(body, linkId);
     if (!created.ok) return refuse(created.status, created.message);
     return json(
       {
@@ -74,28 +69,38 @@ const route = async (request: Request, env: Env): Promise<Response> => {
   if (resource === "links" && id !== undefined) {
     const linkId = param(id, LinkId);
     if (linkId === undefined) return refuse(404, "This sign-in link doesn't exist.");
-    const link = linkStub(env, linkId);
+    const getter = action === undefined && method === "GET";
+    const confirming = action === "confirm" && method === "POST";
+    const claiming = action === "claim" && method === "POST";
+    if (!getter && !confirming && !claiming) return refuse(405, "Not allowed.");
+    const secret = bearer(request);
+    if (claiming && secret === undefined) return refuse(401, "The machine's secret is missing.");
+    const accountId = confirming ? await clerkUser(request, env) : undefined;
+    if (confirming && accountId === undefined) return refuse(401, "Sign in to connect this machine.");
+    const link = await admittedLink(env, linkId);
+    if (link === "busy") return tooMany(60);
+    if (link === "missing")
+      return refuse(
+        claiming || confirming ? 410 : 404,
+        "This sign-in link has expired. Start again from Cerium.",
+      );
 
-    if (action === undefined && method === "GET") {
-      const view = await link.view();
+    if (getter) {
+      const view = await link.view(linkId);
       return view === undefined
         ? refuse(404, "This sign-in link has expired. Start again from Cerium.")
         : json(view);
     }
-    if (action === "confirm" && method === "POST") {
-      const accountId = await clerkUser(request, env);
-      if (accountId === undefined) return refuse(401, "Sign in to connect this machine.");
+    if (accountId !== undefined) {
       const body = await readBody(request, ConfirmLinkRequest);
       if (body === undefined) return refuse(400, "That confirmation isn't one the relay understands.");
       const outcome = await link.confirm(linkId, accountId, body.profile);
       return outcome.ok ? json(outcome.response) : refuse(outcome.status, outcome.message);
     }
-    if (action === "claim" && method === "POST") {
-      const secret = bearer(request);
-      if (secret === undefined) return refuse(401, "The machine's secret is missing.");
+    if (claiming && secret !== undefined) {
       // Without a code it only asks whether the machine joined already.
       const body = (await readBody(request, ClaimLinkRequest)) ?? {};
-      const outcome = await link.claim(secret, body.code);
+      const outcome = await link.claim(secret, body.code, linkId);
       if (outcome === "expired") return refuse(410, "The sign-in link expired before it was confirmed.");
       if (outcome === "forbidden") return refuse(403, "That isn't the machine that started this sign-in.");
       return json(outcome);
@@ -107,7 +112,10 @@ const route = async (request: Request, env: Env): Promise<Response> => {
   if (resource === "connect" && id === undefined) {
     if (request.headers.get("Upgrade") !== "websocket") return refuse(426, "Connect with a WebSocket.");
     const credential = credentialFromProtocols(request.headers.get("Sec-WebSocket-Protocol"));
-    return credential === undefined ? refusedSocket("invalid") : accountStub(env, credential).fetch(request);
+    if (credential === undefined) return refusedSocket("invalid");
+    const account = await admittedAccount(env, credential);
+    if (account === "busy") return tooMany(60);
+    return account === "missing" ? refusedSocket("invalid") : account.fetch(request);
   }
 
   // A thread of another machine, read from the cloud copy.
@@ -125,7 +133,10 @@ const route = async (request: Request, env: Env): Promise<Response> => {
       ? param({ ...(before === null ? {} : { after: Number(before) }) }, HistoryRequest)
       : undefined;
     if (query.has("page") && page === undefined) return refuse(400, "Invalid history cursor.");
-    const events = await accountStub(env, credential).threadEvents(
+    const account = await admittedAccount(env, credential);
+    if (account === "busy") return tooMany(60);
+    if (account === "missing") return refuse(401, "This device isn't signed in.");
+    const events = await account.threadEvents(
       credential,
       machine,
       threadId,
@@ -149,7 +160,9 @@ const route = async (request: Request, env: Env): Promise<Response> => {
   if (resource === "assistants") {
     const credential = parseCredential(bearer(request) ?? "");
     if (credential === undefined) return refuse(401, "This device isn't signed in.");
-    const account = accountStub(env, credential);
+    const account = await admittedAccount(env, credential);
+    if (account === "busy") return tooMany(60);
+    if (account === "missing") return refuse(401, "This device isn't signed in.");
     if (id === undefined && action === undefined && method === "GET") {
       const listed = await account.listAssistants(credential);
       return "assistants" in listed ? json(listed) : answer(listed);
@@ -165,7 +178,9 @@ const route = async (request: Request, env: Env): Promise<Response> => {
     if (credential === undefined) return refuse(401, "This device isn't signed in.");
     const targetId = param(id, DeviceId);
     if (targetId === undefined) return refuse(404, "That device isn't part of your account.");
-    const account = accountStub(env, credential);
+    const account = await admittedAccount(env, credential);
+    if (account === "busy") return tooMany(60);
+    if (account === "missing") return refuse(401, "This device isn't signed in.");
     if (action === undefined && method === "PATCH") {
       const body = await readBody(request, RenameDeviceRequest);
       if (body === undefined) return refuse(400, "A device's name is 1 to 64 characters.");
@@ -182,6 +197,8 @@ const route = async (request: Request, env: Env): Promise<Response> => {
 export default {
   async fetch(request, env) {
     try {
+      const { pathname } = new URL(request.url);
+      if (["/link", "/link/", "/link.html"].includes(pathname)) return linkPage(request, env, linkHtml);
       return (await assistantRoute(request, env)) ?? (await route(request, env));
     } catch (error) {
       console.error(error);

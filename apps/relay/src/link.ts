@@ -13,10 +13,8 @@ import { DurableObject } from "cloudflare:workers";
 import type { Env } from "./env.ts";
 import { approve, claim, confirmation, startLink, viewOf, type Pending, type Refusal } from "./linking.ts";
 
-// One pending sign-in, named by its unguessable id. The user confirms it in their browser, whose page
-// hands the code that finishes it to the device. The device claims it with that code and
-// its device secret (linking.ts). It stays claimable until it expires, so a claim whose answer was
-// lost can be made again.
+// A pending sign-in stays claimable until it expires, so a device can retry a lost reply.
+// Each bucket owns multiple links. Older links have their own object during rollout.
 
 export type CreateOutcome = { readonly ok: true; readonly expiresAt: number } | Refusal;
 
@@ -24,20 +22,28 @@ export type ConfirmOutcome = { readonly ok: true; readonly response: ConfirmLink
 
 export type ClaimOutcome = ClaimLinkResponse | "expired" | "forbidden";
 
+// The previous deployment stored one pending link under this literal key.
+const keyOf = (id?: LinkId) => (id?.length === 64 ? id : "link");
+
 export class Link extends DurableObject<Env> {
   /** One confirmation or claim at a time: two clicks, or two claims, mustn't race. */
   private queue: Promise<unknown> = Promise.resolve();
 
-  async create(request: CreateLinkRequest): Promise<CreateOutcome> {
-    const link = startLink(request, Date.now() + LINK_LIFETIME_MS);
-    if ("ok" in link) return link;
-    await this.ctx.storage.put<Pending>("link", link);
-    await this.ctx.storage.setAlarm(link.expiresAt);
-    return { ok: true, expiresAt: link.expiresAt };
+  async create(request: CreateLinkRequest, id?: LinkId): Promise<CreateOutcome> {
+    return this.serially(async () => {
+      const link = startLink(request, Date.now() + LINK_LIFETIME_MS);
+      if ("ok" in link) return link;
+      const storage = this.ctx.storage;
+      const alarm = await storage.getAlarm();
+      storage.kv.put(keyOf(id), link);
+      if (id !== undefined) storage.kv.put(`expires/${link.expiresAt}/${id}`, id);
+      if (alarm === null || alarm > link.expiresAt) await storage.setAlarm(link.expiresAt);
+      return { ok: true, expiresAt: link.expiresAt };
+    });
   }
 
-  async view(): Promise<LinkView | undefined> {
-    const link = await this.read();
+  view(id?: LinkId): LinkView | undefined {
+    const link = this.read(id);
     return link === undefined ? undefined : viewOf(link);
   }
 
@@ -48,27 +54,27 @@ export class Link extends DurableObject<Env> {
     profile: ConfirmLinkRequest["profile"],
   ): Promise<ConfirmOutcome> {
     return this.serially(async () => {
-      const link = await this.read();
+      const link = this.read(id);
       if (link === undefined)
         return { ok: false, status: 410, message: "This sign-in link has expired. Start again from Cerium." };
       const approved = await approve(link, accountId, profile);
       if (!approved.ok) return approved;
-      await this.ctx.storage.put<Pending>("link", approved.link);
+      this.ctx.storage.kv.put(keyOf(id), approved.link);
       return { ok: true, response: confirmation(id, approved.link, approved.code) };
     });
   }
 
   /** The machine that started the sign-in, with its secret and, once the page handed it over, the code. */
-  async claim(secret: string, code: string | undefined): Promise<ClaimOutcome> {
+  async claim(secret: string, code: string | undefined, id?: LinkId): Promise<ClaimOutcome> {
     return this.serially(async () => {
-      const link = await this.read();
+      const link = this.read(id);
       if (link === undefined) return "expired";
       const outcome = await claim(link, secret, code);
       switch (outcome._tag) {
         case "forbidden":
           return "forbidden";
         case "burn":
-          await this.ctx.storage.deleteAll();
+          this.ctx.storage.kv.delete(keyOf(id));
           return "expired";
         case "wait":
           return { _tag: "Pending" };
@@ -84,7 +90,7 @@ export class Link extends DurableObject<Env> {
             link.installation,
             profile,
           );
-          await this.ctx.storage.put<Pending>("link", {
+          this.ctx.storage.kv.put<Pending>(keyOf(id), {
             ...link,
             linked: { account: outcome.account, deviceId },
           });
@@ -95,7 +101,29 @@ export class Link extends DurableObject<Env> {
   }
 
   override async alarm(): Promise<void> {
-    await this.ctx.storage.deleteAll();
+    return this.serially(async () => {
+      const storage = this.ctx.storage;
+      // The old single-link alarm only has the literal "link" key. A bucket indexes each
+      // expiry in chronological order, so idle links can be removed in bounded batches.
+      if (storage.kv.get("link") !== undefined) {
+        await storage.deleteAll();
+        return;
+      }
+      const due = Array.from(
+        storage.kv.list<LinkId>({
+          prefix: "expires/",
+          end: `expires/${Date.now() + 1}`,
+          limit: 256,
+        }),
+      );
+      for (const [key, id] of due) {
+        storage.kv.delete(id);
+        storage.kv.delete(key);
+      }
+      const [next] = storage.kv.list({ prefix: "expires/", limit: 1 });
+      if (next === undefined) await storage.deleteAll();
+      else await storage.setAlarm(Number(next[0].split("/")[1]));
+    });
   }
 
   private serially<A>(run: () => Promise<A>): Promise<A> {
@@ -104,8 +132,8 @@ export class Link extends DurableObject<Env> {
     return next;
   }
 
-  private async read(): Promise<Pending | undefined> {
-    const link = await this.ctx.storage.get<Pending>("link");
+  private read(id?: LinkId): Pending | undefined {
+    const link = this.ctx.storage.kv.get<Pending>(keyOf(id));
     return link === undefined || link.expiresAt <= Date.now() ? undefined : link;
   }
 }

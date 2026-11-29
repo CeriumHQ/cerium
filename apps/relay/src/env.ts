@@ -1,9 +1,11 @@
+import type { Admission } from "./admission.ts";
 import type { Account } from "./account.ts";
 import type { Limiters } from "./limits.ts";
 import type { Link } from "./link.ts";
 
 /** The relay's bindings (wrangler.jsonc) and settings (.dev.vars locally, Wrangler secrets deployed). */
 export interface Env extends Limiters {
+  readonly ADMISSION: DurableObjectNamespace<Admission>;
   readonly ACCOUNTS: DurableObjectNamespace<Account>;
   readonly LINKS: DurableObjectNamespace<Link>;
   readonly ASSETS: Fetcher;

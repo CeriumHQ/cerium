@@ -40,6 +40,7 @@ import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlit
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import { Option, Schema } from "effect";
 
+import { directory } from "./admission.ts";
 import migrations from "../migrations/migrations.js";
 import { exchangeAssistantToken } from "./assistantTokens.ts";
 import { leftBehind, stateFor, type DeviceRow } from "./devices.ts";
@@ -136,9 +137,19 @@ export class Account extends DurableObject<Env> {
   /** Assistants' calls waiting on a desktop, by call id; they live only as long as their request. */
   private readonly pending = new Map<string, PendingCall>();
 
+  private initialized = false;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.db = drizzle(ctx.storage);
+    if (this.db.get(sql`SELECT 1 FROM sqlite_master WHERE name = 'devices' AND type = 'table'`))
+      this.initialize();
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  /** Only a verified sign-in may initialize an empty account. */
+  private initialize(): void {
+    if (this.initialized) return;
     const toldApart = this.upgradeLegacy();
     migrate(this.db, migrations);
     // Tables made before installs were told apart: each sign-in added the device again, so the
@@ -147,7 +158,15 @@ export class Account extends DurableObject<Env> {
       const online = new Set(this.live().map(({ attachment }) => attachment.deviceId));
       for (const row of leftBehind(this.rows(), online)) this.drop(row);
     }
-    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+    this.initialized = true;
+  }
+
+  /** Read-only discovery for accounts created before admission was recorded. */
+  hasAccount(): boolean {
+    return (
+      this.initialized &&
+      this.db.get(sql`SELECT 1 FROM devices UNION ALL SELECT 1 FROM assistants LIMIT 1`) !== undefined
+    );
   }
 
   /**
@@ -187,6 +206,8 @@ export class Account extends DurableObject<Env> {
     installation: Installation | undefined,
     profile: ConfirmLinkRequest["profile"],
   ): Promise<DeviceId> {
+    this.initialize();
+    await directory(this.env).remember(accountId);
     const now = Date.now();
     const again =
       installation === undefined ? undefined : this.rows().find((row) => row.installation === installation);
@@ -1014,6 +1035,8 @@ export class Account extends DurableObject<Env> {
     redirectUri: string,
     codeChallenge: string,
   ): Promise<GrantToken> {
+    this.initialize();
+    await directory(this.env).remember(accountId);
     const now = Date.now();
     const { assistants } = tables;
     this.db
