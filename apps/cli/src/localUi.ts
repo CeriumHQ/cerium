@@ -6,6 +6,7 @@ import { createServer, request, STATUS_CODES, type IncomingMessage, type ServerR
 import { isIP, type Socket } from "node:net";
 import { extname, join, relative, sep } from "node:path";
 import { pipeline, type Duplex } from "node:stream";
+import { hostName, isLoopbackName } from "@cerium/backend/loopback";
 import { readRuntimeConnection } from "@cerium/backend/runtime";
 
 const mime: Record<string, string> = {
@@ -91,8 +92,11 @@ export async function startLocalUi(options: {
   dataDirectory: string;
   host: string;
   port: number | undefined;
+  /** Other names a browser may reach the UI by, on any port: a LAN name, a forwarded port's. */
+  allowHosts?: readonly string[];
 }) {
   const { directory, dataDirectory, host } = options;
+  const allowHosts = new Set((options.allowHosts ?? []).map((name) => hostName(name)));
   // Relative build URLs must also resolve from a deep SPA route.
   const index = (await readFile(join(directory, "index.html"), "utf8")).replace(
     "<head>",
@@ -108,11 +112,17 @@ export async function startLocalUi(options: {
   const session = randomBytes(32).toString("hex");
   const publicHost = host === "0.0.0.0" ? "127.0.0.1" : host === "::" ? "::1" : host;
   let port: number;
+  // DNS rebinding sends the attacker's own name, so the Host must be one this computer answers to:
+  // a loopback name on any port, as a tunnel or port forward gives it, the listening address or
+  // the address the request reached, or a name the user allowed.
   const originFor = (req: IncomingMessage) => {
+    const given = req.headers.host?.toLowerCase();
+    const name = hostName(given);
+    if (!given || name === undefined) return undefined;
+    if (isLoopbackName(name) || allowHosts.has(name)) return `http://${given}`;
     const local = req.socket.localAddress?.split("%")[0]?.replace(/^::ffff:(?=\d+\.)/, "");
     const allowed = [publicHost, ...(local ? [local] : [])].map((address) => authority(address, port));
-    const given = req.headers.host?.toLowerCase();
-    return given && allowed.includes(given) ? `http://${given}` : undefined;
+    return allowed.includes(given) ? `http://${given}` : undefined;
   };
   const cookieName = () => `cerium_ui_${port}`;
   const authenticated = (req: IncomingMessage) =>
@@ -147,7 +157,13 @@ export async function startLocalUi(options: {
     res.setHeader("X-Content-Type-Options", "nosniff");
     const end = (status: number, body?: string) => res.writeHead(status).end(body);
     const origin = originFor(req);
-    if (!origin) return end(403);
+    if (!origin) {
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      return end(
+        403,
+        `Cerium UI doesn't answer to this address. Open the URL cerium-host printed, at ${authority(publicHost, port)}, or start it with --allow-host <name> to reach it by another name.`,
+      );
+    }
     const url = URL.parse(req.url ?? "", origin);
     if (!url || url.origin !== origin) return end(400);
     if (req.method !== "GET" && req.method !== "HEAD") return end(405);

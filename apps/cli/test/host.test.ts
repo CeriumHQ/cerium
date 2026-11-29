@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acquireDaemonLock } from "@cerium/backend/runtime";
 import { parse } from "../src/args.ts";
-import { isValidPastedInput, manualLogin } from "../src/account.ts";
+import { isValidPastedInput, manualLogin, tunnelHint } from "../src/account.ts";
 import { hostStatus, status } from "../src/status.ts";
 import { launchdDefinition, systemdDefinition, windowsDefinition } from "../src/service.ts";
 import { archiveName, compareVersions, releaseVersion, target, targets } from "../src/release.ts";
@@ -94,7 +94,21 @@ describe("command line", () => {
         host: "host.example",
       });
     }
-    expect(parse(["run"])).toMatchObject({ ui: false });
+    expect(parse(["run"])).toMatchObject({ ui: false, allowHosts: [] });
+    expect(
+      parse(["ui", "--allow-host", "mybox.local", "--allow-host=box.tail.ts.net,10.0.0.2,::1"]),
+    ).toMatchObject({ allowHosts: ["mybox.local", "box.tail.ts.net", "10.0.0.2", "[::1]"] });
+    for (const value of ["evil.example/x", "a,,b", "host:80", ""])
+      expect(() => parse(["ui", "--allow-host=" + value])).toThrow(/--allow-host|Invalid value/);
+    expect(() => parse(["run", "--allow-host=box"])).toThrow(/require.*--ui/);
+  });
+  it("tells an SSH session how to tunnel a loopback UI", () => {
+    const ssh = { SSH_CONNECTION: "1 2 3 4" };
+    expect(tunnelHint("http://127.0.0.1:4317/?token=x", ssh)).toContain(
+      "ssh -L 4317:127.0.0.1:4317 <this machine>",
+    );
+    expect(tunnelHint("http://127.0.0.1:4317/?token=x", {})).toBeUndefined();
+    expect(tunnelHint("http://192.168.1.2:4317/?token=x", ssh)).toBeUndefined();
   });
   it("rejects misplaced UI flags, invalid ports and URL-shaped hosts", () => {
     for (const flag of ["--port=4317", "--host=localhost", "--no-browser"])

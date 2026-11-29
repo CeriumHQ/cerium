@@ -28,8 +28,14 @@ describe("local browser UI", () => {
   let url: URL;
   let cookie: string;
   let lock: ReturnType<typeof acquireDaemonLock> | undefined;
-  const start = (port: number | undefined) =>
-    startLocalUi({ directory, dataDirectory, host: "127.0.0.1", port });
+  const start = (port: number | undefined, allowHosts?: string[]) =>
+    startLocalUi({
+      directory,
+      dataDirectory,
+      host: "127.0.0.1",
+      port,
+      ...(allowHosts ? { allowHosts } : {}),
+    });
   const page = (path: string, headers?: Record<string, string>) => read(new URL(path, url), headers);
   beforeEach(async () => {
     directory = await mkdtemp(join(tmpdir(), "cerium-ui-"));
@@ -64,12 +70,37 @@ describe("local browser UI", () => {
     expect((await page("/", { cookie })).status).toBe(200);
   });
   it("rejects unrelated Hosts, unsigned and cross-origin API requests", async () => {
-    expect((await read(url, { host: `other.test:${url.port}` })).status).toBe(403);
+    expect(await read(url, { host: `other.test:${url.port}` })).toMatchObject({
+      status: 403,
+      body: expect.stringContaining("--allow-host"),
+    });
+    expect((await read(url, { host: `localhost.other.test:${url.port}` })).status).toBe(403);
     for (const path of ["/__cerium/connection", "/media"]) {
       expect(await page(path)).toMatchObject({ status: 401, headers: { "cache-control": "no-store" } });
       for (const site of ["cross-site", "same-site", "none"])
         expect((await page(path, { cookie, "sec-fetch-site": site })).status).toBe(403);
       expect((await page(path, { cookie, origin: "null" })).status).toBe(403);
+    }
+  });
+  it("answers to loopback names on any port, as tunnels and port forwards reach it", async () => {
+    for (const host of [`localhost:${url.port}`, "localhost:8080", "127.0.0.1:9000", "[::1]:4317"]) {
+      const result = await read(url, { host });
+      expect(result.status).toBe(303);
+      const session = result.headers["set-cookie"]![0]!.split(";")[0]!;
+      expect((await page("/", { host, cookie: session })).status).toBe(200);
+      expect(
+        (await page("/__cerium/connection", { host, cookie: session, origin: `http://${host}` })).status,
+      ).toBe(503);
+    }
+  });
+  it("answers to names the user allowed", async () => {
+    const allowing = await start(0, ["mybox.local"]);
+    try {
+      const at = new URL(allowing.url);
+      expect((await read(at, { host: "MyBox.local:4317" })).status).toBe(303);
+      expect((await read(at, { host: "other.local:4317" })).status).toBe(403);
+    } finally {
+      allowing.close();
     }
   });
   it("serves the SPA, hashed assets and opaque artifact frame with suitable policies", async () => {

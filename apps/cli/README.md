@@ -33,7 +33,7 @@ cerium-host ui --port 4320 --no-browser
 cerium-host run --ui --data-dir ~/.cerium-work --name Work
 ```
 
-`run --ui` always starts its own foreground host and requires an available data directory. Both commands accept `--port`, `--host`, `--no-browser`, `--data-dir`, `--relay-url`, `--name`, and `--channel stable|nightly|dev`. The last three host settings take effect when starting a backend. Use `--host <addr>` to bind another interface. Keep the default loopback address when forwarding over SSH, and forward the printed port to the same port on your computer. SSH and headless Linux sessions print the URL for you to open.
+`run --ui` always starts its own foreground host and requires an available data directory. Both commands accept `--port`, `--host`, `--allow-host`, `--no-browser`, `--data-dir`, `--relay-url`, `--name`, and `--channel stable|nightly|dev`. The last three host settings take effect when starting a backend. Use `--host <addr>` to bind another interface. Keep the default loopback address when forwarding over SSH (`ssh -L 4317:127.0.0.1:4317 <host>`); any local port works, and so does `localhost` in place of `127.0.0.1`. SSH and headless Linux sessions print the URL and this tunnel for you. To protect against DNS rebinding, the UI answers only to loopback names, the address it listens on, and names you add with `--allow-host <name>` (repeatable or comma-separated), such as `--host 0.0.0.0 --allow-host mybox.local`.
 
 ## Connect from other devices
 

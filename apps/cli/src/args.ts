@@ -17,6 +17,7 @@ const definitions = {
   ui: { type: "boolean" },
   port: { type: "string" },
   host: { type: "string" },
+  "allow-host": { type: "string", multiple: true },
   channel: { type: "string" },
   version: { type: "string" },
   json: { type: "boolean" },
@@ -24,7 +25,16 @@ const definitions = {
   follow: { type: "boolean", short: "f" },
 } as const;
 
-const hostOptions = ["data-dir", "relay-url", "name", "channel", "port", "host", "no-browser"] as const;
+const hostOptions = [
+  "data-dir",
+  "relay-url",
+  "name",
+  "channel",
+  "port",
+  "host",
+  "allow-host",
+  "no-browser",
+] as const;
 const options: Record<Command, readonly (keyof typeof definitions)[]> = {
   login: ["name", "no-browser", "data-dir", "relay-url"],
   logout: ["data-dir", "relay-url"],
@@ -40,8 +50,8 @@ export const help = `Usage: cerium-host <command> [options]
 
   login    [--name <label>] [--no-browser] [--data-dir <dir>] [--relay-url <url>]
   logout   [--data-dir <dir>] [--relay-url <url>]
-  run      [--ui [--port <n>] [--host <addr>] [--no-browser]] [--name <label>] [--channel stable|nightly|dev] [--data-dir <dir>] [--relay-url <url>]
-  ui       [--port <n>] [--host <addr>] [--no-browser] [--data-dir <dir>] [--relay-url <url>] [--name <label>] [--channel stable|nightly|dev]
+  run      [--ui [--port <n>] [--host <addr>] [--allow-host <name>]... [--no-browser]] [--name <label>] [--channel stable|nightly|dev] [--data-dir <dir>] [--relay-url <url>]
+  ui       [--port <n>] [--host <addr>] [--allow-host <name>]... [--no-browser] [--data-dir <dir>] [--relay-url <url>] [--name <label>] [--channel stable|nightly|dev]
   status   [--json] [--data-dir <dir>] [--relay-url <url>]
   project  add <folder> [--data-dir <dir>]
   project  clone <repository-url> <parent-folder> [--data-dir <dir>]
@@ -74,8 +84,8 @@ export function parse(argv: string[]) {
     strict: true,
   });
   const ui = command === "ui" || values["ui"] === true;
-  if (command === "run" && !ui && ["port", "host", "no-browser"].some((key) => key in values))
-    throw new Error("--port, --host and --no-browser require cerium-host run --ui.");
+  if (command === "run" && !ui && ["port", "host", "allow-host", "no-browser"].some((key) => key in values))
+    throw new Error("--port, --host, --allow-host and --no-browser require cerium-host run --ui.");
   if (values["follow"] === true && action !== "logs")
     throw new Error("--follow is only supported with cerium-host service logs.");
   const string = (key: keyof typeof definitions) => {
@@ -103,15 +113,23 @@ export function parse(argv: string[]) {
   const port = string("port");
   if (port !== undefined && (!/^\d+$/.test(port) || Number(port) > 65535))
     throw new Error("--port must be an integer between 0 and 65535.");
-  let host = string("host") ?? "127.0.0.1";
-  if (host.startsWith("[") && host.endsWith("]") && isIP(host.slice(1, -1)) === 6) host = host.slice(1, -1);
-  if (
-    host.includes("%") ||
-    (!isIP(host) &&
-      (host.length > 253 ||
-        !host.split(".").every((label) => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(label))))
-  )
-    throw new Error("--host must be an IP address or hostname.");
+  const address = (value: string, flag: string) => {
+    let host = value;
+    if (host.startsWith("[") && host.endsWith("]") && isIP(host.slice(1, -1)) === 6) host = host.slice(1, -1);
+    if (
+      host.includes("%") ||
+      (!isIP(host) &&
+        (host.length > 253 ||
+          !host.split(".").every((label) => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(label))))
+    )
+      throw new Error(`${flag} must be an IP address or hostname.`);
+    return host;
+  };
+  const host = address(string("host") ?? "127.0.0.1", "--host");
+  const allowHosts = ((values["allow-host"] as string[] | undefined) ?? [])
+    .flatMap((value) => value.split(","))
+    .map((value) => address(value.trim(), "--allow-host"))
+    .map((value) => (isIP(value) === 6 ? `[${value}]` : value));
   if (
     channel &&
     !oneOf<Channel>(command === "update" ? ["stable", "nightly"] : ["stable", "nightly", "dev"], channel)
@@ -131,6 +149,7 @@ export function parse(argv: string[]) {
     command,
     ui,
     host,
+    allowHosts,
     port: port === undefined ? undefined : Number(port),
     action: oneOf(actions, action) ? action : undefined,
     dataDirectory,

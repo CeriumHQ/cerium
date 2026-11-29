@@ -16,6 +16,7 @@ import {
   savedStatus,
   terminalLines,
 } from "@cerium/backend/headless";
+import { isLoopbackName } from "@cerium/backend/loopback";
 import { fileVault } from "@cerium/backend/vault";
 import { serviceInstalled } from "./service.ts";
 
@@ -54,6 +55,18 @@ export function manualLogin(noBrowser: boolean, env: NodeJS.ProcessEnv, platform
     Boolean(env["SSH_CONNECTION"] || env["SSH_TTY"] || env["SSH_CLIENT"]) ||
     (platform === "linux" && !env["DISPLAY"] && !env["WAYLAND_DISPLAY"])
   );
+}
+
+/**
+ * Over SSH, how to reach a loopback-only UI from the computer in front of the user: a browser there
+ * can't open this machine's 127.0.0.1 without a tunnel.
+ */
+export function tunnelHint(url: string, env: NodeJS.ProcessEnv) {
+  if (!(env["SSH_CONNECTION"] || env["SSH_TTY"] || env["SSH_CLIENT"])) return undefined;
+  const { hostname, port } = new URL(url);
+  if (!isLoopbackName(hostname)) return undefined;
+  const at = port || "80";
+  return `From your own computer, tunnel it first, then open the URL there:\n\n  ssh -L ${at}:${hostname}:${at} <this machine>\n`;
 }
 
 export function openBrowser(url: string) {

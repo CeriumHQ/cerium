@@ -1,4 +1,4 @@
-import { request } from "node:http";
+import { createServer, request } from "node:http";
 
 import { LINK_CALLBACK_PATH, randomToken } from "@cerium/protocol";
 import { assert, describe, it } from "@effect/vitest";
@@ -49,6 +49,40 @@ describe("the loopback handoff", () => {
         404,
       );
       assert.isTrue(Option.isNone(yield* listening.next.pipe(Effect.timeoutOption(50))));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("takes the code under any loopback name and port, as through a tunnel", () =>
+    Effect.gen(function* () {
+      const listening = yield* loopbackHandoff.listen({ returnTo });
+      const port = listening.callback!.port;
+      const response = yield* get(port, `${LINK_CALLBACK_PATH}?link=${link}&code=${code}`, "localhost:9");
+      assert.strictEqual(response.status, 302);
+      assert.deepStrictEqual(yield* listening.next, { link, code });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("waits for a restarting backend to let go of the port a link named", () =>
+    Effect.gen(function* () {
+      const port = yield* Effect.scoped(
+        loopbackHandoff.listen({ returnTo }).pipe(Effect.map((listening) => listening.callback!.port)),
+      );
+      const holder = createServer().listen(port, "127.0.0.1");
+      yield* Effect.promise(() => new Promise((resolve) => holder.once("listening", resolve)));
+      setTimeout(() => holder.close(), 400);
+      const again = yield* loopbackHandoff.listen({ callback: { port }, returnTo });
+      assert.strictEqual(again.callback?.port, port);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live("says which port another app took when it never frees", () =>
+    Effect.gen(function* () {
+      const holder = createServer().listen(0, "127.0.0.1");
+      yield* Effect.promise(() => new Promise((resolve) => holder.once("listening", resolve)));
+      const port = (holder.address() as { port: number }).port;
+      const error = yield* loopbackHandoff.listen({ callback: { port }, returnTo }).pipe(Effect.flip);
+      holder.close();
+      assert.include(error.message, `port ${port}`);
     }).pipe(Effect.scoped),
   );
 

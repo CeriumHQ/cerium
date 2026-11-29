@@ -113,7 +113,9 @@ async function main() {
     const announce = async () => {
       if (!ui) return;
       console.log(`Cerium UI ready at ${ui.url}`);
-      const { manualLogin, openBrowser } = await import("./account.ts");
+      const { manualLogin, openBrowser, tunnelHint } = await import("./account.ts");
+      const hint = tunnelHint(ui.url, process.env);
+      if (hint) console.log(hint);
       if (!manualLogin(args.noBrowser, process.env, process.platform)) openBrowser(ui.url);
     };
     if (attach && ui) {
