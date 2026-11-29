@@ -2,8 +2,8 @@ import { AssistantName, type AccountId } from "@cerium/protocol";
 import { Option, Schema } from "effect";
 
 // Signing assistants in. An assistant reaches the relay's MCP endpoint with an OAuth 2.1 access
-// token, as MCP's authorization spec has it: it finds the relay's metadata, registers itself (or
-// names a client metadata document), sends the user to `/oauth/authorize` with a PKCE challenge,
+// token, as MCP's authorization spec has it: it finds the relay's metadata, registers itself,
+// sends the user to `/oauth/authorize` with a PKCE challenge,
 // and redeems the code the user's approval hands it at `/oauth/token`. The user approves on the
 // relay's own page, signed in with Clerk; the grant lives in their account's object, which keeps
 // only hashes of its code and tokens. Every token names its account and grant, so the Worker knows
@@ -49,7 +49,7 @@ export const authorizationServer = (origin: string) => ({
   grant_types_supported: ["authorization_code", "refresh_token"],
   code_challenge_methods_supported: ["S256"],
   token_endpoint_auth_methods_supported: ["none"],
-  client_id_metadata_document_supported: true,
+  client_id_metadata_document_supported: false,
 });
 
 // ---- Tokens ---------------------------------------------------------------------------------
@@ -112,11 +112,11 @@ const VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/;
 /** An S256 challenge: base64url of a SHA-256, 43 characters. */
 export const CHALLENGE = /^[A-Za-z0-9_-]{43}$/;
 
-/** Whether `verifier` is the one the S256 `challenge` was made from. */
-export const verifiesChallenge = async (verifier: string, challenge: string): Promise<boolean> => {
-  if (!VERIFIER.test(verifier)) return false;
+/** The S256 challenge for a well-formed verifier. */
+export const challengeForVerifier = async (verifier: string): Promise<string | undefined> => {
+  if (!VERIFIER.test(verifier)) return undefined;
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-  return base64url(new Uint8Array(digest)) === challenge;
+  return base64url(new Uint8Array(digest));
 };
 
 // ---- Clients --------------------------------------------------------------------------------
@@ -205,8 +205,11 @@ const REGISTERED = "cer-client.";
 const encodeClient = (name: string, redirectUris: ReadonlyArray<string>) =>
   `${REGISTERED}${base64url(new TextEncoder().encode(JSON.stringify({ n: name, r: redirectUris })))}`;
 
-const decodeClient = (clientId: string): Client | undefined => {
-  if (!clientId.startsWith(REGISTERED)) return undefined;
+// Allows five maximum-length redirect URIs even after JSON escaping and base64url encoding.
+const MAX_CLIENT_ID_LENGTH = 32 * 1024;
+
+export const resolveClient = (clientId: string): Client | undefined => {
+  if (clientId.length > MAX_CLIENT_ID_LENGTH || !clientId.startsWith(REGISTERED)) return undefined;
   try {
     const json = atob(clientId.slice(REGISTERED.length).replaceAll("-", "+").replaceAll("_", "/"));
     const { n, r } = JSON.parse(new TextDecoder().decode(Uint8Array.from(json, (c) => c.charCodeAt(0))));
@@ -220,7 +223,7 @@ const decodeClient = (clientId: string): Client | undefined => {
   }
 };
 
-/** A client's metadata, as a registration (RFC 7591) or a client metadata document gives it. */
+/** A client's metadata, as a registration (RFC 7591) gives it. */
 const readMetadata = (body: unknown): { name: string; redirectUris: ReadonlyArray<string> } | string => {
   if (typeof body !== "object" || body === null) return "The registration isn't a JSON object.";
   const { client_name: name, redirect_uris: uris } = body as Record<string, unknown>;
@@ -247,41 +250,29 @@ export const registerClient = (body: unknown) => {
   };
 };
 
-/** A client metadata document is a small JSON file; anything bigger isn't one. */
-const MAX_METADATA_BYTES = 16 * 1024;
-
-/**
- * The client `clientId` names: a registered one, or one whose id is the `https:` URL of its client
- * metadata document, which is fetched and must name itself by that URL.
- */
-export const resolveClient = async (
-  clientId: string,
-  fetcher: typeof fetch = fetch,
-): Promise<Client | undefined> => {
-  const registered = decodeClient(clientId);
-  if (registered !== undefined) return registered;
-  let url: URL;
+/** Read at most 32 KiB of registration metadata, including when it arrives in chunks. */
+export const readRegistration = async (request: Pick<Request, "body">): Promise<unknown> => {
+  const reader = request.body?.getReader();
+  if (!reader) return undefined;
+  const limit = 32 * 1024;
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
   try {
-    url = new URL(clientId);
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) return JSON.parse(text + decoder.decode());
+      bytes += value.byteLength;
+      if (bytes > limit) {
+        await reader.cancel();
+        return undefined;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
   } catch {
     return undefined;
-  }
-  if (url.protocol !== "https:" || url.pathname === "/" || url.hash !== "") return undefined;
-  try {
-    const response = await fetcher(url, {
-      headers: { Accept: "application/json" },
-      redirect: "error",
-      signal: AbortSignal.timeout(5_000),
-    });
-    if (!response.ok) return undefined;
-    const text = await response.text();
-    if (text.length > MAX_METADATA_BYTES) return undefined;
-    const body: unknown = JSON.parse(text);
-    if ((body as { client_id?: unknown }).client_id !== clientId) return undefined;
-    const metadata = readMetadata(body);
-    return typeof metadata === "string" ? undefined : { id: clientId, ...metadata };
-  } catch {
-    return undefined;
+  } finally {
+    reader.releaseLock();
   }
 };
 
@@ -315,14 +306,10 @@ export const redirectTo = (
 };
 
 /** Reads an authorization request: the approval page's query, or what it posts back. */
-export const readAuthorize = async (
-  params: URLSearchParams,
-  issuer: string,
-  fetcher: typeof fetch = fetch,
-): Promise<AuthorizeOutcome> => {
+export const readAuthorize = (params: URLSearchParams, issuer: string): AuthorizeOutcome => {
   const clientId = params.get("client_id");
   if (clientId === null || clientId === "") return { refused: "The app didn't say who it is." };
-  const client = await resolveClient(clientId, fetcher);
+  const client = resolveClient(clientId);
   if (client === undefined)
     return { refused: "Cerium doesn't recognise this app. Connect Cerium again from the app." };
   const redirectUri =

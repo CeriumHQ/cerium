@@ -39,6 +39,7 @@ import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import { Option, Schema } from "effect";
 
 import migrations from "../migrations/migrations.js";
+import { exchangeAssistantToken } from "./assistantTokens.ts";
 import { leftBehind, stateFor, type DeviceRow } from "./devices.ts";
 import { vapidKeys, type Env } from "./env.ts";
 import { refusedSocket, signOut } from "./http.ts";
@@ -60,18 +61,7 @@ import {
   type Presence,
   type PushRow,
 } from "./notify.ts";
-import {
-  ACCESS_TTL_S,
-  CODE_TTL_MS,
-  formatToken,
-  oauthError,
-  SCOPE,
-  siteOf,
-  verifiesChallenge,
-  type GrantToken,
-  type OAuthError,
-  type Tokens,
-} from "./oauth.ts";
+import { CODE_TTL_MS, siteOf, type GrantToken, type OAuthError, type Tokens } from "./oauth.ts";
 import * as tables from "./schema.ts";
 import {
   accountDraftsJson,
@@ -1045,31 +1035,6 @@ export class Account extends DurableObject<Env> {
     return token;
   }
 
-  /** Fresh tokens for a grant, which replace any it had. */
-  private async issue(accountId: AccountId, grantId: string): Promise<Tokens> {
-    const access = { accountId, grantId, secret: randomToken(32) };
-    const refresh = { accountId, grantId, secret: randomToken(32) };
-    this.db
-      .update(tables.assistants)
-      .set({
-        accessHash: await hashSecret(access.secret),
-        accessExpiresAt: Date.now() + ACCESS_TTL_S * 1000,
-        refreshHash: await hashSecret(refresh.secret),
-        codeHash: null,
-        codeChallenge: null,
-        codeExpiresAt: null,
-      })
-      .where(eq(tables.assistants.id, grantId))
-      .run();
-    return {
-      access_token: formatToken("access", access),
-      token_type: "Bearer",
-      expires_in: ACCESS_TTL_S,
-      refresh_token: formatToken("refresh", refresh),
-      scope: SCOPE,
-    };
-  }
-
   private grant(grantId: string) {
     return this.db.select().from(tables.assistants).where(eq(tables.assistants.id, grantId)).get();
   }
@@ -1081,35 +1046,12 @@ export class Account extends DurableObject<Env> {
     redirectUri: string | undefined,
     verifier: string,
   ): Promise<Tokens | OAuthError> {
-    const row = this.grant(code.grantId);
-    const invalid = oauthError("invalid_grant", "That code isn't valid, or was used or expired already.");
-    if (row === undefined || row.codeHash === null || row.codeChallenge === null) return invalid;
-    if ((row.codeExpiresAt ?? 0) < Date.now() || (await hashSecret(code.secret)) !== row.codeHash)
-      return invalid;
-    if (row.clientId !== clientId)
-      return oauthError("invalid_grant", "That code was issued to another client.");
-    if (redirectUri !== undefined && redirectUri !== row.redirectUri)
-      return oauthError("invalid_grant", "The redirect_uri isn't the one the code was asked with.");
-    if (!(await verifiesChallenge(verifier, row.codeChallenge)))
-      return oauthError("invalid_grant", "The code_verifier doesn't match the code_challenge.");
-    return this.issue(code.accountId, row.id);
+    return exchangeAssistantToken(this.db, code, { kind: "code", clientId, redirectUri, verifier });
   }
 
   /** New tokens for a refresh token, which stops working once used. */
   async refreshAssistant(refresh: GrantToken, clientId: string | undefined): Promise<Tokens | OAuthError> {
-    const row = this.grant(refresh.grantId);
-    if (
-      row === undefined ||
-      row.refreshHash === null ||
-      (await hashSecret(refresh.secret)) !== row.refreshHash
-    )
-      return oauthError(
-        "invalid_grant",
-        "That refresh token isn't valid. Connect Cerium again from the app.",
-      );
-    if (clientId !== undefined && clientId !== row.clientId)
-      return oauthError("invalid_grant", "That refresh token was issued to another client.");
-    return this.issue(refresh.accountId, row.id);
+    return exchangeAssistantToken(this.db, refresh, { kind: "refresh", clientId });
   }
 
   /**

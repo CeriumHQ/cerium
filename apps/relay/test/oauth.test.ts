@@ -1,15 +1,17 @@
 import type { AccountId } from "@cerium/protocol";
-import { describe, expect, it } from "@effect/vitest";
+import { describe, expect, it, vi } from "@effect/vitest";
 
 import {
   allowsRedirect,
+  authorizationServer,
+  challengeForVerifier,
   formatToken,
   isRedirectUri,
   parseToken,
   readAuthorize,
+  readRegistration,
   registerClient,
   resolveClient,
-  verifiesChallenge,
 } from "../src/oauth.ts";
 
 const ISSUER = "https://cerium.example";
@@ -68,9 +70,9 @@ describe("redirect URIs", () => {
 });
 
 describe("registering", () => {
-  it("answers with an id that carries the client, read back without storing it", async () => {
+  it("answers with an id that carries the client, read back without storing it", () => {
     const clientId = registered(["https://grok.example/callback"]);
-    expect(await resolveClient(clientId)).toEqual({
+    expect(resolveClient(clientId)).toEqual({
       id: clientId,
       name: "Grok",
       redirectUris: ["https://grok.example/callback"],
@@ -89,34 +91,41 @@ describe("registering", () => {
     });
   });
 
-  it("doesn't take a tampered id", async () => {
+  it("doesn't take a tampered id", () => {
     const clientId = registered(["https://grok.example/callback"]);
-    expect(await resolveClient(`${clientId.slice(0, -3)}AAA`)).toBeUndefined();
-    expect(await resolveClient("cer-client.bm90IGpzb24")).toBeUndefined();
+    expect(resolveClient(`${clientId.slice(0, -3)}AAA`)).toBeUndefined();
+    expect(resolveClient("cer-client.bm90IGpzb24")).toBeUndefined();
   });
 });
 
-describe("client metadata documents", () => {
-  const url = "https://assistant.example/oauth/client.json";
-  const serving =
-    (body: unknown): typeof fetch =>
-    async () =>
-      new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
-
-  it("reads a client from the document its id is the address of", async () => {
-    const client = await resolveClient(
-      url,
-      serving({ client_id: url, client_name: "Assistant", redirect_uris: ["https://assistant.example/cb"] }),
-    );
-    expect(client).toEqual({ id: url, name: "Assistant", redirectUris: ["https://assistant.example/cb"] });
+describe("client metadata", () => {
+  it("advertises dynamic registration and refuses URL client IDs without a network call", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetcher);
+    expect(authorizationServer(ISSUER)).toMatchObject({
+      registration_endpoint: `${ISSUER}/oauth/register`,
+      client_id_metadata_document_supported: false,
+    });
+    const query = await authorizeQuery("https://assistant.example/oauth/client.json");
+    expect(readAuthorize(query, ISSUER)).toHaveProperty("refused");
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it("refuses a document that names another client", async () => {
-    const other = serving({
-      client_id: "https://elsewhere.example/c.json",
-      redirect_uris: ["https://assistant.example/cb"],
+  it("reads a small registration and cancels an oversized stream at the byte limit", async () => {
+    const metadata = { client_name: "リレー", redirect_uris: ["https://assistant.example/cb"] };
+    expect(await readRegistration(new Response(JSON.stringify(metadata)))).toEqual(metadata);
+    const chunk = new TextEncoder().encode("リ".repeat(4_000));
+    const cancel = vi.fn<() => void>();
+    let remaining = 5;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (remaining-- > 0) controller.enqueue(chunk);
+        else controller.close();
+      },
+      cancel,
     });
-    expect(await resolveClient(url, other)).toBeUndefined();
+    expect(await readRegistration({ body })).toBeUndefined();
+    expect(cancel).toHaveBeenCalledOnce();
   });
 });
 
@@ -135,16 +144,16 @@ describe("tokens", () => {
 describe("PKCE", () => {
   it("verifies the verifier its S256 challenge was made from", async () => {
     const challenge = await challengeOf(VERIFIER);
-    expect(await verifiesChallenge(VERIFIER, challenge)).toBe(true);
-    expect(await verifiesChallenge(`${VERIFIER}x`, challenge)).toBe(false);
-    expect(await verifiesChallenge("short", await challengeOf("short"))).toBe(false);
+    expect(await challengeForVerifier(VERIFIER)).toBe(challenge);
+    expect(await challengeForVerifier(`${VERIFIER}x`)).not.toBe(challenge);
+    expect(await challengeForVerifier("short")).toBeUndefined();
   });
 });
 
 describe("authorizing", () => {
   it("reads a good request", async () => {
     const clientId = registered(["https://grok.example/callback"]);
-    const outcome = await readAuthorize(await authorizeQuery(clientId), ISSUER);
+    const outcome = readAuthorize(await authorizeQuery(clientId), ISSUER);
     expect("ok" in outcome && outcome.ok).toMatchObject({
       redirectUri: "https://grok.example/callback",
       state: "xyz",
@@ -154,7 +163,7 @@ describe("authorizing", () => {
 
   it("sends nobody to a redirect URI the client didn't register", async () => {
     const clientId = registered(["https://grok.example/callback"]);
-    const outcome = await readAuthorize(
+    const outcome = readAuthorize(
       await authorizeQuery(clientId, { redirect_uri: "https://evil.example/steal" }),
       ISSUER,
     );
@@ -162,16 +171,13 @@ describe("authorizing", () => {
   });
 
   it("refuses an unknown client without redirecting", async () => {
-    const outcome = await readAuthorize(await authorizeQuery("who-knows"), ISSUER);
+    const outcome = readAuthorize(await authorizeQuery("who-knows"), ISSUER);
     expect(outcome).toHaveProperty("refused");
   });
 
   it("sends the user back with an error when PKCE is missing", async () => {
     const clientId = registered(["https://grok.example/callback"]);
-    const outcome = await readAuthorize(
-      await authorizeQuery(clientId, { code_challenge_method: "plain" }),
-      ISSUER,
-    );
+    const outcome = readAuthorize(await authorizeQuery(clientId, { code_challenge_method: "plain" }), ISSUER);
     expect("redirect" in outcome).toBe(true);
     if (!("redirect" in outcome)) return;
     const back = new URL(outcome.redirect);
@@ -185,7 +191,7 @@ describe("authorizing", () => {
     const clientId = registered(["https://grok.example/callback"]);
     const query = await authorizeQuery(clientId);
     query.delete("redirect_uri");
-    const outcome = await readAuthorize(query, ISSUER);
+    const outcome = readAuthorize(query, ISSUER);
     expect("ok" in outcome && outcome.ok.redirectUri).toBe("https://grok.example/callback");
   });
 });

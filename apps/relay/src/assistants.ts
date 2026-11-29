@@ -16,6 +16,7 @@ import {
   PROTECTED_RESOURCE_PATH,
   protectedResource,
   readAuthorize,
+  readRegistration,
   redirectTo,
   registerClient,
   siteOf,
@@ -147,7 +148,7 @@ const mcp = async (request: Request, env: Env): Promise<Response> => {
 /** `GET /oauth/authorize`: the approval page, or straight back to the assistant with an error. */
 const authorize = async (request: Request, env: Env): Promise<Response> => {
   const url = new URL(request.url);
-  const outcome = await readAuthorize(url.searchParams, env.PUBLIC_ORIGIN);
+  const outcome = readAuthorize(url.searchParams, env.PUBLIC_ORIGIN);
   if ("redirect" in outcome) return Response.redirect(outcome.redirect, 302);
   // The page reads the request from its own address and asks what it's about.
   const page = await env.ASSETS.fetch(new Request(new URL("/assistant", url), { headers: request.headers }));
@@ -168,7 +169,7 @@ export const assistantApproval = async (
 ): Promise<Response> => {
   const url = new URL(request.url);
   if (action === "client" && request.method === "GET") {
-    const outcome = await readAuthorize(url.searchParams, env.PUBLIC_ORIGIN);
+    const outcome = readAuthorize(url.searchParams, env.PUBLIC_ORIGIN);
     if ("refused" in outcome) return refuse(400, outcome.refused);
     if ("redirect" in outcome) return json({ next: outcome.redirect });
     const { client, redirectUri, state } = outcome.ok;
@@ -188,7 +189,7 @@ export const assistantApproval = async (
     const body: unknown = await request.json().catch(() => undefined);
     const query = (body as { request?: unknown } | undefined)?.request;
     if (typeof query !== "string") return refuse(400, "That approval isn't one the relay understands.");
-    const outcome = await readAuthorize(new URLSearchParams(query), env.PUBLIC_ORIGIN);
+    const outcome = readAuthorize(new URLSearchParams(query), env.PUBLIC_ORIGIN);
     if ("refused" in outcome) return refuse(400, outcome.refused);
     if ("redirect" in outcome) return json({ next: outcome.redirect });
     const { client, redirectUri, codeChallenge, state } = outcome.ok;
@@ -230,8 +231,7 @@ export const assistantRoute = async (request: Request, env: Env): Promise<Respon
   if (pathname === OAUTH_PATHS.authorize && request.method === "GET") return authorize(request, env);
   if (pathname === OAUTH_PATHS.token && request.method === "POST") return token(request, env);
   if (pathname === OAUTH_PATHS.register && request.method === "POST") {
-    const body: unknown = await request.json().catch(() => undefined);
-    const registered = registerClient(body);
+    const registered = registerClient(await readRegistration(request));
     return withCors(json(registered, "error" in registered ? 400 : 201));
   }
   return withCors(refuse(404, "Not found."));
