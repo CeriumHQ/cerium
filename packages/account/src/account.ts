@@ -83,7 +83,11 @@ export const DEFAULT_RELAY_URL = "https://cerium.nonlooped.xyz";
  * to a desktop, and `RelayLost`
  * when this device's connection to the relay drops, which ends every channel it carried.
  */
-export type RelayEvent = TunnelMessage | SyncNotice | AssistantNotice | { readonly _tag: "RelayLost" };
+export type RelayEvent =
+  | TunnelMessage
+  | (SyncNotice & { readonly accountId?: string })
+  | AssistantNotice
+  | { readonly _tag: "RelayLost" };
 
 export interface AccountOptions {
   /** The relay, e.g. `https://cerium.nonlooped.xyz`. */
@@ -321,7 +325,8 @@ export class Account extends Context.Service<
           response.json.pipe(
             Effect.orElseSucceed(() => ({})),
             Effect.flatMap((body) => {
-              const message = (body as { message?: unknown }).message;
+              const message =
+                typeof body === "object" && body !== null && "message" in body ? body.message : undefined;
               const retryAfter = response.status === 429 ? retryAfterOf(response) : undefined;
               return Effect.fail(
                 new AccountError({
@@ -474,7 +479,12 @@ export class Account extends Context.Service<
                   }
                   if (message._tag === "SignedOut") return yield* new SignedOff({ reason: message.reason });
                   if (message._tag !== "State") {
-                    yield* PubSub.publish(tunnelEvents, message);
+                    yield* PubSub.publish(
+                      tunnelEvents,
+                      message._tag === "AccountThreads"
+                        ? { ...message, accountId: credential.accountId }
+                        : message,
+                    );
                     continue;
                   }
                   yield* SubscriptionRef.set(state, {
@@ -760,8 +770,12 @@ export class Account extends Context.Service<
           const found = readSaved(saved.success);
           // A sign-in for another relay (a development one, say) can't be used here.
           if (found === undefined || found.relayUrl !== relay) yield* forget();
-          else if (!("_tag" in found)) yield* start(found);
-          else if (found.link.expiresAt > Date.now()) yield* resumeLink(found);
+          else if (!("_tag" in found)) {
+            const credential = parseCredential(found.credential);
+            if (credential?.accountId === found.account.id && credential.deviceId === found.deviceId)
+              yield* start(found);
+            else yield* forget(signedOffMessage.invalid);
+          } else if (found.link.expiresAt > Date.now()) yield* resumeLink(found);
           else yield* forget();
         }
 

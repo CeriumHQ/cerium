@@ -15,6 +15,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
@@ -29,9 +30,12 @@ import {
   settingsAtom,
   summaryEventsAtom,
   threadEventsAtom,
+  webAccountIdAtom,
 } from "../backend/atoms.ts";
 import { connectionAtom, reconnectNow } from "../backend/client.ts";
 import { machineAtom } from "../backend/machine.ts";
+import { WEB } from "../backend/target.ts";
+import { historyKey, readThreadHistory, saveThreadHistory } from "../web/threadHistory.ts";
 import { leadOf, modelLabel, toAgentSummaries, toThreadSummary } from "../backend/view.ts";
 import { KeptViews, useKeptHidden, useKeptResult } from "../components/KeptViews.tsx";
 import { Reveal } from "../components/Reveal.tsx";
@@ -876,7 +880,35 @@ function LeadTranscript({
   readonly sameModel: (a: string, b: string) => boolean;
 }) {
   const hidden = useKeptHidden();
-  const history = AsyncResult.getOrElse(useKeptResult(eventsAtom), () => emptyHistory);
+  const accountId = useAtomValue(webAccountIdAtom);
+  const machine = useAtomValue(machineAtom);
+  const home = props.searchCloudKey?.split(":", 1)[0] ?? machine?.id;
+  const key =
+    WEB && accountId && home && props.threadId ? historyKey(accountId, home, props.threadId) : undefined;
+  const current = AsyncResult.getOrElse(useKeptResult(eventsAtom), () => undefined);
+  const settled = current?.settled;
+  const received = current !== undefined && (current.loadError === undefined || current.settled.length > 0);
+  const kept = useMemo(() => {
+    const events = key === undefined || received ? undefined : readThreadHistory(key);
+    if (!events) return undefined;
+    const log = new ThreadLog();
+    log.add(events);
+    return log.state();
+  }, [key, received]);
+  useEffect(() => {
+    if (hidden || key === undefined || settled === undefined || !received) return;
+    const write = () => saveThreadHistory(key, settled);
+    const timer = setTimeout(write, 250);
+    const onHide = () => {
+      if (document.visibilityState === "hidden") write();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, [hidden, key, settled, received]);
+  const history = (received ? current : (kept ?? current)) ?? emptyHistory;
   const leadHistory = history.agents.get(lead) ?? emptyAgent;
   const [projection] = useState(() => new IncrementalTranscript());
   const transcript = projection.project(leadHistory.events, leadHistory.generation, sameModel);

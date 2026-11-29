@@ -3,6 +3,7 @@ import { describe, expect, it } from "@effect/vitest";
 
 import {
   cachedThreadsOf,
+  canOpenWorkspace,
   decodeCached,
   encodeCached,
   newestThreads,
@@ -52,6 +53,21 @@ describe("the web client's kept threads", () => {
     expect(decodeCached(null)).toBeUndefined();
     expect(decodeCached("not json")).toBeUndefined();
     expect(decodeCached(JSON.stringify({ account: "acct" }))).toBeUndefined();
+  });
+
+  it("opens a restored session before the relay only with that account's previously listed device", () => {
+    const kept = { ...cached(threads(1)), devices: [{ id: "phone", name: "Phone" }] };
+    const account = signedIn("acct");
+    if (account._tag !== "SignedIn") throw new Error("Expected a signed-in fixture");
+    expect(canOpenWorkspace(account, kept)).toBe(true);
+    expect(canOpenWorkspace({ ...account, connection: "offline" }, kept)).toBe(true);
+    expect(canOpenWorkspace({ ...account, connection: "online" }, kept)).toBe(false);
+    expect(canOpenWorkspace(account, cached(threads(1)))).toBe(false);
+    expect(canOpenWorkspace(account, undefined)).toBe(false);
+    expect(canOpenWorkspace(signedIn("other"), kept)).toBe(false);
+    expect(canOpenWorkspace({ _tag: "SignedOut", error: "Removed" }, kept)).toBe(false);
+    expect(canOpenWorkspace({ _tag: "SigningIn", url: "", expiresAt: 1 }, kept)).toBe(false);
+    expect(canOpenWorkspace(undefined, kept)).toBe(false);
   });
 
   it("show only to the account they're of", () => {

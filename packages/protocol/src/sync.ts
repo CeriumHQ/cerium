@@ -54,6 +54,8 @@ export type ReadEntry = typeof ReadEntry.Type;
 
 /** Every thread of the account and what has been seen of them, as a device knows them. */
 export const AccountThreads = Schema.Struct({
+  /** Set by the receiving device once its relay sends a full snapshot, even an empty one. */
+  accountId: Schema.optionalKey(Schema.String),
   threads: AccountThreadList,
   read: Schema.Array(ReadEntry),
 });

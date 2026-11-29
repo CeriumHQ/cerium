@@ -32,6 +32,7 @@ import { remember, stored } from "../lib/storage.ts";
 import { Backend, BackendUnreachable, connectionAtom, connectionEpochAtom, LocalBackend } from "./client.ts";
 import { machineAtom, machineKey, type DrivenMachine } from "./machine.ts";
 import { fillGap, jumpThrough, type Gap } from "./deepJump.ts";
+import { WEB } from "./target.ts";
 import { byTime, inHistoryWindow, ThreadLog } from "./threadLog.ts";
 
 /** Live feeds end when the connection drops; this picks them back up once it returns. */
@@ -334,6 +335,18 @@ export const accountAtom = LocalBackend.runtime.atom(
   ),
 );
 
+/** The owner of account-scoped web history. Roster changes keep the same identity. */
+export const webAccountIdAtom = Atom.make((get) => {
+  if (!WEB) return undefined;
+  const account = AsyncResult.getOrElse(get(accountAtom), () => undefined);
+  return account?._tag === "SignedIn" ? account.account.id : undefined;
+});
+
+const webRelayOnlineAtom = Atom.make((get) => {
+  const account = AsyncResult.getOrElse(get(accountAtom), () => undefined);
+  return account?._tag === "SignedIn" && account.connection === "online";
+});
+
 /**
  * Every thread of the account, on whichever machine, and what was seen of them on any
  * device. Empty while signed out.
@@ -396,6 +409,11 @@ export const cloudHistoryAtom = Atom.family((key: string) => {
   const threadId = key.slice(split + 1) as ThreadId;
   return LocalBackend.runtime
     .atom((get) => {
+      // Retry a cloud read made offline as soon as the page reconnects.
+      if (WEB) {
+        get(webAccountIdAtom);
+        get(webRelayOnlineAtom);
+      }
       const log = new ThreadLog();
       let before: number | undefined;
       let more = true;
@@ -606,7 +624,8 @@ export const threadEventsAtom = Atom.family((threadId: ThreadId) =>
   Backend.runtime.atom((get) => {
     const machine = get(machineAtom);
     const scoped = get(scopedEventsSupportedAtom);
-    const cache = get(threadHistoryCache(machineKey(threadId, machine)));
+    const key = machineKey(threadId, machine);
+    const cache = get(threadHistoryCache(WEB ? JSON.stringify([get(webAccountIdAtom), key]) : key));
     const { log } = cache;
     let pageRevision = 0;
     let loadError: string | undefined;

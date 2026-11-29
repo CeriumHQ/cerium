@@ -38,7 +38,7 @@ import { type ThreadSummary } from "../features/threads/model.ts";
 import { type HarnessIndicator } from "../features/threads/Sidebar.tsx";
 import { isNonThreadKey } from "../features/tabs/tabKinds.ts";
 import { useMatchingBuild } from "../web/builds.ts";
-import { cachedThreads, cachedThreadsOf, useThreadsCache } from "../web/cache.ts";
+import { LaunchInbox, useThreadsCache } from "../web/cache.ts";
 import { tappedMachine } from "../web/push.ts";
 import { useLaunched } from "./launch.ts";
 import { useBackendFailure } from "../features/crash/BackendFailureNotice.tsx";
@@ -89,13 +89,9 @@ export function useWorkspaceThreads({
     _tag: "SignedOut",
   }));
   const relayThreads = AsyncResult.getOrElse(useAtomValue(accountThreadsAtom), () => noThreads);
-  // The web client shows the threads it kept last time until the relay's arrive: the atom's first
-  // value is its empty stand-in, and anything after it, or anything at all, is the relay's.
-  const [standIn] = useState(relayThreads);
-  const heard = relayThreads !== standIn || standIn.threads.length > 0 || standIn.read.length > 0;
-  const [kept] = useState(() => (WEB ? cachedThreads() : undefined));
-  const cached = heard ? undefined : cachedThreadsOf(kept, account);
-  const accountThreads = cached?.threads ?? relayThreads;
+  const heard = account._tag === "SignedIn" && relayThreads.accountId === account.account.id;
+  const kept = useContext(LaunchInbox);
+  const accountThreads = WEB && !heard ? (kept?.threads ?? noThreads) : relayThreads;
   useThreadsCache({
     enabled: WEB,
     account,
@@ -109,9 +105,7 @@ export function useWorkspaceThreads({
   const drivenId = driven?.id ?? thisComputer;
   const deviceOf = (id: string) => devices.find((device) => device.id === id);
   const nameOf = (id: string) =>
-    deviceOf(id)?.name ??
-    cachedThreadsOf(kept, account)?.devices.find((device) => device.id === id)?.name ??
-    "another computer";
+    deviceOf(id)?.name ?? kept?.devices.find((device) => device.id === id)?.name ?? "another computer";
   // Until the driven machine answers, or while it can't, its threads read from the copy too.
   const elsewhere = accountThreads.threads.filter(
     (each) =>

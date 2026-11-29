@@ -3,7 +3,7 @@ import type { AccountState } from "@cerium/protocol";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { LogIn } from "lucide-react";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 
 import { useLaunched } from "../app/launch.ts";
 import { accountAtom, cancelSignIn, signIn } from "../backend/atoms.ts";
@@ -11,7 +11,7 @@ import { openSignIn } from "../backend/signIn.ts";
 import { WEB } from "../backend/target.ts";
 import { CeriumBrand } from "../components/CeriumBrand.tsx";
 import { InfoTip } from "../components/ui/InfoTip.tsx";
-import { thisDevice } from "../features/account/model.ts";
+import { cachedThreads, cachedThreadsOf, canOpenWorkspace, LaunchInbox } from "./cache.ts";
 
 // What the web client shows before it may drive anything: signing in, and connecting to the account
 // for the first time. Signed out it has nothing to show. It's a page of Cerium's website as much as
@@ -23,14 +23,22 @@ const messageOf = (error: unknown) =>
     ? error.message
     : "Something went wrong. Try again.";
 
-/** The web client's window once the relay has answered for this device; until then, the way there. */
+/** Opens a recognized device's workspace from its cache or the relay's current roster. */
 export function WebGate({ children }: { children: ReactNode }) {
   const result = useAtomValue(accountAtom);
   const account = AsyncResult.isSuccess(result) ? result.value : undefined;
-  const admitted = account?._tag === "SignedIn" && thisDevice(account) !== undefined;
+  const owner = account?._tag === "SignedIn" ? account.account.id : undefined;
+  const kept = useMemo(() => (WEB && owner !== undefined ? cachedThreads() : undefined), [owner]);
+  const admitted = canOpenWorkspace(account, kept);
   // Signing in shows once the account is known; past it, the window says when it's ready.
   useLaunched(WEB && account !== undefined && !admitted);
-  if (!WEB || admitted) return children;
+  if (!WEB) return children;
+  if (admitted && account)
+    return (
+      <LaunchInbox key={owner} value={cachedThreadsOf(kept, account)}>
+        {children}
+      </LaunchInbox>
+    );
   return (
     <main
       data-gate=""

@@ -31,7 +31,11 @@ const decodeEvents = Schema.decodeUnknownEffect(UiEvents);
 export const applyNotice = (current: AccountThreads, event: RelayEvent): AccountThreads => {
   switch (event._tag) {
     case "AccountThreads":
-      return { threads: event.threads, read: event.read };
+      return {
+        ...(event.accountId === undefined ? {} : { accountId: event.accountId }),
+        threads: event.threads,
+        read: event.read,
+      };
     case "ThreadsChanged": {
       const key = (machine: string, threadId: string) => `${machine}:${threadId}`;
       const gone = new Set(event.removed.map(({ machine, threadId }) => key(machine, threadId)));

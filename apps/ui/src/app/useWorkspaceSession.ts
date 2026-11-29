@@ -1,6 +1,6 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 
 import { machineKey } from "../backend/machine.ts";
 import { savedProjectsAtom } from "../backend/projects.ts";
@@ -9,6 +9,7 @@ import { draftModeOf, draftStartAtom, isNewDraftKey } from "../features/composer
 import { followShown, isSplit, singlePane, type Panes } from "../features/split/model.ts";
 import { commitFileOfKey, fileOfKey } from "../features/viewer/model.ts";
 import { remember, stored } from "../lib/storage.ts";
+import { LaunchInbox } from "../web/cache.ts";
 import type { AppMode } from "./mode.ts";
 import { freshBlank, restoredSession } from "./session.ts";
 
@@ -35,11 +36,22 @@ export function useWorkspaceSession({
   // Compared on its own line: the React Compiler skips a component whose ternary tests an optional chain.
   const sameMachine = session?.machine === driven?.id;
   const resumed = sameMachine ? session : undefined;
+  const inbox = useContext(LaunchInbox);
+  const cachedOpen =
+    driven === undefined &&
+    session?.open !== undefined &&
+    inbox?.threads.threads.some(
+      ({ machine, overview }) => machine === session.machine && overview.thread.id === session.open,
+    )
+      ? session.open
+      : undefined;
   const [resumePending, setResumePending] = useState(() => session !== undefined && resumed === undefined);
   /** Which sidebar list is shown (Home vs. Chat); open tabs and panes are unified across both. */
   const [mode, setMode] = useState<AppMode>(() => solo?.mode ?? session?.mode ?? "work");
   /** The open thread, file, PR/issue, or draft key; none means the blank new-thread draft. */
-  const [openThread, setOpenThread] = useState<string | undefined>(() => solo?.id ?? resumed?.open);
+  const [openThread, setOpenThread] = useState<string | undefined>(
+    () => solo?.id ?? resumed?.open ?? cachedOpen,
+  );
   /** The fallback blank draft key: once written into, "New thread" / "New chat" starts another. */
   const [blank, setBlank] = useState(
     () => resumed?.blank ?? freshBlank(solo?.mode ?? session?.mode ?? "work"),
@@ -47,7 +59,9 @@ export function useWorkspaceSession({
   /** How the main area is split into panes, once split; the open item is the focused pane's. */
   const [storedPanes, setStoredPanes] = useState<Panes | undefined>(() => resumed?.panes);
   /** The narrow window's pane: the threads, or the open (or new) thread. */
-  const [pane, setPane] = useState<"list" | "main">(() => resumed?.pane ?? "list");
+  const [pane, setPane] = useState<"list" | "main">(
+    () => resumed?.pane ?? (cachedOpen ? session?.pane : undefined) ?? "list",
+  );
   const folderKey = machineKey(FOLDER_KEY, driven);
   const [folder, setFolder] = useState(() => stored(folderKey));
   // Switching machines starts afresh there: its last folder, and no thread open from the other one.

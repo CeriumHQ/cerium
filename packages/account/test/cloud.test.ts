@@ -20,6 +20,12 @@ describe("the account's threads", () => {
     read: [{ threadId: "a" as ThreadId, seenAt: 5 }],
   };
 
+  it("identifies the relay's full snapshot, even when it clears the cached inbox", () => {
+    const full = applyNotice(start, { _tag: "AccountThreads", accountId: "owner", threads: [], read: [] });
+    expect(full).toEqual({ accountId: "owner", threads: [], read: [] });
+    expect(applyNotice(full, { _tag: "ReadChanged", entries: [] }).accountId).toBe("owner");
+    expect(applyNotice(full, { _tag: "ThreadsChanged", threads: [], removed: [] }).accountId).toBe("owner");
+  });
   it("replace changed threads and drop removed ones", () => {
     const next = applyNotice(start, {
       _tag: "ThreadsChanged",

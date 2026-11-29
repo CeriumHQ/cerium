@@ -1,6 +1,8 @@
 import { AccountThreads, type AccountState } from "@cerium/protocol";
 import { Option, Schema } from "effect";
-import { useEffect, useEffectEvent } from "react";
+import { createContext, useEffect, useEffectEvent } from "react";
+
+import { HISTORY_KEY } from "./threadHistory.ts";
 
 // The web client's last look at the account's threads, kept in the browser's storage for the relay's
 // origin, so the Home Screen app shows them the moment it opens while its relay connection and the
@@ -29,6 +31,9 @@ const Cached = Schema.fromJsonString(
 );
 export type CachedThreads = typeof Cached.Type;
 
+/** The inbox admitted for this workspace on launch. */
+export const LaunchInbox = createContext<CachedThreads | undefined>(undefined);
+
 const decode = Schema.decodeUnknownOption(Cached);
 const encode = Schema.encodeOption(Cached);
 
@@ -39,7 +44,7 @@ export const newestThreads = (threads: AccountThreads, kept = THREADS_KEPT): Acc
     .toSorted((a, b) => b.overview.thread.updatedAt - a.overview.thread.updatedAt)
     .slice(0, kept);
   const ids = new Set<string>(newest.map((each) => each.overview.thread.id));
-  return { threads: newest, read: threads.read.filter((entry) => ids.has(entry.threadId)) };
+  return { ...threads, threads: newest, read: threads.read.filter((entry) => ids.has(entry.threadId)) };
 };
 
 /** The copy as text, or none when it can't be written down. */
@@ -64,6 +69,14 @@ export const cachedThreadsOf = (cached: CachedThreads | undefined, account: Acco
   cached !== undefined && account._tag === "SignedIn" && account.account.id === cached.account
     ? cached
     : undefined;
+
+/** A restored sign-in may open its cache while the first relay roster is on its way. */
+export const canOpenWorkspace = (account: AccountState | undefined, cached: CachedThreads | undefined) =>
+  account?._tag === "SignedIn" &&
+  (account.devices.some((device) => device.id === account.deviceId) ||
+    (account.connection !== "online" &&
+      account.devices.length === 0 &&
+      cachedThreadsOf(cached, account)?.devices.some((device) => device.id === account.deviceId) === true));
 
 /** Whether there is a copy to show at once: the launch screen needn't wait for the relay. */
 export const hasCachedThreads = () => {
@@ -94,6 +107,7 @@ const save = (cached: CachedThreads) => {
 export const forgetCachedThreads = () => {
   try {
     localStorage.removeItem(CACHE_KEY);
+    localStorage.removeItem(HISTORY_KEY);
   } catch {
     // Nothing kept to forget.
   }
@@ -116,7 +130,7 @@ export function useThreadsCache(options: {
   const accountId = account._tag === "SignedIn" ? account.account.id : undefined;
   const signedOut = accountKnown && account._tag === "SignedOut";
   const write = useEffectEvent(() => {
-    if (account._tag !== "SignedIn") return;
+    if (account._tag !== "SignedIn" || threads.accountId !== account.account.id) return;
     // The threads can come before the relay lists the devices: the names kept last time stay.
     const devices =
       account.devices.length > 0
