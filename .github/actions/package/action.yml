@@ -346,9 +346,10 @@ runs:
               echo "::error::The Fedora container didn't start."
               exit 1
             fi
-            docker exec -e CERIUM_SMOKE_LOCALE fedora bash -euo pipefail -c '
+            # shellcheck disable=SC2016 # HOST_UID expands inside the container's bash.
+            docker exec -e CERIUM_SMOKE_LOCALE -e HOST_UID="$(id -u)" fedora bash -euo pipefail -c '
               dnf install -y -q /desktop/out/cerium-*.rpm
-              useradd -m user
+              useradd -o -m -u "$HOST_UID" user
               su user -c "LANGUAGE=fr xvfb-run -a cerium --smoke-test=/smoke-test"' || {
               status=$?
               cat "$RUNNER_TEMP/smoke-test/rpm/smoke-test.log" 2>/dev/null || echo "The app wrote no report."
