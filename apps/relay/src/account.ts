@@ -35,7 +35,7 @@ import {
   type ThreadOverview,
 } from "@cerium/protocol";
 import { DurableObject } from "cloudflare:workers";
-import { and, asc, desc, eq, isNotNull, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNotNull, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
 import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import { Option, Schema } from "effect";
@@ -43,7 +43,7 @@ import { Option, Schema } from "effect";
 import { directory } from "./admission.ts";
 import migrations from "../migrations/migrations.js";
 import { exchangeAssistantToken } from "./assistantTokens.ts";
-import { leftBehind, sendState, stateFor, type DeviceRow } from "./devices.ts";
+import { leftBehind, stateSender, type DeviceRow } from "./devices.ts";
 import { vapidKeys, type Env } from "./env.ts";
 import { refusedSocket, signOut } from "./http.ts";
 import {
@@ -73,6 +73,7 @@ import {
   appendBatch,
   cloudHistorySlice,
   eventUploadRows,
+  historyStream,
   withArchivedState,
 } from "./sync.ts";
 import { forgetMachineRead, forgetRead, saveOverview } from "./threadRows.ts";
@@ -418,7 +419,7 @@ export class Account extends DurableObject<Env> {
     machine: DeviceId,
     threadId: ThreadId,
     page?: { readonly before?: number; readonly state?: CloudThreadStateView },
-  ): Promise<Outcome | string> {
+  ): Promise<Outcome | string | ReadableStream<Uint8Array>> {
     const reader = this.row(credential.deviceId);
     if (reader === undefined || !(await this.verify(reader, credential))) {
       return refused(401, "This device isn't signed in to the account.");
@@ -449,17 +450,34 @@ export class Account extends DurableObject<Env> {
       if (batch === undefined) return JSON.stringify({ events: [], more: false });
       return JSON.stringify(cloudHistorySlice(batch, page.before));
     }
-    const batches = this.db
-      .select({ events: tables.eventBatches.events })
-      .from(tables.eventBatches)
-      .where(this.batchesOf(machine, threadId))
-      .orderBy(asc(tables.eventBatches.start))
-      .all();
-    // The batches are JSON arrays already; joining them avoids parsing every event here.
-    return `[${batches
-      .map(({ events }) => events.slice(1, -1))
-      .filter((inner) => inner !== "")
-      .join(",")}]`;
+    // Older clients read the whole thread at once. Stream it an upload at a time, up to the events
+    // stored when it was asked for: what is appended meanwhile isn't part of this reading.
+    const through =
+      this.db
+        .select({ events: tables.threads.events })
+        .from(tables.threads)
+        .where(this.threadOf(machine, threadId))
+        .get()?.events ?? 0;
+    let after = -1;
+    return historyStream(() => {
+      if (after >= through) return undefined;
+      const batch = this.db
+        .select({ start: tables.eventBatches.start, events: tables.eventBatches.events })
+        .from(tables.eventBatches)
+        .where(
+          and(
+            this.batchesOf(machine, threadId),
+            gt(tables.eventBatches.start, after),
+            lt(tables.eventBatches.start, through),
+          ),
+        )
+        .orderBy(asc(tables.eventBatches.start))
+        .limit(1)
+        .get();
+      if (batch === undefined) return undefined;
+      after = batch.start;
+      return batch.events;
+    });
   }
 
   /** A desktop keeping its threads' copy current, or a device saying what was seen. */
@@ -978,13 +996,15 @@ export class Account extends DurableObject<Env> {
     );
     const attached = this.live(closing);
     const online = new Set(attached.map(({ attachment }) => attachment.deviceId));
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const sendTo = stateSender(rows, online, profile, notifications);
     for (const { socket, attachment } of attached) {
-      const self = rows.find((row) => row.id === attachment.deviceId);
+      const self = byId.get(attachment.deviceId);
       if (self === undefined) {
         signOut(socket, "removed");
         continue;
       }
-      sendState(socket, stateFor(self, rows, online, profile, attachment.connection, notifications));
+      sendTo(socket, self, attachment.connection);
     }
   }
 

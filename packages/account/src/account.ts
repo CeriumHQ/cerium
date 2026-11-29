@@ -15,6 +15,7 @@ import {
   hashSecret,
   LinkCallback,
   LINK_CALLBACK_PATH,
+  isLoopbackName,
   LinkCode,
   LinkHandoffMode,
   parseCredential,
@@ -175,14 +176,17 @@ type Pending = typeof Pending.Type;
 
 const isLinkCode = Schema.is(LinkCode);
 
-/** A terminal may receive either the displayed code or a loopback address from an older link. */
+/**
+ * What the user entered for a sign-in: the code a manual link's page displayed, or the loopback
+ * address a page sent the browser to, with or without its scheme, as an address bar copies it.
+ */
 const pastedCode = (line: string, pending: Pending): string | undefined => {
   const input = line.trim();
   if (pending.handoff === "manual" && isLinkCode(input)) return input;
-  const url = URL.parse(input);
+  const url = URL.parse(/^[a-z][a-z\d+.-]*:\/\//i.test(input) ? input : `http://${input}`);
   if (
     url?.protocol !== "http:" ||
-    url.hostname !== "127.0.0.1" ||
+    !isLoopbackName(url.hostname) ||
     url.pathname !== LINK_CALLBACK_PATH ||
     url.searchParams.get("link") !== pending.link.id
   )
@@ -190,6 +194,12 @@ const pastedCode = (line: string, pending: Pending): string | undefined => {
   const code = url.searchParams.get("code");
   return isLinkCode(code) ? code : undefined;
 };
+
+/** The sign-in waiting on a code, and how to hand it one. */
+interface Awaiting {
+  readonly pending: Pending;
+  readonly submitted: Deferred.Deferred<string>;
+}
 
 const SavedJson = Schema.fromJsonString(Schema.Union([Linked, Pending]));
 
@@ -275,6 +285,11 @@ export class Account extends Context.Service<
     /** Starts signing in; the user confirms at the returned page in their browser. */
     readonly signIn: Effect.Effect<{ readonly url: string }, AccountError>;
     readonly cancelSignIn: Effect.Effect<void>;
+    /**
+     * Hands the sign-in under way what the user entered: the code its page showed, or the address
+     * the page sent the browser to. Fails while nothing waits for one, or when it's neither.
+     */
+    readonly submitCode: (input: string) => Effect.Effect<void, AccountError>;
     /** Removes this device from the account and forgets its sign-in. */
     readonly signOut: Effect.Effect<void, AccountError>;
     rename(deviceId: DeviceId, name: string): Effect.Effect<void, AccountError>;
@@ -631,17 +646,31 @@ export class Account extends Context.Service<
 
         // ---- Signing in ----------------------------------------------------------------------
 
+        let awaiting: Awaiting | undefined;
+
         /**
-         * Waits for the page to hand over this link's code once the user confirms, claims the link
-         * with it, then saves the sign-in and connects.
+         * Waits for the page to hand over this link's code once the user confirms, or for the user
+         * to enter it (`submitCode`), claims the link with it, then saves the sign-in and connects.
          */
-        const waitForBrowser = (pending: Pending, next: Effect.Effect<HandedCode | string>) =>
+        const waitForBrowser = (
+          pending: Pending,
+          next: Effect.Effect<HandedCode | string>,
+          started?: Deferred.Deferred<{ readonly url: string }, AccountError>,
+        ) =>
           Effect.gen(function* () {
             const { link, secret } = pending;
+            const submitted = yield* Deferred.make<string>();
+            const waiting: Awaiting = { pending, submitted };
+            awaiting = waiting;
             // Codes for other links, which a page someone else sent the user might bring, are no use.
             const handed = yield* Effect.gen(function* () {
+              yield* signingIn(pending);
+              if (started !== undefined) yield* Deferred.succeed(started, { url: link.url });
               while (true) {
-                const got = yield* next;
+                const got = yield* Effect.race(
+                  next,
+                  Deferred.await(submitted).pipe(Effect.map((code) => ({ link: link.id, code }))),
+                );
                 if (typeof got === "string") {
                   if (options.handoff?.mode === "manual") {
                     const code = pastedCode(got, pending);
@@ -649,7 +678,14 @@ export class Account extends Context.Service<
                   }
                 } else if (got.link === link.id) return got.code;
               }
-            }).pipe(Effect.timeoutOption(Math.max(0, link.expiresAt - Date.now())));
+            }).pipe(
+              Effect.timeoutOption(Math.max(0, link.expiresAt - Date.now())),
+              Effect.ensuring(
+                Effect.sync(() => {
+                  if (awaiting === waiting) awaiting = undefined;
+                }),
+              ),
+            );
             if (Option.isNone(handed))
               return yield* forget("The sign-in wasn't confirmed in time. Try again.");
             while (Date.now() < link.expiresAt) {
@@ -688,6 +724,24 @@ export class Account extends Context.Service<
             yield* forget("The sign-in couldn't be finished. Try again.");
           });
 
+        /** What the user enters in the UI or CLI goes to the link waiting on it, if any. */
+        const submitCode = (input: string) =>
+          Effect.gen(function* () {
+            const waiting = awaiting;
+            if (waiting === undefined || (yield* SubscriptionRef.get(state))._tag !== "SigningIn")
+              return yield* new AccountError({ message: "This device isn't waiting for a sign-in code." });
+            const code = pastedCode(input, waiting.pending);
+            if (code === undefined)
+              return yield* new AccountError({
+                message:
+                  waiting.pending.handoff === "manual"
+                    ? "That doesn't look like the confirmation code. Copy it from the sign-in page."
+                    : "That isn't the address the sign-in page sent your browser to.",
+              });
+            if (!(yield* Deferred.succeed(waiting.submitted, code)))
+              return yield* new AccountError({ message: "A sign-in code was already submitted." });
+          });
+
         const { handoff } = options;
         const noHandoff = new AccountError({ message: "This device can't sign in to Cerium." });
         /** Where the page goes once it handed a desktop its code: back to say how it went. */
@@ -698,6 +752,7 @@ export class Account extends Context.Service<
             _tag: "SigningIn",
             url: pending.link.url,
             expiresAt: pending.link.expiresAt,
+            ...(pending.handoff === "manual" ? { handoff: "manual" as const } : {}),
           });
 
         /** Waits for the browser again on a link a reload or restart found. */
@@ -756,9 +811,7 @@ export class Account extends Context.Service<
               };
               // Best effort: without it, the sign-in still finishes unless this device restarts first.
               yield* save(pending).pipe(Effect.ignore);
-              yield* signingIn(pending);
-              yield* Deferred.succeed(started, { url: link.url });
-              return yield* waitForBrowser(pending, listening.next);
+              return yield* waitForBrowser(pending, listening.next, started);
             }).pipe(
               Effect.catch((error: AccountError) => Deferred.fail(started, error).pipe(Effect.asVoid)),
               // Cancelled before the link was made, the caller hears so; done, this does nothing.
@@ -928,6 +981,7 @@ export class Account extends Context.Service<
           changes: SubscriptionRef.changes(state),
           signIn,
           cancelSignIn,
+          submitCode,
           signOut,
           rename: (deviceId, name) => deviceRequest(HttpClientRequest.patch, deviceId, { name }),
           remove: (deviceId) =>

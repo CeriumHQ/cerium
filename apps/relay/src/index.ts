@@ -146,7 +146,7 @@ const route = async (request: Request, env: Env): Promise<Response> => {
           ? undefined
           : { ...(page.after === undefined ? {} : { before: page.after }) },
     );
-    return typeof events === "string"
+    return typeof events === "string" || events instanceof ReadableStream
       ? new Response(events, {
           headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
         })

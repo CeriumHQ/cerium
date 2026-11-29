@@ -10,6 +10,7 @@ export * from "./hub.ts";
 export * from "./ids.ts";
 export * from "./images.ts";
 export * from "./imports.ts";
+export * from "./loopback.ts";
 export * from "./models.ts";
 export * from "./orchestration.ts";
 export * from "./overviews.ts";

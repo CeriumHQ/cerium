@@ -8,6 +8,7 @@ import {
   LINK_CALLBACK_PATH,
   LinkCode,
   LinkId,
+  isLoopbackName,
   type AccountState,
 } from "@cerium/protocol";
 import { Effect, Layer, Option, Queue, Schema, Stream } from "effect";
@@ -25,6 +26,8 @@ export interface HeadlessFlags {
   readonly status: boolean;
   readonly headless: boolean;
   readonly name?: string;
+  /** What the user runs to sign this machine in, as `cerium-host login`; `--sign-in` otherwise. */
+  readonly signInCommand?: string;
 }
 
 export const headlessFlags = (argv: ReadonlyArray<string>): HeadlessFlags => {
@@ -32,7 +35,12 @@ export const headlessFlags = (argv: ReadonlyArray<string>): HeadlessFlags => {
     .find((arg) => arg.startsWith("--name="))
     ?.slice("--name=".length)
     .trim();
+  const signInCommand = argv
+    .find((arg) => arg.startsWith("--sign-in-command="))
+    ?.slice("--sign-in-command=".length)
+    .trim();
   return {
+    ...(signInCommand ? { signInCommand } : {}),
     signIn: argv.includes("--sign-in"),
     status: argv.includes("--status"),
     headless: argv.includes("--headless"),
@@ -56,6 +64,8 @@ export interface DescribeOptions {
   readonly paste?: boolean;
   /** The relay displays a code for this terminal. */
   readonly manual?: boolean;
+  /** What the user runs to sign in; `--sign-in` otherwise. */
+  readonly signInCommand?: string | undefined;
 }
 
 /** How the account stands, as the terminal says it. */
@@ -63,7 +73,7 @@ export const describeAccount = (state: AccountState, options: DescribeOptions): 
   switch (state._tag) {
     case "SignedOut":
       return state.error === undefined
-        ? `Not signed in. Run with --sign-in to link ${options.deviceName} to your account.`
+        ? `Not signed in. ${options.signInCommand === undefined ? "Run with --sign-in" : `Run ${options.signInCommand}`} to link ${options.deviceName} to your account.`
         : `Not signed in. ${state.error}`;
     case "SigningIn":
       return [
@@ -95,15 +105,19 @@ const isCode = Schema.is(LinkCode);
 
 /** The code in the address the sign-in page sent the browser to, pasted into the terminal. */
 export const pastedCode = (line: string): HandedCode | undefined => {
-  let url: URL;
-  try {
-    url = new URL(line.trim());
-  } catch {
-    return undefined;
-  }
+  const input = line.trim();
+  // An address bar may copy the address without its scheme.
+  const url = URL.parse(/^[a-z][a-z\d+.-]*:\/\//i.test(input) ? input : `http://${input}`);
+  if (!url) return undefined;
   const link = url.searchParams.get("link");
   const code = url.searchParams.get("code");
-  return url.pathname === LINK_CALLBACK_PATH && isLinkId(link) && isCode(code) ? { link, code } : undefined;
+  return url.protocol === "http:" &&
+    isLoopbackName(url.hostname) &&
+    url.pathname === LINK_CALLBACK_PATH &&
+    isLinkId(link) &&
+    isCode(code)
+    ? { link, code }
+    : undefined;
 };
 
 /**

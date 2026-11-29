@@ -35,6 +35,8 @@ cerium-host run --ui --data-dir ~/.cerium-work --name Work
 
 `run --ui` always starts its own foreground host and requires an available data directory. Both commands accept `--port`, `--host`, `--allow-host`, `--no-browser`, `--data-dir`, `--relay-url`, `--name`, and `--channel stable|nightly|dev`. The last three host settings take effect when starting a backend. Use `--host <addr>` to bind another interface. Keep the default loopback address when forwarding over SSH (`ssh -L 4317:127.0.0.1:4317 <host>`); any local port works, and so does `localhost` in place of `127.0.0.1`. SSH and headless Linux sessions print the URL and this tunnel for you. To protect against DNS rebinding, the UI answers only to loopback names, the address it listens on, and names you add with `--allow-host <name>` (repeatable or comma-separated), such as `--host 0.0.0.0 --allow-host mybox.local`.
 
+Behind an HTTPS reverse proxy, pass its browser-facing origin, for example `--allow-host https://mybox.example`. Have the proxy preserve the `Host` header and forward WebSocket upgrades. Open the proxy URL Cerium prints.
+
 ## Connect from other devices
 
 To link the host to your Cerium account and start the background service, run
@@ -74,7 +76,7 @@ cerium-host logout --data-dir ~/.cerium-host
 
 While the headless host runs, it asks the operating system to keep the machine awake. On Linux this requires systemd-logind and permission to take an inhibitor. Stopping the host releases the request.
 
-Stop the host before changing its saved account, then start it again. Use the same data directory for sign-in and the daemon. The default is `~/.cerium`. Install and run under your own user account. Linux uses a systemd user unit and requests lingering for startup at boot. macOS uses a per-user LaunchAgent and Windows uses a scheduled task at user logon. Both need a signed-in OS session. Run the foreground command under your container's supervisor for a container installation.
+Use the same data directory for sign-in and the daemon. The default is `~/.cerium`. You can run `login` or `logout` without stopping an up-to-date host, or enter the confirmation code under **Settings → Account** in the host's local browser UI. Install and run under your own user account. Linux uses a systemd user unit and requests lingering for startup at boot. macOS uses a per-user LaunchAgent and Windows uses a scheduled task at user logon. Both need a signed-in OS session. Run the foreground command under your container's supervisor for a container installation.
 
 `cerium-host update --check` checks GitHub Releases. `cerium-host update` verifies the archive digest, activates the new version and restarts an installed service. A manually started foreground process picks up the release the next time it starts. Use `--channel nightly` or select a specific release with `--version`. When the standalone launcher supervises the host, you can also check and apply an update from a connected Cerium device in Settings → Updates. Hosts running without a launcher show the terminal update instructions there. The host restarts after its agents finish and you confirm the update. Run `cerium-host --help` for the full command list.
 

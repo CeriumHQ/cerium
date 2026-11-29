@@ -8,6 +8,7 @@ All notable changes to Cerium are recorded here. The format follows
 
 ### Added
 
+- Add an existing folder or clone a repository on the selected remote computer from the project picker, or use `cerium-host project add` and `cerium-host project clone`.
 - Threads created on another computer can now be archived, restored, and deleted from any signed-in device even while that computer is offline; actions update the cloud copy immediately and sync down to the owning computer when it reconnects.
 - New work threads can start with **No project**, running from the selected computer's home directory.
 - `cerium-host ui` (and `cerium-host run --ui`) serves the full Cerium workspace locally in your browser on `127.0.0.1` with no cloud account and no Electron installer—attaching automatically to a running local daemon or starting one on demand, protected by a one-time bootstrap token and `SameSite=Strict` session cookie.
@@ -16,10 +17,20 @@ All notable changes to Cerium are recorded here. The format follows
 
 ### Changed
 
+- The website, privacy policy, and device-link screen now explain which thread data the relay stores and what it can read during a remote session.
+- New Remote MCP client authorizations use dynamic registration. The relay resolves client IDs locally and atomically consumes authorization codes and refresh tokens.
 - Long conversations now load earlier history automatically as you scroll up and keep off-screen items virtualized with height-matched spacers in both directions, replacing the manual "Show earlier messages" and "Show later messages" buttons. History pages align on complete lead turns so threads no longer open mid-turn, scroll position stays anchored without snapping back to the bottom, and loaded history no longer replays entrance animations.
 
 ### Fixed
 
+- Returning web devices can open a cached inbox and recent conversations while offline. Queued replies drain across threads and computers from the inbox, and a brief return to the app tolerates a slow relay response.
+- Signing out clears account-owned drafts, tasks, queued messages, and cached threads. Stale tabs cannot write into a later account’s workspace. Upgrades discard unsent workspace data whose owner cannot be established.
+- Remote sync measures complete frames in UTF-8, pages large snapshots, and splits stored event batches. Reconnecting hosts skip unchanged thread overviews. An oversized tunnel message closes only its channel.
+- Device links use a bounded set of relay objects, and the device sign-in page blocks embedding. Remote video playback, seeking, and downloads use bounded transfers with compatible hosts.
+- Headless hosts request sleep prevention and offer remote updates only when a supervisor can restart them. Hosts check their relay connection after resume and network changes.
+- The web client loads Clerk avatars, retries transient build-list failures, and exposes the selected host’s General and Remote MCP settings.
+- A running headless host can sign in from the CLI or its local browser UI without restarting. The local UI also accepts explicitly allowed HTTPS reverse proxies.
+- The desktop app shows why a remote connection failed, rather than only that the computer could not be reached.
 - Bulk action notes (for example when threads are skipped because agents are still working) now display above the bulk bar instead of being hidden while skipped threads remain selected.
 - GitHub Copilot's fast mode is offered as a speed. Copilot has no speed switch of its own: a model's fast mode sits in its model picker as a model of its own, named with `-fast` (`claude-opus-4.8-fast`, in preview since June). The catalog now folds each `-fast` row into its model's speeds, so the model menu offers Standard and Fast for it, a speed picked mid-thread switches the session's model id, and the roster can pin it. Before, the fast row showed as a separate model and picking Fast was never offered.
 

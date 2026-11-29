@@ -2,7 +2,7 @@ import { type ThreadId } from "@cerium/protocol";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { useEffect, useEffectEvent, useState } from "react";
 
-import { reconnectNow } from "../backend/client.ts";
+import { connectionProblemAtom, reconnectNow } from "../backend/client.ts";
 import { machineAtom } from "../backend/machine.ts";
 import { saveProject } from "../backend/projects.ts";
 import { WEB } from "../backend/target.ts";
@@ -357,10 +357,11 @@ export function Workspace() {
   const cloudHome =
     cloudSelected === undefined || cloudSelected.machine === drivenId ? undefined : cloudSelected.machine;
   const cloudDevice = cloudHome === undefined ? undefined : deviceOf(cloudHome);
+  const problem = useAtomValue(connectionProblemAtom);
   const connectionStatus = connectionStatusOf({
     connection,
     driven,
-    presence: drivenDevice && !drivenDevice.online ? presenceLabel(drivenDevice) : undefined,
+    presence: drivenDevice && !drivenDevice.online ? presenceLabel(drivenDevice) : problem,
     cloud:
       cloudHome === undefined
         ? undefined

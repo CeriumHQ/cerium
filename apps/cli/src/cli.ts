@@ -42,9 +42,7 @@ async function main() {
       const current = status(args.dataDirectory, relayUrl, true);
       console.log("Cerium Host service installed and started.");
       if (!current.signedIn) {
-        console.warn(
-          "Note: this host is not signed in yet. Run cerium-host service stop, cerium-host login, and cerium-host service start to link your account.",
-        );
+        console.warn("Note: this host is not signed in yet. Run cerium-host login to link your account.");
       } else {
         console.log("Check status with cerium-host status, or follow logs with cerium-host service logs -f.");
       }
@@ -113,6 +111,7 @@ async function main() {
     const announce = async () => {
       if (!ui) return;
       console.log(`Cerium UI ready at ${ui.url}`);
+      for (const url of ui.proxied) console.log(`Through your proxy: ${url}`);
       const { manualLogin, openBrowser, tunnelHint } = await import("./account.ts");
       const hint = tunnelHint(ui.url, process.env);
       if (hint) console.log(hint);
@@ -141,7 +140,14 @@ async function main() {
       const fd = log ? openSync(log, "a", 0o600) : undefined;
       const backend = fork(
         join(root, "dist", "backend.mjs"),
-        [...flags, "--headless", `--app-version=${version}`, `--migrations-dir=${join(root, "migrations")}`],
+        [
+          ...flags,
+          "--headless",
+          // Signed out, it says how to sign in while it runs.
+          "--sign-in-command=cerium-host login",
+          `--app-version=${version}`,
+          `--migrations-dir=${join(root, "migrations")}`,
+        ],
         {
           execArgv: [],
           stdio: ["inherit", fd ?? "inherit", fd ?? "inherit", "ipc"],

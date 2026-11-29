@@ -101,3 +101,32 @@ export const sendState = (socket: RelayWriter, state: Extract<RelayMessage, { _t
   }
   send(socket, { ...header, devices: last });
 };
+
+/**
+ * Sends each connected socket the account's state, mapping and serializing the roster once for all
+ * of them: only `self` and `connection` differ between sockets. The text is what `JSON.stringify`
+ * makes of `stateFor`'s message; a roster too large for one frame takes `sendState`'s split.
+ */
+export const stateSender = (
+  rows: ReadonlyArray<DeviceRow>,
+  online: ReadonlySet<string>,
+  account: AccountProfile,
+  notifications?: ReadonlyMap<string, ReadonlyArray<NotificationKind>>,
+) => {
+  const devices = rows.map((row) => toDeviceInfo(row, online.has(row.id), notifications?.get(row.id)));
+  const head = `{"_tag":"State","account":${JSON.stringify(account)},"self":`;
+  const tail = `,"devices":${JSON.stringify(devices)}}`;
+  return (socket: RelayWriter, self: DeviceRow, connection?: string): void => {
+    const json = `${head}${JSON.stringify(self.id)}${
+      connection === undefined ? "" : `,"connection":${JSON.stringify(connection)}`
+    }${tail}`;
+    if (sendJson(socket, json)) return;
+    sendState(socket, {
+      _tag: "State",
+      account,
+      self: self.id as DeviceId,
+      ...(connection === undefined ? {} : { connection: connection as ConnectionId }),
+      devices,
+    });
+  };
+};

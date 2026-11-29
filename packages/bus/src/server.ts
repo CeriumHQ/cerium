@@ -10,8 +10,25 @@ import { ArtifactPreviewTool } from "./preview.ts";
 import { BUS_PATH, BUS_SERVER_NAME, BusRegistry } from "./registry.ts";
 import { BusToolkit, ChatToolkit, ChildToolkit, BusToolkitHandlers } from "./tools.ts";
 
+/**
+ * The subprotocol a route answers its request's WebSocket upgrade with, by the request, when the
+ * client offered it; otherwise the first the client offered, as `ws` does on its own.
+ */
+export const upgradeProtocol = new WeakMap<object, string>();
+
 /** Loopback only, on a free port: the bus is reachable from this machine's harness processes alone. */
-export const BusHttpServer = NodeHttpServer.layer(createServer, { host: "127.0.0.1", port: 0 });
+export const BusHttpServer = NodeHttpServer.layer(createServer, {
+  host: "127.0.0.1",
+  port: 0,
+  websocket: {
+    handleProtocols: (protocols, request) => {
+      const chosen = upgradeProtocol.get(request);
+      if (chosen !== undefined && protocols.has(chosen)) return chosen;
+      const [first] = protocols;
+      return first ?? false;
+    },
+  },
+});
 
 /** What every session's MCP client is told the server is for, at initialize. */
 const INSTRUCTIONS =

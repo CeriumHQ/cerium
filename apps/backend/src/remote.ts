@@ -7,8 +7,9 @@ import {
   unreachableReason,
   type RelayEvent,
 } from "@cerium/account";
+import { upgradeProtocol } from "@cerium/bus";
 import { DeviceId, FrameJoiner, framePieces, type ChannelId, type TunnelAddress } from "@cerium/protocol";
-import { RPC_TUNNEL } from "@cerium/rpc";
+import { REMOTE_REFUSED_PROTOCOL, RPC_TUNNEL } from "@cerium/rpc";
 import { Effect, Layer, Option, PubSub, Queue, Schema, Semaphore, Stream } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { NetAddress } from "effect/net";
@@ -168,8 +169,8 @@ export const TunnelSocketServer = Layer.effect(
  * `GET /remote?machine=<device>`: this machine's UI driving another machine. The UI speaks its usual
  * RPC over the socket, and each frame goes through a tunnel (`openTunnel`); the socket closes with
  * the tunnel's code and reason when it ends: `CLOSE_UNREACHABLE` when the machine can't be reached
- * and `CLOSE_ENDED` when it ends the channel. The UI's socket opens only once the machine has
- * answered, so an open socket means the machine is there.
+ * and `CLOSE_ENDED` when it ends the channel. The RPC subprotocol opens only once the machine
+ * has answered. The refusal subprotocol carries a close reason without starting RPC.
  */
 const pipe = Effect.gen(function* () {
   const account = yield* Account;
@@ -180,21 +181,28 @@ const pipe = Effect.gen(function* () {
     ),
   );
   if (machine === undefined) return HttpServerResponse.empty({ status: 400 });
-  // A machine that isn't there is refused before the upgrade, so the UI's client backs off instead
-  // of connecting and being closed again and again.
   const state = yield* account.changes.pipe(Stream.runHead, Effect.map(Option.getOrUndefined));
-  const reachable =
-    state?._tag === "SignedIn" &&
-    state.connection === "online" &&
-    state.devices.some((device) => device.id === machine && device.online && device.kind === "desktop");
-  if (!reachable) return HttpServerResponse.text(unreachableReason.offline, { status: 503 });
-  const opened = yield* openTunnel(account, machine, RPC_TUNNEL).pipe(Effect.result);
-  // Says what went wrong (the relay lost, the machine not in the account, too long a frame) rather
-  // than that the machine stayed silent, which is only one of the ways an open fails.
-  if (opened._tag === "Failure")
-    return HttpServerResponse.text(tunnelFailureReason(opened.failure) ?? unreachableReason.silent, {
-      status: 503,
+  const refuse = (reason: string) =>
+    Effect.gen(function* () {
+      const offered = request.headers["sec-websocket-protocol"]?.split(",").map((item) => item.trim());
+      if (!offered?.includes(REMOTE_REFUSED_PROTOCOL))
+        return HttpServerResponse.text(reason, { status: 503 });
+      upgradeProtocol.set(request.source, REMOTE_REFUSED_PROTOCOL);
+      const socket = yield* Effect.orDie(request.upgrade);
+      // Acquiring the reader completes the authenticated upgrade before its close frame is written.
+      yield* socket.reader;
+      const writer = yield* socket.writer;
+      yield* writer.write(new Socket.CloseEvent(CLOSE_UNREACHABLE, reason)).pipe(Effect.ignore);
+      return HttpServerResponse.empty();
     });
+  if (state?._tag !== "SignedIn" || state.connection !== "online")
+    return yield* refuse(unreachableReason.lost);
+  const target = state.devices.find((device) => device.id === machine && device.kind === "desktop");
+  if (!target) return yield* refuse(unreachableReason.forbidden);
+  if (!target.online) return yield* refuse(unreachableReason.offline);
+  const opened = yield* openTunnel(account, machine, RPC_TUNNEL).pipe(Effect.result);
+  if (opened._tag === "Failure")
+    return yield* refuse(tunnelFailureReason(opened.failure) ?? unreachableReason.silent);
 
   const socket = yield* Effect.orDie(request.upgrade);
   const toUi = yield* socket.writer;

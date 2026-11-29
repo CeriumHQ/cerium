@@ -18,6 +18,7 @@ import {
   appendBatch,
   cloudHistorySlice,
   withArchivedState,
+  historyStream,
 } from "../src/sync.ts";
 
 describe("cloud history pages", () => {
@@ -212,5 +213,39 @@ describe("queued archive and unarchive state", () => {
     expect(archived.thread.laterUntil).toBeUndefined();
     const restored = withArchivedState(archived, "unarchive", 600);
     expect(restored.thread.archivedAt).toBeUndefined();
+  });
+});
+
+describe("a whole thread for older clients", () => {
+  const read = async (uploads: ReadonlyArray<string>) => {
+    const queue = [...uploads];
+    let asked = 0;
+    const stream = historyStream(() => {
+      asked++;
+      return queue.shift();
+    });
+    const chunks: Array<string> = [];
+    const decoder = new TextDecoder();
+    for await (const chunk of stream) chunks.push(decoder.decode(chunk));
+    return { text: chunks.join(""), chunks, asked };
+  };
+
+  it("is the same JSON array the joined uploads were, one upload read at a time", async () => {
+    const uploads = ['[{"id":"a"}]', "[]", '[{"id":"b"},{"id":"文🦉"}]', '[{"id":"c"}]'];
+    const { text, chunks, asked } = await read(uploads);
+    const joined = `[${uploads
+      .map((events) => events.slice(1, -1))
+      .filter((inner) => inner !== "")
+      .join(",")}]`;
+    expect(text).toBe(joined);
+    expect(JSON.parse(text)).toEqual([{ id: "a" }, { id: "b" }, { id: "文🦉" }, { id: "c" }]);
+    // The opening bracket, each non-empty upload, then the closing bracket.
+    expect(chunks).toHaveLength(5);
+    expect(asked).toBe(uploads.length + 1);
+  });
+
+  it("is an empty array for a thread with no uploads, or only empty ones", async () => {
+    expect((await read([])).text).toBe("[]");
+    expect((await read(["[]", "[]"])).text).toBe("[]");
   });
 });

@@ -86,6 +86,36 @@ export function* accountThreadsJson(
   for (const entries of reads) yield JSON.stringify({ _tag: "ReadChanged", entries });
 }
 
+/**
+ * A whole thread's events as the one JSON array older clients read, written as it's read: each
+ * stored upload is already a JSON array, so only its brackets go. `next` gives the uploads in order,
+ * one at a time, so the relay holds one upload in memory instead of the whole thread.
+ */
+export const historyStream = (next: () => string | undefined): ReadableStream<Uint8Array> => {
+  const encoder = new TextEncoder();
+  let first = true;
+  let open = false;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (!open) {
+        open = true;
+        controller.enqueue(encoder.encode("["));
+        return;
+      }
+      // An empty upload adds nothing; keep reading until there is something to send or no more.
+      for (let events = next(); events !== undefined; events = next()) {
+        const inner = events.slice(1, -1);
+        if (inner === "") continue;
+        controller.enqueue(encoder.encode(first ? inner : `,${inner}`));
+        first = false;
+        return;
+      }
+      controller.enqueue(encoder.encode("]"));
+      controller.close();
+    },
+  });
+};
+
 type DraftRow = { readonly key: string; readonly updatedAt: number; readonly draft: string | null };
 type TaskRow = { readonly id: string; readonly updatedAt: number; readonly task: string | null };
 

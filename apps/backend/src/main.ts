@@ -183,6 +183,7 @@ const serve = Effect.gen(function* () {
             deviceName: device.name,
             paste: !headless.headless && process.stdin.isTTY === true,
             manual: headless.headless,
+            signInCommand: headless.signInCommand,
           },
           port: () => signInPort,
         })

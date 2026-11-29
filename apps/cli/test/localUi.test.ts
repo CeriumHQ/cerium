@@ -103,6 +103,33 @@ describe("local browser UI", () => {
       allowing.close();
     }
   });
+  it("serves an allowed reverse proxy's HTTPS origin and keeps its requests same-origin", async () => {
+    const proxied = await start(0, ["https://box.example"]);
+    try {
+      const at = new URL(proxied.url);
+      const host = "box.example";
+      const entered = await read(at, { host });
+      expect(entered.status).toBe(303);
+      expect(entered.headers["set-cookie"]![0]).toContain("; Secure");
+      const session = entered.headers["set-cookie"]![0]!.split(";")[0]!;
+      const page = await read(new URL("/", at), { host, cookie: session });
+      expect(page.headers["content-security-policy"]).toContain("connect-src 'self' wss://box.example");
+      const api = (origin: string) =>
+        read(new URL("/__cerium/connection", at), {
+          host,
+          cookie: session,
+          origin,
+          "sec-fetch-site": "same-origin",
+        });
+      expect((await api("https://box.example")).status).toBe(503);
+      expect((await api("http://box.example")).status).toBe(403);
+      expect((await api("https://evil.example")).status).toBe(403);
+      expect((await read(at, { host: "box.example:8443" })).status).toBe(403);
+      expect(proxied.proxied).toEqual([`https://box.example/?token=${at.searchParams.get("token")}`]);
+    } finally {
+      proxied.close();
+    }
+  });
   it("serves the SPA, hashed assets and opaque artifact frame with suitable policies", async () => {
     expect(await page("/project/deep/path", { cookie })).toMatchObject({
       status: 200,

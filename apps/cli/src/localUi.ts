@@ -6,7 +6,7 @@ import { createServer, request, STATUS_CODES, type IncomingMessage, type ServerR
 import { isIP, type Socket } from "node:net";
 import { extname, join, relative, sep } from "node:path";
 import { pipeline, type Duplex } from "node:stream";
-import { hostName, isLoopbackName } from "@cerium/backend/loopback";
+import { hostName, isLoopbackName } from "@cerium/protocol";
 import { readRuntimeConnection } from "@cerium/backend/runtime";
 
 const mime: Record<string, string> = {
@@ -92,11 +92,24 @@ export async function startLocalUi(options: {
   dataDirectory: string;
   host: string;
   port: number | undefined;
-  /** Other names a browser may reach the UI by, on any port: a LAN name, a forwarded port's. */
+  /**
+   * Other names a browser may reach the UI by, on any port: a LAN name, a forwarded port's. An
+   * origin, as `https://box.example`, is a reverse proxy's, which passes its own `Host` along.
+   */
   allowHosts?: readonly string[];
 }) {
   const { directory, dataDirectory, host } = options;
-  const allowHosts = new Set((options.allowHosts ?? []).map((name) => hostName(name)));
+  const allowHosts = new Set<string>();
+  /** The origin a browser sees behind each allowed proxy, by the `Host` the proxy passes. */
+  const proxies = new Map<string, string>();
+  for (const entry of options.allowHosts ?? []) {
+    const origin = /^https?:\/\//i.test(entry) ? URL.parse(entry) : null;
+    if (origin) proxies.set(origin.host, origin.origin);
+    else {
+      const name = hostName(entry);
+      if (name !== undefined) allowHosts.add(name);
+    }
+  }
   // Relative build URLs must also resolve from a deep SPA route.
   const index = (await readFile(join(directory, "index.html"), "utf8")).replace(
     "<head>",
@@ -119,6 +132,8 @@ export async function startLocalUi(options: {
     const given = req.headers.host?.toLowerCase();
     const name = hostName(given);
     if (!given || name === undefined) return undefined;
+    const proxied = proxies.get(given);
+    if (proxied !== undefined) return proxied;
     if (isLoopbackName(name) || allowHosts.has(name)) return `http://${given}`;
     const local = req.socket.localAddress?.split("%")[0]?.replace(/^::ffff:(?=\d+\.)/, "");
     const allowed = [publicHost, ...(local ? [local] : [])].map((address) => authority(address, port));
@@ -161,7 +176,7 @@ export async function startLocalUi(options: {
       res.setHeader("Content-Type", "text/plain; charset=utf-8");
       return end(
         403,
-        `Cerium UI doesn't answer to this address. Open the URL cerium-host printed, at ${authority(publicHost, port)}, or start it with --allow-host <name> to reach it by another name.`,
+        `Cerium UI doesn't answer to this address. Open the URL cerium-host printed, at ${authority(publicHost, port)}, or start it with --allow-host <name>, or a proxy's https:// origin, to reach it by another name.`,
       );
     }
     const url = URL.parse(req.url ?? "", origin);
@@ -169,7 +184,10 @@ export async function startLocalUi(options: {
     if (req.method !== "GET" && req.method !== "HEAD") return end(405);
     if (url.pathname === "/" && url.searchParams.has("token")) {
       if (!equal(url.searchParams.get("token"), bootstrap)) return end(401);
-      res.setHeader("Set-Cookie", `${cookieName()}=${session}; HttpOnly; SameSite=Strict; Path=/`);
+      res.setHeader(
+        "Set-Cookie",
+        `${cookieName()}=${session}; HttpOnly; SameSite=Strict; Path=/${origin.startsWith("https:") ? "; Secure" : ""}`,
+      );
       res.setHeader("Location", "/");
       return end(303);
     }
@@ -265,6 +283,8 @@ export async function startLocalUi(options: {
   port = address.port;
   return {
     url: `http://${authority(publicHost, port)}/?token=${bootstrap}`,
+    /** The same, through each allowed proxy. */
+    proxied: [...proxies.values()].map((origin) => `${origin}/?token=${bootstrap}`),
     close: () => {
       server.close();
       for (const socket of sockets) socket.destroy();

@@ -2,10 +2,8 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { AccountError, type HandedCode, type LinkHandoff } from "@cerium/account";
-import { LINK_CALLBACK_PATH, LinkCode, LinkId } from "@cerium/protocol";
+import { LINK_CALLBACK_PATH, LinkCode, LinkId, isLoopbackHost } from "@cerium/protocol";
 import { Effect, Queue, Schedule, Schema } from "effect";
-
-import { isLoopbackHost } from "./loopback.ts";
 
 // How Cerium's sign-in page hands this machine the code that finishes signing in: while it signs in,
 // the backend listens on the loopback address, which the page in this computer's browser reaches

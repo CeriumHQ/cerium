@@ -120,7 +120,9 @@ export const REMOTE_UPDATES_RPC_VERSION = 58;
 export const MOVE_CHAT_TO_WORK_RPC_VERSION = 59;
 export const OPTIONAL_PROJECT_RPC_VERSION = 60;
 export const IMAGE_CHUNKS_RPC_VERSION = 61;
-export const RPC_VERSION = IMAGE_CHUNKS_RPC_VERSION;
+/** `SubmitSignInCode`, and `SigningIn`'s `handoff`: finishing a manual sign-in from the UI or CLI. */
+export const SIGN_IN_CODE_RPC_VERSION = 62;
+export const RPC_VERSION = SIGN_IN_CODE_RPC_VERSION;
 export const SCOPED_EVENTS_RPC_VERSION = 50;
 
 /** Status readers send the provider ids their schema can decode. */
@@ -141,6 +143,16 @@ export const TUNNEL_HELLO = JSON.stringify(RpcMessage.constPing);
 
 /** A partial reply from the machine can answer a pending liveness check while its data keeps arriving. */
 export const RPC_TUNNEL = { hello: TUNNEL_HELLO, progressPong: JSON.stringify(RpcMessage.constPong) };
+
+/**
+ * The subprotocol a desktop's backend answers `/remote` with when it refuses the machine asked
+ * for, then closing the socket with why: a browser can't read a refused handshake's body. Its UI
+ * offers it after `REMOTE_PROTOCOL`, which every backend picks otherwise; one that predates it
+ * refuses before the upgrade, as before.
+ */
+export const REMOTE_REFUSED_PROTOCOL = "cerium.remote-refused";
+/** What `/remote` speaks once open: the UI's RPC, as on its own backend. */
+export const REMOTE_PROTOCOL = "cerium.rpc";
 
 export { CeriumError };
 
@@ -924,6 +936,14 @@ export const DeviceRpcs = RpcGroup.make(
   /** Starts signing this device in; the UI opens `url`, where the user confirms in their browser. */
   Rpc.make("SignIn", { success: Schema.Struct({ url: Schema.String }), error: CeriumError }),
   Rpc.make("CancelSignIn", {}),
+  /**
+   * Hands a sign-in waiting on the user the confirmation code its page showed, or the address an
+   * older page sent the browser to. A wrong code ends the sign-in. Since `SIGN_IN_CODE_RPC_VERSION`.
+   */
+  Rpc.make("SubmitSignInCode", {
+    payload: { input: Schema.String.check(Schema.isMaxLength(4096)) },
+    error: CeriumError,
+  }),
   /** Removes this device from the account and forgets its sign-in. */
   Rpc.make("SignOut", { error: CeriumError }),
   Rpc.make("RenameDevice", { payload: { deviceId: DeviceId, name: DeviceName }, error: CeriumError }),

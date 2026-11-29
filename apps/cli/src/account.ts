@@ -5,7 +5,14 @@ import { Effect, Layer, Option, Schema, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Socket } from "effect/socket";
 import { spawn } from "node:child_process";
-import { acquireDataLock, readRuntimeStatus } from "@cerium/backend/runtime";
+import {
+  acquireDataLock,
+  isDaemonRunning,
+  readRuntimeConnection,
+  readRuntimeStatus,
+} from "@cerium/backend/runtime";
+import { SIGN_IN_CODE_RPC_VERSION } from "@cerium/rpc";
+import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
 import { thisInstallation, thisMachine } from "@cerium/backend/device";
 import {
@@ -16,11 +23,21 @@ import {
   savedStatus,
   terminalLines,
 } from "@cerium/backend/headless";
-import { isLoopbackName } from "@cerium/backend/loopback";
+import { isLoopbackName } from "@cerium/protocol";
 import { fileVault } from "@cerium/backend/vault";
+import { loginThrough, logoutThrough, withDaemon } from "./daemonAccount.ts";
 import { serviceInstalled } from "./service.ts";
 
 const isLinkCode = Schema.is(LinkCode);
+const savedRelay = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ relayUrl: Schema.String })),
+);
+
+function checkSavedRelay(saved: string | undefined, relayUrl: string) {
+  const previous = Option.getOrUndefined(savedRelay(saved));
+  if (previous && previous.relayUrl !== relayUrl.replace(/\/+$/, ""))
+    throw new Error("This data directory belongs to another relay. Use its --relay-url to sign out first.");
+}
 
 export function isValidPastedInput(line: string, manual: boolean) {
   const trimmed = line.trim();
@@ -90,18 +107,56 @@ interface AccountCommandOptions {
   noBrowser: boolean;
 }
 
+/** A host that's starting publishes its connection within moments. */
+async function runningConnection(dataDirectory: string) {
+  const deadline = Date.now() + 10_000;
+  while (true) {
+    const connection = readRuntimeConnection(dataDirectory);
+    if (connection || !isDaemonRunning(dataDirectory) || Date.now() >= deadline) return connection;
+    await delay(100);
+  }
+}
+
 export async function accountCommand(command: "login" | "logout", options: AccountCommandOptions) {
   const runtime = readRuntimeStatus(options.dataDirectory);
   if (runtime) {
+    const stored = readSavedSignIn(join(options.dataDirectory, "account.json"));
+    checkSavedRelay(stored, options.relayUrl);
     if (command === "login") {
-      const saved = savedStatus(readSavedSignIn(join(options.dataDirectory, "account.json")), {
+      const saved = savedStatus(stored, {
         deviceName: runtime.name,
         relayUrl: options.relayUrl,
       });
       if (saved.signedIn) return console.log(saved.text);
     }
+    // The running host signs itself in or out: no restart, and its agents keep working. Hosts
+    // before `SIGN_IN_CODE_RPC_VERSION` can't take a code from here, but any host signs out.
+    const connection = await runningConnection(options.dataDirectory);
+    if (connection && (command === "logout" || connection.rpcVersion >= SIGN_IN_CODE_RPC_VERSION)) {
+      const manual = manualLogin(options.noBrowser, process.env, process.platform);
+      return withDaemon(connection, (client) =>
+        command === "logout"
+          ? logoutThrough(client, console.log)
+          : loginThrough(client, {
+              relayUrl: options.relayUrl,
+              name: options.name,
+              manual,
+              print: console.log,
+              warn: (text) => console.error(text),
+              prompt: () => {
+                if (process.stdin.isTTY) process.stdout.write("> ");
+              },
+              openBrowser,
+              lines: terminalLines,
+              interrupted: (onInterrupt) => {
+                process.once("SIGINT", onInterrupt);
+                return () => process.off("SIGINT", onInterrupt);
+              },
+            }),
+      );
+    }
     throw new Error(
-      `Host PID ${runtime.pid} is using this data directory. Stop the foreground host or run cerium-host service stop, then run ${command} and start the host again.`,
+      `Host PID ${runtime.pid} is using this data directory${connection ? " and is too old to sign in from here" : ""}. Stop the foreground host or run cerium-host service stop, then run ${command} and start the host again.`,
     );
   }
   const lock = acquireDataLock(options.dataDirectory);
@@ -114,13 +169,7 @@ export async function accountCommand(command: "login" | "logout", options: Accou
 
 async function changeAccount(command: "login" | "logout", options: AccountCommandOptions) {
   const vaultPath = join(options.dataDirectory, "account.json");
-  const saved = readSavedSignIn(vaultPath);
-  const savedRelay = Schema.decodeUnknownOption(
-    Schema.fromJsonString(Schema.Struct({ relayUrl: Schema.String })),
-  );
-  const previous = Option.getOrUndefined(savedRelay(saved));
-  if (previous && previous.relayUrl !== options.relayUrl)
-    throw new Error("This data directory belongs to another relay. Use its --relay-url to sign out first.");
+  checkSavedRelay(readSavedSignIn(vaultPath), options.relayUrl);
   const manual = manualLogin(options.noBrowser, process.env, process.platform);
   const lines = feedbackLines(manual);
   const account = Account.layer({

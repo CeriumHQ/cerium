@@ -50,8 +50,8 @@ export const help = `Usage: cerium-host <command> [options]
 
   login    [--name <label>] [--no-browser] [--data-dir <dir>] [--relay-url <url>]
   logout   [--data-dir <dir>] [--relay-url <url>]
-  run      [--ui [--port <n>] [--host <addr>] [--allow-host <name>]... [--no-browser]] [--name <label>] [--channel stable|nightly|dev] [--data-dir <dir>] [--relay-url <url>]
-  ui       [--port <n>] [--host <addr>] [--allow-host <name>]... [--no-browser] [--data-dir <dir>] [--relay-url <url>] [--name <label>] [--channel stable|nightly|dev]
+  run      [--ui [--port <n>] [--host <addr>] [--allow-host <name|origin>]... [--no-browser]] [--name <label>] [--channel stable|nightly|dev] [--data-dir <dir>] [--relay-url <url>]
+  ui       [--port <n>] [--host <addr>] [--allow-host <name|origin>]... [--no-browser] [--data-dir <dir>] [--relay-url <url>] [--name <label>] [--channel stable|nightly|dev]
   status   [--json] [--data-dir <dir>] [--relay-url <url>]
   project  add <folder> [--data-dir <dir>]
   project  clone <repository-url> <parent-folder> [--data-dir <dir>]
@@ -128,7 +128,16 @@ export function parse(argv: string[]) {
   const host = address(string("host") ?? "127.0.0.1", "--host");
   const allowHosts = ((values["allow-host"] as string[] | undefined) ?? [])
     .flatMap((value) => value.split(","))
-    .map((value) => address(value.trim(), "--allow-host"))
+    .map((value) => value.trim())
+    .map((value) => {
+      // A reverse proxy's own origin, which the browser sees, as `https://box.example`.
+      if (!/^https?:\/\//i.test(value)) return address(value, "--allow-host");
+      const url = URL.parse(value);
+      if (!url || url.username || url.password || url.pathname !== "/" || url.search || url.hash)
+        throw new Error("--allow-host takes a name or an origin such as https://box.example.");
+      address(url.hostname, "--allow-host");
+      return url.origin;
+    })
     .map((value) => (isIP(value) === 6 ? `[${value}]` : value));
   if (
     channel &&

@@ -9,7 +9,6 @@ import { CrashGuard } from "./features/crash/CrashGuard.tsx";
 import { AppCrash } from "./features/crash/CrashViews.tsx";
 import { renderErrorHandlers, reportUnhandled } from "./features/crash/report.ts";
 import { registerServiceWorker } from "./web/push.ts";
-import { followThemeColor } from "./web/statusBar.ts";
 import { followKeyboard, followVisualViewport } from "./web/viewport.ts";
 
 // Electron's preload exposes `window.cerium`; anywhere else this is the browser preview.
@@ -34,7 +33,6 @@ document.documentElement.dataset["theme"] ??= "dark";
 if (WEB) {
   document.documentElement.dataset["target"] = "web";
   followVisualViewport();
-  followThemeColor();
   // Shows push notifications and opens their threads.
   if ("serviceWorker" in navigator) void registerServiceWorker().catch(() => undefined);
 }

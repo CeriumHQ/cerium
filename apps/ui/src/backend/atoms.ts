@@ -1034,6 +1034,8 @@ export const saveEffortRouterKey = LocalBackend.mutation("SaveEffortRouterKey");
 // This computer's account is managed only from its own backend, whatever the window drives.
 export const signIn = LocalBackend.mutation("SignIn");
 export const cancelSignIn = LocalBackend.mutation("CancelSignIn");
+// Offered only once the backend says its sign-in waits on a code, which backends before 62 never do.
+export const submitSignInCode = LocalBackend.mutation("SubmitSignInCode");
 export const signOut = LocalBackend.mutation("SignOut");
 export const renameDevice = LocalBackend.mutation("RenameDevice");
 export const removeDevice = LocalBackend.mutation("RemoveDevice");

@@ -7,9 +7,10 @@ import {
   openTunnel,
   refuseEffortRouterKey,
   tunnelFailureReason,
+  unreachableReason,
 } from "@cerium/account";
 import type { DeviceId } from "@cerium/protocol";
-import { DeviceRpcs, MachineRpcs, RPC_TUNNEL } from "@cerium/rpc";
+import { DeviceRpcs, MachineRpcs, REMOTE_PROTOCOL, REMOTE_REFUSED_PROTOCOL, RPC_TUNNEL } from "@cerium/rpc";
 import { Effect, Layer, Schedule, Schema, Stream } from "effect";
 import { Atom, AtomRpc, type AtomRegistry } from "effect/reactivity";
 import { RpcClient, RpcSerialization, RpcTest } from "effect/rpc";
@@ -83,12 +84,42 @@ const desktopSocket = (destination: () => DeviceId | undefined) =>
     const { url, token } = yield* connection;
     const machine = destination();
     const query = `token=${encodeURIComponent(token)}`;
-    return makeWebSocket(
-      machine === undefined
-        ? `${url}?${query}`
-        : `${url.replace(/\/rpc$/, "/remote")}?${query}&machine=${encodeURIComponent(machine)}`,
+    if (machine === undefined) return makeWebSocket(`${url}?${query}`);
+    const remote = `${url.replace(/\/rpc$/, "/remote")}?${query}&machine=${encodeURIComponent(machine)}`;
+    return yield* Effect.callback<Socket.WebSocketLike, Socket.SocketError>((resume) => {
+      const ws = makeWebSocket(remote, [REMOTE_PROTOCOL, REMOTE_REFUSED_PROTOCOL]);
+      const cleanup = () => {
+        ws.removeEventListener("open", onOpen);
+        ws.removeEventListener("close", onClose);
+        ws.removeEventListener("error", onError);
+      };
+      const onOpen = () => {
+        if ("protocol" in ws && ws.protocol === REMOTE_REFUSED_PROTOCOL) return;
+        cleanup();
+        resume(Effect.succeed(ws));
+      };
+      const onClose = ({ reason }: Socket.WebSocketEvent) => {
+        cleanup();
+        resume(Effect.fail(openFailed(reason || unreachableReason.silent)));
+      };
+      const onError = () => {
+        cleanup();
+        resume(Effect.fail(openFailed(unreachableReason.silent)));
+      };
+      ws.addEventListener("open", onOpen);
+      ws.addEventListener("close", onClose);
+      ws.addEventListener("error", onError);
+      return Effect.sync(() => {
+        cleanup();
+        ws.close();
+      });
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: "20 seconds",
+        orElse: () => Effect.fail(openFailed(unreachableReason.silent)),
+      }),
     );
-  }).pipe(Effect.mapError(openFailed));
+  }).pipe(Effect.mapError((error) => (error._tag === "SocketError" ? error : openFailed(error))));
 
 /**
  * The web client reaches the machine it drives through a tunnel on its own relay connection,

@@ -95,7 +95,15 @@ export const AccountState = Schema.Union([
     error: Schema.optionalKey(Schema.String),
   }),
   /** Waiting for the user to confirm in their browser, at `url`. */
-  Schema.TaggedStruct("SigningIn", { url: Schema.String, expiresAt: EpochMillis }),
+  Schema.TaggedStruct("SigningIn", {
+    url: Schema.String,
+    expiresAt: EpochMillis,
+    /**
+     * `manual`: the page shows a code for the user to enter here, with `SubmitSignInCode`. Absent
+     * from backends before `RPC_VERSION` 62, and while the page hands the code over by itself.
+     */
+    handoff: Schema.optionalKey(Schema.Literal("manual")),
+  }),
   Schema.TaggedStruct("SignedIn", {
     account: AccountProfile,
     deviceId: DeviceId,

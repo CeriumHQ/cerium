@@ -5,7 +5,7 @@ import { MAX_DEVICE_NAME, type AccountState, type DeviceId, type DeviceInfo } fr
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { Ellipsis, ExternalLink, LogIn, Pencil, RefreshCw, Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 import {
   accountAtom,
@@ -14,6 +14,7 @@ import {
   renameDevice,
   signIn,
   signOut,
+  submitSignInCode,
 } from "../../backend/atoms.ts";
 import { openSignIn, signInHref } from "../../backend/signIn.ts";
 import { WEB } from "../../backend/target.ts";
@@ -152,9 +153,16 @@ function SignInCard({ account }: { account: Exclude<AccountState, SignedIn> }) {
         </p>
       </div>
       {account._tag === "SigningIn" ? (
-        <Progress url={account.url} onCancel={() => void cancel({ payload: undefined })}>
-          {WEB ? "Finish signing in on Cerium's page." : "Finish signing in using your browser."}
-        </Progress>
+        <>
+          <Progress url={account.url} onCancel={() => void cancel({ payload: undefined })}>
+            {WEB
+              ? "Finish signing in on Cerium's page."
+              : account.handoff === "manual"
+                ? "Confirm in your browser, then enter the code it shows."
+                : "Finish signing in using your browser."}
+          </Progress>
+          {account.handoff === "manual" ? <CodeEntry /> : null}
+        </>
       ) : (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Button onClick={begin} disabled={starting} className={`${buttonClass({ tone: "primary" })} w-fit`}>
@@ -168,6 +176,57 @@ function SignInCard({ account }: { account: Exclude<AccountState, SignedIn> }) {
         </div>
       )}
     </SettingsCard>
+  );
+}
+
+/**
+ * Where a host that can't be handed the code by the page, as a headless one, takes the code the
+ * page shows, which can be opened on any device. A wrong code ends that sign-in.
+ */
+function CodeEntry() {
+  const submit = useAtomSet(submitSignInCode, { mode: "promise" });
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const send = (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    void submit({ payload: { input: code.trim() } }).then(
+      () => setBusy(false),
+      (failure: unknown) => {
+        setBusy(false);
+        setError(messageOf(failure));
+      },
+    );
+  };
+  return (
+    <form onSubmit={send} className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-2">
+        <input
+          value={code}
+          onChange={(event) => setCode(event.target.value)}
+          placeholder="Confirmation code"
+          aria-label="Confirmation code"
+          spellCheck={false}
+          autoComplete="one-time-code"
+          disabled={busy}
+          className="h-8 min-w-0 flex-1 rounded-md border border-line-strong bg-transparent px-2.5 font-mono text-meta text-fg-primary outline-none placeholder:font-sans placeholder:text-fg-tertiary focus-visible:border-fg-tertiary disabled:opacity-40"
+        />
+        <Button
+          type="submit"
+          disabled={busy || code.trim() === ""}
+          className={`${buttonClass({ tone: "primary" })} shrink-0`}
+        >
+          {busy ? "Connecting…" : "Connect"}
+        </Button>
+      </div>
+      {error ? (
+        <p role="alert" className="text-meta text-error-text">
+          {error}
+        </p>
+      ) : null}
+    </form>
   );
 }
 

@@ -53,6 +53,14 @@ describe("headlessFlags", () => {
 describe("describeAccount", () => {
   it("says how the account stands", () => {
     assert.match(describeAccount({ _tag: "SignedOut" }, { deviceName: "mini" }), /--sign-in to link mini/);
+    assert.match(
+      describeAccount({ _tag: "SignedOut" }, { deviceName: "mini", signInCommand: "cerium-host login" }),
+      /Run cerium-host login to link mini/,
+    );
+    assert.strictEqual(
+      headlessFlags(["--headless", "--sign-in-command=cerium-host login"]).signInCommand,
+      "cerium-host login",
+    );
     assert.strictEqual(
       describeAccount(signedIn("online"), { deviceName: "mini" }),
       "Signed in as ada@example.com on mini, online.",
@@ -86,6 +94,12 @@ describe("pastedCode", () => {
     );
     assert.isUndefined(pastedCode(`http://127.0.0.1:4567/elsewhere?link=${link}&code=${code}`));
     assert.isUndefined(pastedCode("not an address"));
+    // As an address bar copies it, and under another loopback name.
+    assert.deepStrictEqual(pastedCode(`localhost:4567${LINK_CALLBACK_PATH}?link=${link}&code=${code}`), {
+      link,
+      code,
+    });
+    assert.isUndefined(pastedCode(`https://evil.example${LINK_CALLBACK_PATH}?link=${link}&code=${code}`));
   });
 });
 

@@ -8,7 +8,7 @@ import {
 } from "@cerium/protocol";
 import { describe, expect, it } from "@effect/vitest";
 
-import { sendState, stateFor, type DeviceRow } from "../src/devices.ts";
+import { sendState, stateFor, stateSender, type DeviceRow } from "../src/devices.ts";
 import { sendJson } from "../src/socket.ts";
 import { connectionTag, forwardFrame, routeFrame, type Live } from "../src/tunnel.ts";
 
@@ -101,6 +101,47 @@ describe("the relay socket writer", () => {
       ids.push(...page.devices.map((device) => device.id));
     }
     expect(ids).toEqual(rows.map((row) => row.id));
+  });
+
+  it("serializes the roster once yet sends each socket exactly what its own state was", () => {
+    const account = { id: "fixture" as AccountId, name: 'Ada \u2028 "Q"', email: "a@example.com" };
+    const online = new Set(["laptop", "phone"]);
+    const notifications = new Map([["phone", ["needsYou"] as const]]);
+    let mapped = 0;
+    const counted = rows.map((each) => ({
+      ...each,
+      get name() {
+        mapped++;
+        return each.name;
+      },
+    }));
+    const sendTo = stateSender(counted, online, account, notifications);
+    const sockets = [
+      { self: rows[0]!, connection: "conn-laptop" },
+      { self: rows[2]!, connection: "conn-phone" },
+      { self: rows[1]!, connection: undefined },
+    ];
+    for (const { self, connection } of sockets) {
+      const sent: string[] = [];
+      sendTo({ send: (json) => sent.push(json) }, self, connection);
+      expect(sent).toEqual([
+        JSON.stringify(stateFor(self, rows, online, account, connection, notifications)),
+      ]);
+    }
+    expect(mapped).toBe(rows.length);
+  });
+
+  it("splits a shared roster too large for one frame into the same bounded pages", () => {
+    const rows = Array.from({ length: 12 }, (_, n) =>
+      row(String(n), { version: "文".repeat(n === 1 ? 500_000 : 70_000) }),
+    );
+    const account = { id: "fixture" as AccountId };
+    const legacy: string[] = [];
+    sendState({ send: (json) => legacy.push(json) }, stateFor(rows[3]!, rows, new Set(), account, "c"));
+    const shared: string[] = [];
+    stateSender(rows, new Set(), account)({ send: (json) => shared.push(json) }, rows[3]!, "c");
+    expect(shared.length).toBeGreaterThan(1);
+    expect(shared).toEqual(legacy);
   });
 
   it("accepts the exact wire budget and skips an oversized raw welcome frame", () => {

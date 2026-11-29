@@ -1,13 +1,13 @@
 import { hashSecret, LINK_CALLBACK_PATH, randomToken, type CreateLinkRequest } from "@cerium/protocol";
 import { assert, describe, it } from "@effect/vitest";
-import { Deferred, Effect, Layer, Option, Queue, Stream } from "effect";
+import { Deferred, Effect, Layer, Option, Queue, Schedule, Stream } from "effect";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { Socket } from "effect/socket";
 
 import { Account, Vault } from "../src/index.ts";
 
 describe("manual account sign-in", () => {
-  for (const format of ["code", "callback URL"] as const) {
+  for (const format of ["code", "callback URL", "submitted code", "submitted address"] as const) {
     it.effect(`asks for manual handoff and claims the link with a pasted ${format}`, () =>
       Effect.gen(function* () {
         const relay = "https://relay.example";
@@ -92,13 +92,34 @@ describe("manual account sign-in", () => {
         }).pipe(Effect.provide(account));
         // A process restarted while the user was confirming must still accept the pasted input.
         yield* Effect.gen(function* () {
-          const { changes } = yield* Account;
-          yield* Queue.offerAll(lines, [
-            "",
-            "too short",
-            callback(randomToken(32), randomToken(32)),
-            `  ${format === "code" ? code : callback(id)}  `,
-          ]);
+          const { changes, submitCode } = yield* Account;
+          const waiting = Option.getOrThrow(yield* Stream.runHead(changes));
+          assert.deepInclude(waiting, { _tag: "SigningIn", handoff: "manual" });
+          if (format === "code" || format === "callback URL")
+            yield* Queue.offerAll(lines, [
+              "",
+              "too short",
+              callback(randomToken(32), randomToken(32)),
+              `  ${format === "code" ? code : callback(id)}  `,
+            ]);
+          else {
+            // The UI or CLI enters it through the running backend; what isn't it ends nothing.
+            const submit = (input: string) =>
+              submitCode(input).pipe(
+                Effect.retry({
+                  while: (error) => error.message.includes("isn't waiting"),
+                  schedule: Schedule.spaced("5 millis"),
+                  times: 200,
+                }),
+              );
+            for (const wrong of ["too short", callback(randomToken(32), randomToken(32))])
+              assert.match((yield* Effect.flip(submit(wrong))).message, /confirmation code/);
+            yield* submit(
+              format === "submitted code"
+                ? ` ${code} `
+                : `localhost:49152${LINK_CALLBACK_PATH}?link=${id}&code=${code}`,
+            );
+          }
           const result = yield* Deferred.await(claim);
           assert.deepStrictEqual(result.body, { code });
           assert.match(result.authorization ?? "", /^Bearer /);

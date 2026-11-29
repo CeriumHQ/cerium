@@ -1,5 +1,3 @@
-import { isIP } from "node:net";
-
 // Whether a request names this computer's loopback address, as a browser on it does. A page on
 // another site that rebinds its own name to 127.0.0.1 still sends that name in `Host`, so only the
 // loopback names themselves pass. The port isn't checked: a tunnel or forwarded port reaches the
@@ -20,7 +18,7 @@ export const isLoopbackName = (name: string): boolean => {
     .replace(/\.$/, "")
     .toLowerCase();
   if (bare === "localhost" || bare.endsWith(".localhost")) return true;
-  if (isIP(bare) === 4) return bare.startsWith("127.");
+  if (/^127(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(bare)) return true;
   // An IPv4-mapped address, as written or as a URL serializes it (`::ffff:7f00:1`).
   return bare === "::1" || /^::ffff:(?:127\.|7f[0-9a-f]{2}:)/.test(bare);
 };

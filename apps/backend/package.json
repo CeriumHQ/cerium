@@ -8,7 +8,6 @@
     ".": "./src/index.ts",
     "./device": "./src/device.ts",
     "./headless": "./src/headless.ts",
-    "./loopback": "./src/loopback.ts",
     "./vault": "./src/vault.ts",
     "./runtime": "./src/runtime.ts",
     "./shellPath": "./src/shellPath.ts"

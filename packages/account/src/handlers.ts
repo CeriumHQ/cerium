@@ -67,6 +67,7 @@ export const deviceHandlers = <W, N, K, B, O = never>(own: {
         WatchAccount: () => account.changes,
         SignIn: () => account.signIn.pipe(Effect.mapError(refuse)),
         CancelSignIn: () => account.cancelSignIn,
+        SubmitSignInCode: ({ input }) => account.submitCode(input).pipe(Effect.mapError(refuse)),
         SignOut: () => account.signOut.pipe(Effect.mapError(refuse)),
         RenameDevice: ({ deviceId, name }) => account.rename(deviceId, name).pipe(Effect.mapError(refuse)),
         RemoveDevice: ({ deviceId }) => account.remove(deviceId).pipe(Effect.mapError(refuse)),

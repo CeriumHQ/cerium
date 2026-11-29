@@ -98,7 +98,18 @@ describe("command line", () => {
     expect(
       parse(["ui", "--allow-host", "mybox.local", "--allow-host=box.tail.ts.net,10.0.0.2,::1"]),
     ).toMatchObject({ allowHosts: ["mybox.local", "box.tail.ts.net", "10.0.0.2", "[::1]"] });
-    for (const value of ["evil.example/x", "a,,b", "host:80", ""])
+    expect(parse(["ui", "--allow-host=https://Box.Example:8443/,http://lan.box"])).toMatchObject({
+      allowHosts: ["https://box.example:8443", "http://lan.box"],
+    });
+    for (const value of [
+      "evil.example/x",
+      "a,,b",
+      "host:80",
+      "",
+      "https://box.example/path",
+      "https://u:p@box.example",
+      "https://box.example?x",
+    ])
       expect(() => parse(["ui", "--allow-host=" + value])).toThrow(/--allow-host|Invalid value/);
     expect(() => parse(["run", "--allow-host=box"])).toThrow(/require.*--ui/);
   });
