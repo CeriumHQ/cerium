@@ -117,7 +117,8 @@ export const HUB_INSTRUCTIONS_RPC_VERSION = 56;
 export const DISABLED_PROVIDERS_RPC_VERSION = 57;
 export const REMOTE_UPDATES_RPC_VERSION = 58;
 export const MOVE_CHAT_TO_WORK_RPC_VERSION = 59;
-export const RPC_VERSION = MOVE_CHAT_TO_WORK_RPC_VERSION;
+export const OPTIONAL_PROJECT_RPC_VERSION = 60;
+export const RPC_VERSION = OPTIONAL_PROJECT_RPC_VERSION;
 export const SCOPED_EVENTS_RPC_VERSION = 50;
 
 /** Status readers send the provider ids their schema can decode. */
@@ -158,6 +159,7 @@ export { ThreadOverview, UiEvent };
 export const CreateThreadPayload = Schema.Struct({
   title: Schema.String,
   mode: ThreadMode,
+  /** Work threads without `cwd` start in the backend user's home directory since RPC_VERSION 60. */
   cwd: Schema.optionalKey(Schema.NonEmptyString),
   /** A work thread runs in a git worktree of its own. Since `RPC_VERSION` 7. */
   worktree: Schema.optionalKey(Schema.Boolean),

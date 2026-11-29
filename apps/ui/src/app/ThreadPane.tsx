@@ -54,7 +54,7 @@ import {
 import { sentPrompts } from "../features/composer/promptHistory.ts";
 import type { AskSide } from "../features/composer/SideQuestion.tsx";
 import type { Followup } from "../features/composer/followup.ts";
-import { segmentsOf } from "../features/composer/draft.ts";
+import { draftProjectFolder, segmentsOf } from "../features/composer/draft.ts";
 import { draftStartAtom } from "../features/composer/drafts.ts";
 import {
   cancelMessage,
@@ -257,6 +257,7 @@ export interface ThreadPaneActions {
   readonly onSetUp: (() => void) | undefined;
   /** The new-thread folder the user picked. */
   readonly chooseFolder: (folder: string) => void;
+  readonly supportsNoProject: boolean;
 }
 
 export interface ThreadPaneProps {
@@ -381,7 +382,7 @@ export function ThreadPane({
   const queueAtom: EventsAtom = selected ? queueEventsAtom(selected.thread.id) : cloudEvents;
   const events = AsyncResult.getOrElse(useAtomValue(summaryAtom), (): ReadonlyArray<AgentEvent> => []);
   const draftStart = useAtomValue(draftStartAtom(draftKey));
-  const newFolder = draftStart?.folder ?? folder;
+  const newFolder = draftProjectFolder(draftStart, folder);
 
   const lead = viewed ? leadOf(viewed.agents) : undefined;
   const child = viewed?.agents.find((agent) => agent.id === inspectedAgent && agent.parentId !== undefined);
@@ -785,6 +786,7 @@ export function ThreadPane({
                         mode,
                         folder: newFolder,
                         onChooseFolder: actions.chooseFolder,
+                        supportsNoProject: actions.supportsNoProject,
                         available,
                         worktrees,
                         workspaceControls: actions.sourceControlEnabled,

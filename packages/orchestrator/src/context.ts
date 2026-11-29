@@ -29,6 +29,7 @@ import {
   Semaphore,
   Stream,
 } from "effect";
+import { homedir } from "node:os";
 
 import { checkoutOperations } from "./checkoutOperations.ts";
 import { MessageDelivery } from "./delivery.ts";
@@ -97,6 +98,7 @@ export const makeOrchestratorContext = Effect.gen(function* () {
   const runtimes = new Map<AgentId, Runtime>();
   const threadDirectories = new Map<ThreadId, string>();
   const threadModes = new Map<ThreadId, ThreadMode>();
+  const projectThreads = new Set<ThreadId>();
   /** The worktree of each live thread that runs in one, for its agents' instructions. */
   const threadWorktrees = new Map<ThreadId, ThreadWorktree>();
   /** New threads' worktrees still being checked out, each done when its checkout ends. */
@@ -580,11 +582,16 @@ export const makeOrchestratorContext = Effect.gen(function* () {
       ),
     );
 
-  /** The folder a thread's agents run in: the work thread's own, or a chat's private one. */
+  /** The agent's working directory, including for threads with no project folder. */
   const threadDirectory = (thread: ThreadInfo) =>
-    thread.mode === "work" && thread.cwd !== undefined
-      ? thread.cwd
-      : path.join(config.chatDirectory, thread.id);
+    thread.mode === "work" ? (thread.cwd ?? homedir()) : path.join(config.chatDirectory, thread.id);
+
+  const rememberThreadLocation = (thread: ThreadInfo) => {
+    threadDirectories.set(thread.id, threadDirectory(thread));
+    threadModes.set(thread.id, thread.mode);
+    if (thread.mode === "work" && thread.cwd !== undefined) projectThreads.add(thread.id);
+    else projectThreads.delete(thread.id);
+  };
 
   const stopRuntime = (rt: Runtime) =>
     Effect.gen(function* () {
@@ -655,6 +662,7 @@ export const makeOrchestratorContext = Effect.gen(function* () {
     runtimes,
     threadDirectories,
     threadModes,
+    projectThreads,
     threadWorktrees,
     checkouts,
     pendingSpawns,
@@ -710,6 +718,7 @@ export const makeOrchestratorContext = Effect.gen(function* () {
     spend,
     threadInfo,
     threadDirectory,
+    rememberThreadLocation,
     stopRuntime,
     stopThreadAgents,
     shutDown,

@@ -64,7 +64,11 @@ export function useComposerSubmission({
   const { isNew, starting, blockedAccess, activeEffort, activeSpeed, autoEffort, access, worktree } = start;
   const setDrafts = useAtomSet(draftsAtom);
   const thread = target.kind === "thread" ? target : undefined;
-  const needsFolder = target.kind === "new" && target.mode === "work" && target.folder === undefined;
+  const needsFolder =
+    target.kind === "new" &&
+    target.mode === "work" &&
+    !target.supportsNoProject &&
+    target.folder === undefined;
   const text = draftText(draft.segments);
   const preparing = draft.attachments.some((attachment) => attachment.state._tag === "Preparing");
   const comments = draft.comments ?? [];
@@ -111,7 +115,7 @@ export function useComposerSubmission({
         ...(pace ? { speed: pace } : {}),
         access,
         ...(worktree ? { worktree } : {}),
-        ...(draft.start?.workspace
+        ...(target.kind === "new" && target.folder !== undefined && draft.start?.workspace
           ? { workspace: draft.start.workspace }
           : worktree
             ? { workspace: {} }

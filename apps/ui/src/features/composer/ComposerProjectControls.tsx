@@ -27,7 +27,7 @@ export function ComposerProjectControls({
   readonly input: RefObject<HTMLDivElement | null>;
   readonly unfolded: boolean;
 }) {
-  const { gitFolder, branch, worktree, pickForDraft, setWorkplace } = start;
+  const { gitFolder, branch, worktree, pickForDraft, pickProject, setWorkplace } = start;
   return (
     <div className={`flex min-w-0 items-center ${unfolded ? "write-in [--write-delay:90ms]" : ""}`}>
       <ProjectPicker
@@ -36,9 +36,10 @@ export function ComposerProjectControls({
         onOpenChange={setProjectsOpen}
         needed={asksForProject}
         returnFocus={input}
+        {...(target.supportsNoProject ? { onChooseNoProject: () => pickProject(undefined) } : {})}
         onChoose={(folder) => {
           target.onChooseFolder(folder);
-          pickForDraft({ folder });
+          pickProject(folder);
         }}
       />
       {gitFolder !== undefined && branch !== undefined ? (

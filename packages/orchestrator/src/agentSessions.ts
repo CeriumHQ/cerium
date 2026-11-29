@@ -53,6 +53,7 @@ export const makeAgentSessions = (ctx: OrchestratorContext, turns: Turns, worksp
     agentsScope,
     runtimes,
     threadDirectories,
+    projectThreads,
     threadModes,
     threadWorktrees,
     pendingSpawns,
@@ -72,6 +73,7 @@ export const makeAgentSessions = (ctx: OrchestratorContext, turns: Turns, worksp
     waitsOnUser,
     working,
     threadDirectory,
+    rememberThreadLocation,
   } = ctx;
   const { consumeEvents, savesFiles, snapshotFor, turnLoop } = turns;
   const { ensureWorktree } = workspace;
@@ -82,14 +84,14 @@ export const makeAgentSessions = (ctx: OrchestratorContext, turns: Turns, worksp
    */
   const neighboursOf = (info: AgentInfo, cwd: string) =>
     Effect.gen(function* () {
-      if (info.parentId !== undefined || threadModes.get(info.threadId) !== "work") return [];
+      if (info.parentId !== undefined || !projectThreads.has(info.threadId)) return [];
       const live = [...runtimes.values()].filter((rt) => {
         const folder = threadDirectories.get(rt.info.threadId);
         return (
           rt.info.parentId === undefined &&
           rt.info.threadId !== info.threadId &&
           !rt.ended &&
-          threadModes.get(rt.info.threadId) === "work" &&
+          projectThreads.has(rt.info.threadId) &&
           folder !== undefined &&
           path.relative(folder, cwd) === ""
         );
@@ -176,6 +178,7 @@ export const makeAgentSessions = (ctx: OrchestratorContext, turns: Turns, worksp
             const mode = threadModes.get(info.threadId) ?? "work";
             rt.instructions ??= systemPrompt(info, bus.serverName, {
               mode,
+              noProject: mode === "work" && !projectThreads.has(info.threadId),
               advisor:
                 advisor.enabled &&
                 advisor.model !== undefined &&
@@ -329,8 +332,7 @@ export const makeAgentSessions = (ctx: OrchestratorContext, turns: Turns, worksp
       return yield* notAllowed("This thread's worktree was removed when it was archived; restore it first.");
     }
     const directory = threadDirectory(thread);
-    threadDirectories.set(thread.id, directory);
-    threadModes.set(thread.id, thread.mode);
+    rememberThreadLocation(thread);
     if (thread.worktree !== undefined) threadWorktrees.set(thread.id, thread.worktree);
 
     // A failed lead still holds its ended session and bus registration; release them first.

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { machineKey } from "../backend/machine.ts";
 import { savedProjectsAtom } from "../backend/projects.ts";
+import { draftProjectFolder } from "../features/composer/draft.ts";
 import { draftModeOf, draftStartAtom, isNewDraftKey } from "../features/composer/drafts.ts";
 import { followShown, isSplit, singlePane, type Panes } from "../features/split/model.ts";
 import { commitFileOfKey, fileOfKey } from "../features/viewer/model.ts";
@@ -87,7 +88,7 @@ export function useWorkspaceSession({
    */
   const newProject =
     isNewDraftKey(current) && draftModeOf(current, currentStart?.mode) === "work"
-      ? (currentStart?.folder ?? defaultFolder)
+      ? draftProjectFolder(currentStart, defaultFolder)
       : undefined;
   // The panes follow whatever the window shows: the focused pane takes it, or the pane showing it takes focus.
   const panes = storedPanes ? followShown(storedPanes, current) : singlePane(MAIN_PANE, current);

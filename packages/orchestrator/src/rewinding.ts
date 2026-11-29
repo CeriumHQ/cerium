@@ -204,14 +204,14 @@ export const makeRewinding = (ctx: OrchestratorContext, sessions: AgentSessions)
 
   /**
    * What restoring a thread's files to `snapshot` does: those its agents changed since `since` go
-   * back, except those another thread in the same folder changed too. Absent for a chat.
+   * back, except those another thread in the same folder changed too.
    */
   const filePlan = Effect.fn("Orchestrator.filePlan")(function* (
     thread: ThreadInfo,
     since: number,
     snapshot: string | undefined,
   ) {
-    if (thread.mode !== "work") return undefined;
+    if (thread.mode !== "work" || thread.cwd === undefined) return undefined;
     if (snapshot === undefined) {
       return {
         unavailable:
@@ -355,7 +355,7 @@ export const makeRewinding = (ctx: OrchestratorContext, sessions: AgentSessions)
         state = undefined;
       } else state = applyTurnFileRevert(state, payload);
     }
-    if (changed === undefined || thread.mode !== "work") {
+    if (changed === undefined || thread.mode !== "work" || thread.cwd === undefined) {
       return yield* notFound("That turn changed no files Cerium knows of.");
     }
     const turnPaths = changed.files.map((file) => file.path);

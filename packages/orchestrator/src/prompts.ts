@@ -111,13 +111,18 @@ export interface Neighbour {
 
 interface PromptOptions {
   readonly mode?: ThreadMode;
+  readonly noProject?: boolean;
   readonly advisor?: boolean;
   readonly neighbours?: ReadonlyArray<Neighbour>;
   readonly worktree?: ThreadWorktree | undefined;
 }
 
 const workspaceGuidance = (options: PromptOptions) => [
-  "Use workspace_status for the live checkout, related conversations and PR links. Use push to publish commits; it returns a pushId promptly.",
+  ...(options.noProject
+    ? ["This thread starts in the computer's home directory and has no selected project."]
+    : [
+        "Use workspace_status for the live checkout, related conversations and PR links. Use push to publish commits; it returns a pushId promptly.",
+      ]),
   ...(options.worktree
     ? [
         `Your checkout is \`${options.worktree.root}\`, on branch \`${options.worktree.branch}\`, based on ${options.worktree.base}. The original project is \`${options.worktree.project}\`. Work in your checkout; do not change another checkout or silently switch branches.`,
@@ -181,7 +186,11 @@ const leadPrompt = (busServer: string, options: PromptOptions) => [
         ),
       ]
     : []),
-  `Use the \`project_run\` tool (\`${busServer}\` MCP server) for the project's configured dev server/setup. Use it to start/read/stop the run, and the thread's browser tools to smoke-test changed behavior.`,
+  ...(options.noProject
+    ? []
+    : [
+        `Use the \`project_run\` tool (\`${busServer}\` MCP server) for the project's configured dev server/setup. Use it to start/read/stop the run, and the thread's browser tools to smoke-test changed behavior.`,
+      ]),
   "For UI, finish a component's edits before visual review. Batch navigation/actions with screenshots off. Review only affected states at the user's theme/width, cropped when useful.",
   "Read one capture per affected state, fix concrete defects together, and verify visually only when needed. Beyond two reviews of a target/state, name the unresolved defect and the fix being checked. Reuse unchanged captures; do not explore unrelated themes/screens.",
   "Use Markdown for ordinary replies and progress. Use an HTML artifact only when an interactive visualization or standalone presentation materially helps; artifact_guide has the ```artifact format and artifact_preview checks it.",

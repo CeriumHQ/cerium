@@ -1086,7 +1086,7 @@ describe("Orchestrator", () => {
     }).pipe(Effect.provide(testLayer([fake.adapter], { catalog: [haiku] })), Effect.scoped);
   });
 
-  it.live("keeps chat threads read-only and requires a folder for work threads", () => {
+  it.live("keeps chat threads read-only and requires a project for branch workspaces", () => {
     const fake = makeFakeAdapter("claude");
     return Effect.gen(function* () {
       const orchestrator = yield* Orchestrator;
@@ -1104,6 +1104,7 @@ describe("Orchestrator", () => {
         orchestrator.createThread({
           title: "Work",
           mode: "work",
+          worktree: true,
           lead: { provider: "claude", model: "opus", access: "ask" },
         }),
       );

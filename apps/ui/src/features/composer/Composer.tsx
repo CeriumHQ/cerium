@@ -187,7 +187,13 @@ export function Composer({
       ? startedNow({
           mode: target.mode,
           ...(machine ? { machine: machine.id } : {}),
-          ...(target.mode === "work" && target.folder !== undefined ? { folder: target.folder } : {}),
+          ...(target.mode !== "work"
+            ? {}
+            : target.folder !== undefined
+              ? { folder: target.folder }
+              : target.supportsNoProject
+                ? { noProject: true }
+                : {}),
         })
       : undefined);
 

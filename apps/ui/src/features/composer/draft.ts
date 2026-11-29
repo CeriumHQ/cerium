@@ -37,6 +37,8 @@ export interface DraftStart {
   readonly machine?: string;
   /** The work thread's folder. */
   readonly folder?: string;
+  /** The work thread starts without a project, even when the window has a default folder. */
+  readonly noProject?: boolean;
   /** The task that opened this draft, linked once its threads are created. */
   readonly taskId?: string;
   /** Picks made in this draft's message box, which win over the defaults. */
@@ -55,6 +57,9 @@ export interface DraftStart {
   readonly worktree?: boolean;
   readonly workspace?: import("@cerium/protocol").WorkspaceChoice | undefined;
 }
+
+export const draftProjectFolder = (start: DraftStart | undefined, fallback: string | undefined) =>
+  start?.noProject ? undefined : (start?.folder ?? fallback);
 
 /** One line of a diff a comment sits on, as the diff shows it. */
 export interface DraftCommentLine {

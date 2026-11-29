@@ -45,7 +45,7 @@ const allProviders: ReadonlySet<ProviderId> = new Set(OFFERED_PROVIDERS);
 export type DraftPick = Partial<
   Pick<
     DraftStart,
-    "folder" | "model" | "models" | "effort" | "autoEffort" | "speed" | "access" | "worktree" | "workspace"
+    "model" | "models" | "effort" | "autoEffort" | "speed" | "access" | "worktree" | "workspace"
   >
 >;
 
@@ -102,7 +102,9 @@ export function useStartChoices({
   const checkout =
     target.kind === "thread"
       ? (target.worktree?.root ?? workFolder)
-      : (draft.start?.workspace?.path ?? workFolder);
+      : workFolder === undefined
+        ? undefined
+        : (draft.start?.workspace?.path ?? workFolder);
   const branchFolder = gitFolder ?? checkout;
   const branch = AsyncResult.getOrElse(
     useAtomValue(gitBranchAtom(connecting ? "" : (branchFolder ?? ""))),
@@ -151,6 +153,20 @@ export function useStartChoices({
     updateDraft(draftKey, (current) => {
       const start = startOf(current);
       return start ? { ...current, start: { ...start, ...pick } } : current;
+    });
+  const pickProject = (folder: string | undefined) =>
+    updateDraft(draftKey, (current) => {
+      const start = startOf(current);
+      if (start === undefined) return current;
+      if (folder !== undefined && start.folder === folder && !start.noProject) return { ...current, start };
+      const {
+        folder: _folder,
+        noProject: _noProject,
+        worktree: _worktree,
+        workspace: _workspace,
+        ...rest
+      } = start;
+      return { ...current, start: folder === undefined ? { ...rest, noProject: true } : { ...rest, folder } };
     });
   /** Multi agent on, starting from the model picked so far with its list open to add more, or off, back to the first one picked. */
   const setMulti = (on: boolean) => {
@@ -205,6 +221,7 @@ export function useStartChoices({
     worktree,
     setWorkplace,
     pickForDraft,
+    pickProject,
     setMulti,
     setModelId,
     setEffort,

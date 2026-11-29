@@ -58,7 +58,7 @@ export const makeTurns = (ctx: OrchestratorContext, requests: UserRequests, hook
     layerScope,
     runtimes,
     threadDirectories,
-    threadModes,
+    projectThreads,
     pendingPermissions,
     openQuestions,
     messageDelivery,
@@ -262,9 +262,8 @@ export const makeTurns = (ctx: OrchestratorContext, requests: UserRequests, hook
       } satisfies TurnExtras;
     });
 
-  /** Whether an agent's turns snapshot its thread's folder: it works in one and may change files. */
-  const savesFiles = (info: AgentInfo) =>
-    threadModes.get(info.threadId) === "work" && info.access !== "readOnly";
+  /** Only snapshot an agent's project folder when the agent may change files. */
+  const savesFiles = (info: AgentInfo) => projectThreads.has(info.threadId) && info.access !== "readOnly";
 
   /**
    * A snapshot of the agent's thread's folder now; none when it can't change files or saving failed.

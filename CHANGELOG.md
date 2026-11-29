@@ -8,6 +8,7 @@ All notable changes to Cerium are recorded here. The format follows
 
 ### Added
 
+- New work threads can start with **No project**, running from the selected computer's home directory.
 - `cerium-host ui` (and `cerium-host run --ui`) serves the full Cerium workspace locally in your browser on `127.0.0.1` with no cloud account and no Electron installer—attaching automatically to a running local daemon or starting one on demand, protected by a one-time bootstrap token and `SameSite=Strict` session cookie.
 - Linux desktop releases now ship native `.deb` (Ubuntu/Debian) and `.rpm` (Fedora/RHEL) packages alongside the AppImage, and every shipped desktop package and CLI archive includes a verifiable GitHub SLSA build provenance attestation (`gh attestation verify <file> -R CeriumHQ/cerium`).
 - The website gains a dedicated `/remote/` landing page explaining remote phone and browser control before the `/app/` sign-in screen, plus rewritten copy across the homepage, downloads page, and README.

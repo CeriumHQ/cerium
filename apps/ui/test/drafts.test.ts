@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { withComments, type Draft } from "../src/features/composer/draft.ts";
+import { draftProjectFolder, withComments, type Draft } from "../src/features/composer/draft.ts";
 import {
   mergeDrafts,
   newThreadDrafts,
@@ -65,6 +65,13 @@ describe("serializeDrafts and parseDrafts", () => {
       segments: [text("Revised task brief")],
     }));
     expect(parseDrafts(serializeDrafts(edited))["new:1"]?.start?.taskId).toBe("task-1");
+  });
+
+  it("keeps an explicit no-project choice when a saved draft is reopened with a default project", () => {
+    const draft: Draft = { ...work, start: { mode: "work", createdAt: 3, noProject: true } };
+    const restored = parseDrafts(serializeDrafts({ "new:1": draft }));
+    expect(restored["new:1"]?.start?.noProject).toBe(true);
+    expect(draftProjectFolder(restored["new:1"]?.start, "C:/code/app")).toBeUndefined();
   });
 
   it("leaves out drafts with nothing to send", () => {

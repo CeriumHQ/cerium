@@ -52,8 +52,6 @@ export const makeThreadCreation = (
     fs,
     path,
     runtimes,
-    threadDirectories,
-    threadModes,
     threadWorktrees,
     checkouts,
     untitled,
@@ -68,6 +66,7 @@ export const makeThreadCreation = (
     spend,
     threadInfo,
     threadDirectory,
+    rememberThreadLocation,
     stopThreadAgents,
   } = ctx;
   const { startRuntime } = sessions;
@@ -79,10 +78,10 @@ export const makeThreadCreation = (
     input: CreateThreadInput,
     adopted?: ThreadWorktree,
   ) {
-    if (input.mode === "work" && input.cwd === undefined) {
+    if (input.mode === "work" && input.cwd === undefined && (input.worktree || input.workspace)) {
       return yield* new OrchestratorError({
         reason: "invalid",
-        message: "A work thread needs a folder.",
+        message: "A branch workspace needs a project folder.",
       });
     }
     const createdAt = yield* now;
@@ -127,16 +126,11 @@ export const makeThreadCreation = (
           },
         };
     }
-    const directory =
-      isolated?.cwd ??
-      (input.cwd !== undefined && input.mode === "work"
-        ? input.cwd
-        : path.join(config.chatDirectory, threadId));
     const thread: ThreadInfo = {
       id: threadId,
       title: input.title,
       mode: input.mode,
-      ...(input.mode === "work" && input.cwd !== undefined ? { cwd: directory } : {}),
+      ...(input.mode === "work" && input.cwd !== undefined ? { cwd: isolated?.cwd ?? input.cwd } : {}),
       ...(isolated
         ? {
             worktree: {
@@ -152,6 +146,7 @@ export const makeThreadCreation = (
       createdAt,
       updatedAt: createdAt,
     };
+    const directory = threadDirectory(thread);
     if (input.mode === "chat") {
       yield* fs.makeDirectory(directory, { recursive: true }).pipe(Effect.mapError(unavailable));
     }
@@ -173,8 +168,7 @@ export const makeThreadCreation = (
     yield* Effect.all([store.createThread(thread), store.createAgent(lead)], { discard: true }).pipe(
       Effect.mapError(unavailable),
     );
-    threadDirectories.set(threadId, directory);
-    threadModes.set(threadId, input.mode);
+    rememberThreadLocation(thread);
     // A thread that continues another keeps its title.
     if (adopted === undefined) untitled.set(threadId, input.title);
     if (adopted !== undefined) {
@@ -293,7 +287,7 @@ export const makeThreadCreation = (
       id: threadId,
       title,
       mode: source.mode,
-      ...(source.mode === "work" ? { cwd: directory } : {}),
+      ...(source.mode === "work" && source.cwd !== undefined ? { cwd: directory } : {}),
       ...(planned === undefined ? {} : { worktree: planned.worktree }),
       forkedFrom: { threadId: source.id, turn: point.turn },
       ...(source.onLimit === undefined ? {} : { onLimit: source.onLimit }),
@@ -377,8 +371,7 @@ export const makeThreadCreation = (
       Effect.uninterruptible,
     );
 
-    threadDirectories.set(threadId, directory);
-    threadModes.set(threadId, thread.mode);
+    rememberThreadLocation(thread);
     if (planned !== undefined) threadWorktrees.set(threadId, planned.worktree);
     if (sessionId === undefined) briefsOwed.set(leadId, context);
     yield* startRuntime(lead, directory, sessionId === undefined ? {} : { resume: sessionId });

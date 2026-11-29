@@ -54,7 +54,7 @@ export type ComposerTarget =
       readonly autoEffort?: boolean | undefined;
       /** Absent for a lead at its harness's default speed. */
       readonly speed?: ModelSpeed | undefined;
-      /** The thread's folder, which `@` tags files from; absent for chats. */
+      /** The thread's project folder, which `@` tags files from. */
       readonly folder?: string | undefined;
       /** The thread's own worktree's branch, and the branch it was made from. */
       readonly worktree?:
@@ -105,9 +105,11 @@ export type ComposerTarget =
   | {
       readonly kind: "new";
       readonly mode: "work" | "chat";
-      /** Work threads need a folder before they can start. */
+      /** The chosen project folder, if any. */
       readonly folder: string | undefined;
       readonly onChooseFolder: (folder: string) => void;
+      /** The backend accepts a work thread without a project folder. */
+      readonly supportsNoProject: boolean;
       /** Providers whose harness is installed and logged in. */
       readonly available: ReadonlySet<ProviderId>;
       /** The machine can give a thread a worktree of its own. */

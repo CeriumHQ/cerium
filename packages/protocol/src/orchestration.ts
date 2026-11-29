@@ -91,7 +91,7 @@ export const ThreadInfo = Schema.Struct({
   id: ThreadId,
   title: Schema.String,
   mode: ThreadMode,
-  /** The folder agents work in; absent for chat threads. */
+  /** The project's working folder, absent for chats and work threads without a project. */
   cwd: Schema.optionalKey(Schema.NonEmptyString),
   /** The thread's own worktree, when it runs in one; `cwd` is inside it. */
   worktree: Schema.optionalKey(ThreadWorktree),

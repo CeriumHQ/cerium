@@ -43,6 +43,7 @@ export const makeThreadLifecycle = (
     runtimes,
     threadDirectories,
     threadModes,
+    projectThreads,
     threadWorktrees,
     pendingSpawns,
     pendingPermissions,
@@ -57,6 +58,7 @@ export const makeThreadLifecycle = (
     updateThread,
     threadInfo,
     threadDirectory,
+    rememberThreadLocation,
     stopThreadAgents,
   } = ctx;
   const { resumeLead } = sessions;
@@ -218,8 +220,7 @@ export const makeThreadLifecycle = (
           previousCwd,
           cwd: directory,
         });
-        threadModes.set(threadId, "work");
-        threadDirectories.set(threadId, directory);
+        rememberThreadLocation(updated);
         if (planned !== undefined) threadWorktrees.set(threadId, planned.worktree);
 
         const { rt, undelivered, notices } = yield* resumeLead(lead.id);
@@ -333,6 +334,7 @@ export const makeThreadLifecycle = (
     yield* stopThreadAgents(threadId);
     threadDirectories.delete(threadId);
     threadModes.delete(threadId);
+    projectThreads.delete(threadId);
     yield* store.deleteThread(threadId).pipe(Effect.mapError(unavailable));
   });
 

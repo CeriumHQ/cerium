@@ -1,7 +1,7 @@
 import { Combobox } from "@base-ui/react/combobox";
 import type { ProjectInfo } from "@cerium/protocol";
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
-import { Check, Download, FolderOpen, FolderPlus, Search, X } from "lucide-react";
+import { Check, Download, FolderOpen, FolderPlus, House, Search, X } from "lucide-react";
 import { AsyncResult } from "effect/reactivity";
 import { useState, type RefObject } from "react";
 
@@ -19,11 +19,14 @@ const ADD_FOLDER = "cerium:add-folder";
 
 /** The row under it that clones a repository into a folder and opens the clone. Only on this machine. */
 const CLONE_REPOSITORY = "cerium:clone-repository";
+const NO_PROJECT = "cerium:no-project";
 
 interface ProjectPickerProps {
   /** The folder the next work thread starts in. */
   readonly folder: string | undefined;
   readonly onChoose: (folder: string) => void;
+  /** Offers a work thread in the backend user's home directory. */
+  readonly onChooseNoProject?: () => void;
   /** Whether the list is open; the box opens it when a message is sent before a project is chosen. */
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -46,6 +49,7 @@ export const useLatestProject = (): string | undefined =>
 export function ProjectPicker({
   folder,
   onChoose,
+  onChooseNoProject,
   open,
   onOpenChange,
   needed,
@@ -86,14 +90,16 @@ export function ProjectPicker({
 
   /** Cloning makes a folder on this machine, so another machine's list doesn't offer it. */
   const cloneRows = machine === undefined ? [CLONE_REPOSITORY] : [];
+  const actions = [...(onChooseNoProject ? [NO_PROJECT] : []), ADD_FOLDER, ...cloneRows];
+  const noProject = folder === undefined && onChooseNoProject !== undefined;
 
   return (
     <Combobox.Root<string>
-      items={[...paths, ADD_FOLDER, ...cloneRows]}
-      filteredItems={[...matches, ADD_FOLDER, ...cloneRows]}
+      items={[...paths, ...actions]}
+      filteredItems={[...matches, ...actions]}
       inputValue={query}
       onInputValueChange={setQuery}
-      value={folder ?? null}
+      value={folder ?? (noProject ? NO_PROJECT : null)}
       open={open}
       onOpenChange={(next) => {
         if (next) refresh();
@@ -106,7 +112,8 @@ export function ProjectPicker({
       onValueChange={(value) => {
         if (value === null) return;
         onOpenChange(false);
-        if (value === ADD_FOLDER) {
+        if (value === NO_PROJECT) onChooseNoProject?.();
+        else if (value === ADD_FOLDER) {
           if (machine === undefined) browse();
         } else if (value === CLONE_REPOSITORY) setCloning(true);
         else choose(value);
@@ -114,7 +121,9 @@ export function ProjectPicker({
       autoHighlight
     >
       <CloneDialog open={cloning} onOpenChange={setCloning} onCloned={choose} />
-      <Tooltip label={folder ?? "Choose the folder agents work in"}>
+      <Tooltip
+        label={folder ?? (noProject ? "Runs in the home directory" : "Choose the folder agents work in")}
+      >
         <Combobox.Trigger
           aria-label="Project"
           className={`flex h-8 max-w-52 min-w-0 items-center gap-1.5 rounded-full px-2.5 text-meta whitespace-nowrap transition-colors select-none hover:bg-surface-hover data-popup-open:bg-surface-active ${
@@ -123,10 +132,14 @@ export function ProjectPicker({
         >
           {folder ? (
             <ProjectBadge folder={folder} name={projectName(folder)} size="small" />
+          ) : noProject ? (
+            <House size={13} strokeWidth={1.75} className="shrink-0" />
           ) : (
             <FolderOpen size={13} strokeWidth={1.75} className="shrink-0" />
           )}
-          <span className="truncate font-medium">{folder ? projectName(folder) : "Choose project"}</span>
+          <span className="truncate font-medium">
+            {folder ? projectName(folder) : noProject ? "No project" : "Choose project"}
+          </span>
         </Combobox.Trigger>
       </Tooltip>
       <Combobox.Portal>
@@ -161,6 +174,8 @@ export function ProjectPicker({
                 {(item: string) =>
                   item === CLONE_REPOSITORY ? (
                     <CloneItem key={item} />
+                  ) : item === NO_PROJECT ? (
+                    <NoProjectItem key={item} />
                   ) : item === ADD_FOLDER ? (
                     <AddFolderItem
                       key={item}
@@ -192,6 +207,23 @@ export function ProjectPicker({
 
 const itemClass =
   "group/item flex cursor-default items-center gap-2.5 rounded-lg px-2 py-1.5 outline-none select-none data-highlighted:bg-surface-hover";
+
+function NoProjectItem() {
+  return (
+    <Combobox.Item value={NO_PROJECT} className={itemClass}>
+      <span className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-hover text-fg-secondary">
+        <House size={14} strokeWidth={1.75} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="text-body">No project</span>
+        <span className="text-caption text-fg-tertiary">Home directory</span>
+      </span>
+      <Combobox.ItemIndicator className="shrink-0 text-fg-secondary">
+        <Check size={13} strokeWidth={2.25} />
+      </Combobox.ItemIndicator>
+    </Combobox.Item>
+  );
+}
 
 function ProjectItem({ project, onRemove }: { project: ProjectInfo; onRemove: () => void }) {
   const name = projectName(project.path);

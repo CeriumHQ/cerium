@@ -22,7 +22,7 @@ import type { CatalogEntry } from "./services.ts";
 export interface CreateThreadInput {
   readonly title: string;
   readonly mode: ThreadMode;
-  /** Required for work threads: the folder the agents work in. */
+  /** Project folder. Work threads without a project start in the host user's home directory. */
   readonly cwd?: string;
   /** A work thread runs in a git worktree of `cwd`'s repository of its own instead of `cwd` itself. */
   readonly worktree?: boolean;

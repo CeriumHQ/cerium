@@ -2,6 +2,7 @@ import { type AgentId } from "@cerium/protocol";
 import {
   FORK_THREAD_RPC_VERSION,
   MOVE_CHAT_TO_WORK_RPC_VERSION,
+  OPTIONAL_PROJECT_RPC_VERSION,
   PER_FILE_TURN_REVERT_RPC_VERSION,
   RPC_VERSION,
 } from "@cerium/rpc";
@@ -369,6 +370,8 @@ export function useThreadPaneActions({
     confirmsSetup: drivenDevice === undefined || (drivenDevice.rpcVersion ?? 0) >= SCRIPT_BOOT_VERSION,
     onSetUp: noHarness ? () => openSettings("harnesses") : undefined,
     chooseFolder,
+    supportsNoProject:
+      drivenDevice === undefined || (drivenDevice.rpcVersion ?? 0) >= OPTIONAL_PROJECT_RPC_VERSION,
   };
 
   const stopAllDialog = selected ? (
