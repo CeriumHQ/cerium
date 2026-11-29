@@ -62,14 +62,16 @@ import { draftProjectFolder, segmentsOf } from "../features/composer/draft.ts";
 import { draftStartAtom } from "../features/composer/drafts.ts";
 import {
   cancelMessage,
+  LOCAL_MACHINE,
+  outboxKey,
   outboxMachine,
-  outboxReady,
   queueMessage,
   restoreToDraft,
   retryMessage,
   shouldQueue,
-  useOutboxFlush,
+  threadOutboxAtom,
 } from "../features/composer/outbox.ts";
+import { outboxOwnerAtom } from "../features/composer/OutboxDrain.tsx";
 import { useMessageBoxHandle, type MessageBox } from "../features/composer/messageBox.ts";
 import type { PaletteCommand } from "../features/palette/palette.ts";
 import type { HandoffChoice, ModelSwitch } from "../features/composer/models.ts";
@@ -136,6 +138,8 @@ export interface ThreadPaneCloud {
   readonly overview: ThreadOverview;
   /** Its machine is the one the window drives, which hasn't answered yet. */
   readonly driven: boolean;
+  /** This desktop owns the cloud copy's thread. */
+  readonly local: boolean;
   /**
    * How its machine stands: being reached again, away, or another machine's whose copy this is. Each
    * keeps the box, whose messages wait on this device until the machine takes them.
@@ -451,15 +455,13 @@ export function ThreadPane({
   /** Nothing that needs the machine now (approvals, answers, stop, handoff) can go from here. */
   const away = cloud !== undefined || outboxState !== undefined;
   /** The machine a message waits for: the driven one, or the cloud copy's own. */
-  const outboxTarget = cloud && !cloud.driven ? cloud.machine : outboxMachine(driven);
+  const outboxTarget = cloud?.local ? LOCAL_MACHINE : (cloud?.machine ?? outboxMachine(driven));
   const machineName = cloud?.name ?? driven?.name;
-  const outboxEntries = useOutboxFlush({
-    machine: outboxTarget,
-    threadId: viewed?.thread.id,
-    ready: selected !== undefined && outboxReady(connection, lead?.id),
-    send: (message) => (lead ? actions.send(lead.id, message) : Promise.resolve(false)),
-  });
-  const kept = outboxMessages(outboxEntries);
+  const owner = useAtomValue(outboxOwnerAtom);
+  const outboxEntries = useAtomValue(threadOutboxAtom(outboxKey(outboxTarget, viewed?.thread.id ?? "")));
+  const kept = outboxMessages(
+    outboxEntries.filter((entry) => entry.owner === undefined || entry.owner === owner),
+  );
   const held = cloud
     ? cloud.state === "reconnecting"
       ? "reconnecting"
@@ -497,9 +499,9 @@ export function ThreadPane({
               }),
           ...(held ? { held, onRetryNow: retryNow } : {}),
           machine: machineName,
-          onRetryItem: (id) => retryMessage(registry, id),
-          onRestore: (id) => restoreToDraft(registry, id, viewed.thread.id),
-          onRemove: (id) => cancelMessage(registry, id),
+          onRetryItem: (id) => owner !== undefined && void attempt(retryMessage(registry, id, owner)),
+          onRestore: (id) => void attempt(restoreToDraft(registry, id, viewed.thread.id)),
+          onRemove: (id) => void attempt(cancelMessage(registry, id)),
         }
       : undefined;
   // What the message box needs to suggest a follow-up after a turn the lead finishes while the thread
@@ -832,13 +834,15 @@ export function ThreadPane({
                   if (viewed) actions.keep(viewed.thread.id);
                   // Its machine away, or messages already waiting here, it waits behind them.
                   if (viewed && lead && (cloud || shouldQueue(connection) || kept.length > 0)) {
-                    queueMessage(
-                      registry,
-                      { machine: outboxTarget, threadId: viewed.thread.id },
-                      message,
-                      segmentsOf(message.text, message.mentions),
+                    if (owner === undefined) return Promise.resolve(false);
+                    return attempt(
+                      queueMessage(
+                        registry,
+                        { machine: outboxTarget, threadId: viewed.thread.id, owner },
+                        message,
+                        segmentsOf(message.text, message.mentions),
+                      ),
                     );
-                    return Promise.resolve(true);
                   }
                   return attempt(
                     selected && lead

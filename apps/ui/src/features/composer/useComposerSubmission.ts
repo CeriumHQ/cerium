@@ -123,7 +123,13 @@ export function useComposerSubmission({
       };
     };
     const [first, ...rest] = starting;
-    if (!canSend || first === undefined) return;
+    // An existing thread already has a lead, even when an offline launch has no model catalog.
+    const firstSetup = first
+      ? setupOf(first)
+      : thread
+        ? { provider: thread.provider, model: thread.modelId, access }
+        : undefined;
+    if (!canSend || firstSetup === undefined) return;
     const key = draftKey;
     const sent = draft;
     const message = withComments(text, comments);
@@ -135,7 +141,7 @@ export function useComposerSubmission({
     const release = holdRenderer();
     void onSend(
       { text: message, attachments: ready, mentions: draftMentions(draft.segments) },
-      [setupOf(first), ...rest.map(setupOf)],
+      [firstSetup, ...rest.map(setupOf)],
       sent.start?.taskId,
     )
       .then((delivered) => {

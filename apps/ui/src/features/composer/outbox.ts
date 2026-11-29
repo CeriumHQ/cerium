@@ -1,12 +1,11 @@
-import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { Attachment, Mention } from "@cerium/protocol";
 import { Option, Schema } from "effect";
 import { Atom, type AtomRegistry } from "effect/reactivity";
-import { useContext, useEffect, useEffectEvent } from "react";
 
 import type { ConnectionState } from "../../backend/liveness.ts";
 import type { DrivenMachine } from "../../backend/machine.ts";
-import { remember, storageKey, stored } from "../../lib/storage.ts";
+import { storageKey, stored } from "../../lib/storage.ts";
+import { WEB } from "../../backend/target.ts";
 import type { OutgoingMessage } from "./composerTypes.ts";
 import { draftText, type Draft, type Segment } from "./draft.ts";
 import { draftsAtom, withDraft } from "./drafts.ts";
@@ -23,6 +22,8 @@ export const LOCAL_MACHINE = "local";
 
 export interface OutboxEntry {
   readonly id: string;
+  /** A signed-in account, or null for an unlinked desktop. Older entries have no owner. */
+  readonly owner?: string | null;
   readonly machine: string;
   readonly threadId: string;
   /** The message as the box held it, for giving it back to the draft. */
@@ -50,11 +51,11 @@ export const outboxKey = (machine: string, threadId: string): string => `${machi
 /** Whether a message to a machine in `state` waits here rather than going now. */
 export const shouldQueue = (state: ConnectionState): boolean => state !== "connected";
 
-/** Whether a thread's waiting messages can go: its machine is back and it has a lead to take them. */
-export const outboxReady = (state: ConnectionState, leadId: string | undefined): boolean =>
-  state === "connected" && leadId !== undefined;
+/** Legacy entries stay in their original place. Outside account-scoped storage they require confirmation. */
+export const inOwnersQueue = (entry: OutboxEntry, owner: string | null) =>
+  entry.owner === owner || entry.owner === undefined;
 
-const INTERRUPTED = "Interrupted while sending. Check the thread before retrying.";
+export const INTERRUPTED = "Interrupted while sending. Check the thread before retrying.";
 const NOT_SENT = "Not sent.";
 
 const messageOf = (error: unknown): string =>
@@ -67,7 +68,7 @@ const messageOf = (error: unknown): string =>
 /** `outbox` with a new message for `threadId` at its end, and that message. */
 export const enqueue = (
   outbox: Outbox,
-  target: { readonly machine: string; readonly threadId: string },
+  target: { readonly machine: string; readonly threadId: string; readonly owner?: string | null },
   message: OutgoingMessage,
   segments: ReadonlyArray<Segment>,
   now: number = Date.now(),
@@ -75,8 +76,7 @@ export const enqueue = (
 ): readonly [Outbox, OutboxEntry] => {
   const entry: OutboxEntry = {
     id,
-    machine: target.machine,
-    threadId: target.threadId,
+    ...target,
     segments,
     text: message.text,
     attachments: message.attachments,
@@ -149,6 +149,7 @@ const StoredSegment = Schema.Union([
 
 const StoredEntry = Schema.Struct({
   id: Schema.String,
+  owner: Schema.optionalKey(Schema.NullOr(Schema.String)),
   machine: Schema.String,
   threadId: Schema.String,
   segments: Schema.Array(StoredSegment),
@@ -168,7 +169,7 @@ export const serializeOutbox = (outbox: Outbox): string => JSON.stringify(outbox
  * The outbox storage holds; an entry that no longer reads is dropped without losing the others. One
  * left sending by a window that closed may have arrived, so it waits for the user, not a retry.
  */
-export const parseOutbox = (text: string | undefined): Outbox => {
+export const parseOutbox = (text: string | undefined, recover = true): Outbox => {
   if (text === undefined) return [];
   let parsed: unknown;
   try {
@@ -180,7 +181,12 @@ export const parseOutbox = (text: string | undefined): Outbox => {
   return parsed.flatMap((value): Outbox => {
     const entry = Option.getOrUndefined(decodeEntry(value));
     if (entry === undefined) return [];
-    return [entry.status === "sending" ? { ...entry, status: "failed", error: INTERRUPTED } : entry];
+    if (!WEB && entry.owner === undefined && entry.status === "queued") {
+      return [{ ...entry, status: "failed", error: "Check the destination account before retrying." }];
+    }
+    return [
+      recover && entry.status === "sending" ? { ...entry, status: "failed", error: INTERRUPTED } : entry,
+    ];
   });
 };
 
@@ -189,7 +195,7 @@ export const outboxAtom: Atom.Writable<Outbox> = Atom.writable(
   (get): Outbox => {
     if (typeof window !== "undefined") {
       const onStorage = (event: StorageEvent) => {
-        if (event.key === storageKey(OUTBOX_KEY)) get.setSelf(parseOutbox(event.newValue ?? undefined));
+        if (event.key === storageKey(OUTBOX_KEY)) get.setSelf(parseOutbox(stored(OUTBOX_KEY), false));
       };
       window.addEventListener("storage", onStorage);
       get.addFinalizer(() => window.removeEventListener("storage", onStorage));
@@ -197,8 +203,10 @@ export const outboxAtom: Atom.Writable<Outbox> = Atom.writable(
     return parseOutbox(stored(OUTBOX_KEY));
   },
   (context, outbox: Outbox) => {
+    const key = storageKey(OUTBOX_KEY);
+    if (key === undefined) throw new Error("The signed-in account changed.");
+    localStorage.setItem(key, serializeOutbox(outbox));
     context.setSelf(outbox);
-    remember(OUTBOX_KEY, serializeOutbox(outbox));
   },
 ).pipe(Atom.keepAlive);
 
@@ -217,54 +225,68 @@ export const threadOutboxAtom = Atom.family((key: string) =>
 
 type Registry = AtomRegistry.AtomRegistry;
 
-const update = (registry: Registry, change: (outbox: Outbox) => Outbox) =>
-  registry.set(outboxAtom, change(registry.get(outboxAtom)));
+/** Serialize short storage edits across tabs. The send lock below can last a network round trip. */
+const locked = async <A>(key: string, run: () => A | Promise<A>): Promise<A> => {
+  if (!navigator.locks) throw new Error("This browser cannot safely coordinate queued messages across tabs.");
+  return navigator.locks.request(key, run);
+};
 
-/** Keeps a message for `threadId` until its machine is back. */
+const update = <A>(registry: Registry, change: (outbox: Outbox) => readonly [Outbox, A]): Promise<A> => {
+  const key = storageKey(OUTBOX_KEY);
+  return locked(`${key}:edit`, () => {
+    if (key === undefined || storageKey(OUTBOX_KEY) !== key)
+      throw new Error("The signed-in account changed.");
+    const current = parseOutbox(stored(OUTBOX_KEY), false);
+    const [next, result] = change(current);
+    if (next !== current) registry.set(outboxAtom, next);
+    return result;
+  });
+};
+
 export const queueMessage = (
   registry: Registry,
-  target: { readonly machine: string; readonly threadId: string },
+  target: { readonly machine: string; readonly threadId: string; readonly owner: string | null },
   message: OutgoingMessage,
   segments: ReadonlyArray<Segment>,
-): OutboxEntry => {
-  const [outbox, entry] = enqueue(registry.get(outboxAtom), target, message, segments);
-  registry.set(outboxAtom, outbox);
-  return entry;
-};
+) => update(registry, (current) => enqueue(current, target, message, segments));
 
-/** Drops a waiting message unsent. */
 export const cancelMessage = (registry: Registry, id: string) =>
-  update(registry, (outbox) => withoutEntry(outbox, id));
-
-/** Puts a failed message back in line, where it goes before the ones written after it. */
-export const retryMessage = (registry: Registry, id: string) =>
-  update(registry, (outbox) =>
-    outbox.find((entry) => entry.id === id)?.status === "failed" ? withStatus(outbox, id, "queued") : outbox,
+  locked(`${storageKey(OUTBOX_KEY)}:send:${id}`, () =>
+    update(registry, (outbox) => [withoutEntry(outbox, id), undefined]),
   );
 
-/**
- * Takes a waiting message out of the outbox and gives it back to the draft `draftKey` to edit. Not
- * one being sent: it may already be on its way.
- */
-export const restoreToDraft = (registry: Registry, id: string, draftKey: string): boolean => {
-  const entry = registry.get(outboxAtom).find((each) => each.id === id);
-  if (entry === undefined || entry.status === "sending") return false;
-  registry.set(
-    draftsAtom,
-    withDraft(registry.get(draftsAtom), draftKey, (draft) => restoredDraft(draft, entry)),
+/** Wait out a live send in another tab before treating a stored "sending" as interrupted. */
+export const retryMessage = (registry: Registry, id: string, owner: string | null) =>
+  locked(`${storageKey(OUTBOX_KEY)}:send:${id}`, () =>
+    update(registry, (outbox) => {
+      const entry = outbox.find((each) => each.id === id);
+      if (!entry || entry.status === "queued" || (entry.owner !== undefined && entry.owner !== owner))
+        return [outbox, undefined];
+      return [
+        withStatus(outbox, id, "queued").map((each) => (each.id === id ? { ...each, owner } : each)),
+        undefined,
+      ];
+    }),
   );
-  cancelMessage(registry, id);
-  return true;
-};
 
-const flushing = new Set<string>();
+export const restoreToDraft = (registry: Registry, id: string, draftKey: string) =>
+  update(registry, (outbox) => {
+    const entry = outbox.find((each) => each.id === id);
+    if (entry === undefined || entry.status === "sending") return [outbox, false];
+    registry.set(
+      draftsAtom,
+      withDraft(registry.get(draftsAtom), draftKey, (draft) => restoredDraft(draft, entry)),
+    );
+    return [withoutEntry(outbox, id), true];
+  });
 
 export interface FlushOptions {
   readonly machine: string;
   readonly threadId: string;
-  /** Sends one message; resolving `false` or rejecting means it didn't go. */
+  readonly owner: string | null;
+  /** False confirms no delivery. A rejection can be a lost acknowledgement. */
   readonly send: (message: OutgoingMessage) => Promise<unknown>;
-  /** Whether the thread can still take messages; a send that fails once it can't waits to go again. */
+  /** Checked immediately before claiming and dispatching each message. */
   readonly ready?: () => boolean;
 }
 
@@ -273,57 +295,50 @@ export interface FlushOptions {
  * Resolves how many went. A flush already under way for the thread makes this one do nothing.
  */
 export const flushOutbox = async (registry: Registry, options: FlushOptions): Promise<number> => {
-  const { machine, threadId, send, ready = () => true } = options;
-  const key = outboxKey(machine, threadId);
-  if (flushing.has(key)) return 0;
-  flushing.add(key);
+  const { machine, threadId, owner, send, ready = () => true } = options;
+  const key = storageKey(OUTBOX_KEY);
+  const current = () => key !== undefined && storageKey(OUTBOX_KEY) === key && ready();
+  const first = (outbox: Outbox) =>
+    outbox.find((e) => e.machine === machine && e.threadId === threadId && inOwnersQueue(e, owner));
   let sent = 0;
-  try {
-    for (let next = nextToSend(registry.get(outboxAtom), machine, threadId); next !== undefined && ready();) {
-      const { id } = next;
-      update(registry, (outbox) => withStatus(outbox, id, "sending"));
-      const error = await send(entryMessage(next)).then(
-        (result) => (result === false ? NOT_SENT : undefined),
-        messageOf,
-      );
-      if (error === undefined) {
-        update(registry, (outbox) => withoutEntry(outbox, id));
-        sent++;
-      } else {
-        // The line dropped under it: it goes again when the machine is back.
-        update(registry, (outbox) =>
-          ready() ? withStatus(outbox, id, "failed", error) : withStatus(outbox, id, "queued"),
-        );
-        break;
+  while (current()) {
+    const head = first(registry.get(outboxAtom));
+    if (!head || head.status === "failed") break;
+    const delivered = await locked(`${key}:send:${head.id}`, async () => {
+      if (!current()) return false;
+      const claimed = await update(registry, (outbox) => {
+        const next = first(outbox);
+        if (next?.id !== head.id || !current()) return [outbox, false];
+        // The previous sender's tab closed before it recorded the outcome. It no longer holds this lock.
+        if (next.status === "sending") return [withStatus(outbox, head.id, "failed", INTERRUPTED), false];
+        return next.status === "queued" ? [withStatus(outbox, head.id, "sending"), true] : [outbox, false];
+      });
+      if (!claimed) return false;
+      let status: OutboxStatus | undefined;
+      let error: string | undefined;
+      if (!current()) status = "queued";
+      else {
+        try {
+          if ((await send(entryMessage(head))) === false) {
+            status = ready() ? "failed" : "queued";
+            error = NOT_SENT;
+          }
+        } catch (cause) {
+          // A lost acknowledgement may follow a successful send. Only an explicit retry can repeat it.
+          status = "failed";
+          error = ready() ? messageOf(cause) : INTERRUPTED;
+        }
       }
-      next = nextToSend(registry.get(outboxAtom), machine, threadId);
-    }
-  } finally {
-    flushing.delete(key);
+      if (storageKey(OUTBOX_KEY) === key) {
+        await update(registry, (outbox) => [
+          status === undefined ? withoutEntry(outbox, head.id) : withStatus(outbox, head.id, status, error),
+          undefined,
+        ]);
+      }
+      return status === undefined;
+    });
+    if (!delivered) break;
+    sent++;
   }
   return sent;
 };
-
-/**
- * Sends a thread's waiting messages as soon as `ready` (see `outboxReady`), and again whenever one is
- * put back in line. Returns the thread's waiting messages, for the box to show.
- */
-export function useOutboxFlush(options: {
-  readonly machine: string;
-  readonly threadId: string | undefined;
-  readonly ready: boolean;
-  readonly send: (message: OutgoingMessage) => Promise<unknown>;
-}): Outbox {
-  const { machine, threadId, ready } = options;
-  const registry = useContext(RegistryContext);
-  const entries = useAtomValue(threadOutboxAtom(outboxKey(machine, threadId ?? "")));
-  const head = entries[0];
-  const waiting = head?.status === "queued" ? head.id : undefined;
-  const send = useEffectEvent((message: OutgoingMessage) => options.send(message));
-  const isReady = useEffectEvent(() => options.ready);
-  useEffect(() => {
-    if (!ready || threadId === undefined || waiting === undefined) return;
-    void flushOutbox(registry, { machine, threadId, send, ready: isReady });
-  }, [registry, machine, threadId, ready, waiting]);
-  return threadId === undefined ? [] : entries;
-}

@@ -102,8 +102,9 @@ export function workspacePaneViews({
       name: nameOf(cloud.machine),
       overview: cloud.overview,
       driven: own,
+      local: !WEB && cloud.machine === threads.thisComputer,
       state: own ? (reachable ? "reconnecting" : "offline") : "cloud",
-      // Another machine that answers: driving it opens the thread there, and its messages go.
+      // Another machine that answers can open its live thread here.
       ...(device !== undefined && !own && reachable
         ? { onOpen: () => openOn(device, cloud.overview.thread.id) }
         : {}),

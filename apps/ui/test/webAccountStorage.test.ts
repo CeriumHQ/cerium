@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from "@effect/vitest";
 
+import { locks } from "node:worker_threads";
 import { AtomRegistry } from "effect/reactivity";
 
 import { draftsAtom } from "../src/features/composer/drafts.ts";
-import { enqueue, outboxAtom } from "../src/features/composer/outbox.ts";
+import { enqueue, flushOutbox, outboxAtom, queueMessage } from "../src/features/composer/outbox.ts";
 import { addTask, tasksAtom } from "../src/features/tasks/tasks.ts";
 import * as storage from "../src/web/accountStorage.ts";
 import { historyKey, saveThreadHistory } from "../src/web/threadHistory.ts";
@@ -123,6 +124,24 @@ describe("the web account owning a document", () => {
     window.dispatchEvent(new StorageEvent("storage", { key: oldDraft, newValue: oldEntries }));
     expect(next.get(draftsAtom)).toEqual({});
     next.dispose();
+  });
+
+  it("stops a live drain when another tab switches sign-ins before the first acknowledgement", async () => {
+    const alice = open();
+    vi.spyOn(storage, "storageKey").mockImplementation((name) => alice.key(name));
+    const registry = AtomRegistry.make();
+    vi.spyOn(navigator, "locks", "get").mockReturnValue(locks as LockManager);
+    const target = { owner: "Alice", machine: "desk", threadId: "sameThread" };
+    for (const text of ["first", "second"])
+      await queueMessage(registry, target, { text, mentions: [], attachments: [] }, []);
+    const send = vi.fn<() => Promise<void>>(async () => {
+      localStorage.setItem("cerium:device", linked("Bev"));
+    });
+    await flushOutbox(registry, { ...target, send });
+    expect(send).toHaveBeenCalledOnce();
+    const bev = open();
+    expect(localStorage.getItem(bev.key("cerium:outbox")!)).toBeNull();
+    registry.dispose();
   });
 
   it("isolates a direct account switch and reloads a suspended tab only once", () => {

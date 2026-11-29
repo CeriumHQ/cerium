@@ -37,8 +37,8 @@ export interface Queue {
   readonly onRetryNow?: (() => void) | undefined;
   /** Puts a message kept here that failed back in line. */
   readonly onRetryItem?: ((id: string) => void) | undefined;
-  /** Gives a message kept here back to the draft; false when it's already on its way. */
-  readonly onRestore?: ((id: string) => boolean) | undefined;
+  /** Gives a waiting message back to the draft. */
+  readonly onRestore?: ((id: string) => void) | undefined;
   /** Drops a message kept here unsent. */
   readonly onRemove?: ((id: string) => void) | undefined;
 }

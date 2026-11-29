@@ -5,6 +5,7 @@ import {
   openTunnel,
   refuseEffortRouterKey,
 } from "@cerium/account";
+import type { DeviceId } from "@cerium/protocol";
 import { DeviceRpcs, MachineRpcs, RPC_TUNNEL } from "@cerium/rpc";
 import { Effect, Layer, Schedule, Schema, Stream } from "effect";
 import { Atom, AtomRpc, type AtomRegistry } from "effect/reactivity";
@@ -67,16 +68,16 @@ const openFailed = (cause: unknown) =>
  * and token just works. A backend that isn't up yet counts as a failed open, which the client
  * retries. Another machine is reached through this computer's backend at `/remote`.
  */
-const openSocket = (target: Target) =>
+const desktopSocket = (destination: () => DeviceId | undefined) =>
   Effect.gen(function* () {
     const makeWebSocket = yield* Socket.WebSocketConstructor;
     const { url, token } = yield* connection;
-    const machine = target === "driven" ? drivenMachine() : undefined;
+    const machine = destination();
     const query = `token=${encodeURIComponent(token)}`;
     return makeWebSocket(
       machine === undefined
         ? `${url}?${query}`
-        : `${url.replace(/\/rpc$/, "/remote")}?${query}&machine=${encodeURIComponent(machine.id)}`,
+        : `${url.replace(/\/rpc$/, "/remote")}?${query}&machine=${encodeURIComponent(machine)}`,
     );
   }).pipe(Effect.mapError(openFailed));
 
@@ -84,11 +85,12 @@ const openSocket = (target: Target) =>
  * The web client reaches the machine it drives through a tunnel on its own relay connection,
  * open once the machine answers; with none chosen yet, there's nothing to open.
  */
-const openTunnelSocket = Effect.gen(function* () {
-  const machine = drivenMachine();
-  if (machine === undefined) return yield* openFailed("No computer is chosen.");
-  return yield* openTunnel(yield* Account, machine.id, RPC_TUNNEL);
-});
+const tunnelSocket = (machine: DeviceId | undefined) =>
+  machine === undefined
+    ? openFailed("No computer is chosen.")
+    : Account.use((account) => openTunnel(account, machine, RPC_TUNNEL));
+
+const openTunnelSocket = Effect.suspend(() => tunnelSocket(drivenMachine()?.id));
 
 /**
  * Where this computer's backend serves a media file straight to the page, in the byte ranges a
@@ -223,9 +225,30 @@ const backendSocket = <R>(
 const socketLayer = (target: Target, live: Liveness) =>
   WEB
     ? backendSocket(openTunnelSocket, target, live).pipe(Layer.provide(WebDevice))
-    : backendSocket(openSocket(target), target, live).pipe(
-        Layer.provide(Socket.layerWebSocketConstructorGlobal),
-      );
+    : backendSocket(
+        desktopSocket(() => (target === "driven" ? drivenMachine()?.id : undefined)),
+        target,
+        live,
+      ).pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal));
+
+/** A short-lived RPC connection pinned to one outbox destination, independent of window navigation. */
+export const outboxProtocol = (machine: DeviceId | undefined) => {
+  const socket = WEB
+    ? Layer.effect(Socket.Socket, Socket.fromWebSocket(tunnelSocket(machine))).pipe(Layer.provide(WebDevice))
+    : Layer.effect(
+        Socket.Socket,
+        Socket.fromWebSocket(
+          Effect.acquireRelease(
+            desktopSocket(() => machine),
+            (ws) => Effect.sync(() => ws.close(1000)),
+          ),
+        ),
+      ).pipe(Layer.provide(Socket.layerWebSocketConstructorGlobal));
+  return RpcClient.layerProtocolSocket({
+    retryPolicy: Schedule.recurs(0),
+    pingTimeout: DRIVEN_PING_TIMEOUT,
+  }).pipe(Layer.provide(socket), Layer.provide(RpcSerialization.layerJson));
+};
 
 /**
  * A call made while the line comes back waits for it, rather than failing on the connection that

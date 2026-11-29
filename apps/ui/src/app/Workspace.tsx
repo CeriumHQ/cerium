@@ -14,6 +14,7 @@ import { draftsAtom } from "../features/composer/drafts.ts";
 import { takeShared } from "../features/composer/shareTarget.ts";
 import { Inspector } from "../features/agents/Inspector.tsx";
 import { ArtifactsPanel } from "../features/artifacts/ArtifactsPanel.tsx";
+import { OutboxDrain } from "../features/composer/OutboxDrain.tsx";
 import { DraftSync } from "../features/composer/useDraftSync.ts";
 import { TaskSync } from "../features/tasks/TaskSync.ts";
 import { CommandPalette } from "../features/palette/CommandPalette.tsx";
@@ -747,6 +748,7 @@ export function Workspace() {
   );
   return (
     <>
+      <OutboxDrain />
       {frame}
       {solo ? null : (
         <CommandPalette

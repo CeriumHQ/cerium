@@ -1,6 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "@effect/vitest";
 import { AtomRegistry } from "effect/reactivity";
 
+import type { AccountState, ThreadOverview } from "@cerium/protocol";
+import { destination, drainMachine } from "../src/features/composer/OutboxDrain.tsx";
 import type { OutgoingMessage } from "../src/features/composer/composerTypes.ts";
 import type { Draft } from "../src/features/composer/draft.ts";
 import { draftsAtom } from "../src/features/composer/drafts.ts";
@@ -11,7 +13,6 @@ import {
   flushOutbox,
   nextToSend,
   outboxAtom,
-  outboxReady,
   parseOutbox,
   queueMessage,
   restoredDraft,
@@ -25,7 +26,7 @@ import {
 
 const message = (text: string): OutgoingMessage => ({ text, attachments: [], mentions: [] });
 const segments = (text: string): Draft["segments"] => [{ kind: "text", text }];
-const thread = { machine: "desk", threadId: "t1" };
+const thread = { machine: "desk", threadId: "t1", owner: "Alice" };
 
 const fill = (...texts: ReadonlyArray<string>): Outbox =>
   texts.reduce<Outbox>(
@@ -67,22 +68,12 @@ describe("when a message waits", () => {
     expect(shouldQueue("reconnecting")).toBe(true);
     expect(shouldQueue("unreachable")).toBe(true);
     expect(shouldQueue("connected")).toBe(false);
-    expect(outboxReady("connected", undefined)).toBe(false);
-    expect(outboxReady("connected", "lead")).toBe(true);
-    expect(outboxReady("reconnecting", "lead")).toBe(false);
   });
 });
 
 describe("the outbox as data", () => {
   it("keeps each thread's messages in the order they were written", () => {
-    const outbox = enqueue(
-      fill("one", "two"),
-      { machine: "desk", threadId: "t2" },
-      message("x"),
-      [],
-      9,
-      "x",
-    )[0];
+    const outbox = enqueue(fill("one", "two"), { ...thread, threadId: "t2" }, message("x"), [], 9, "x")[0];
     expect(entriesFor(outbox, "desk", "t1").map((entry) => entry.text)).toEqual(["one", "two"]);
     expect(entriesFor(outbox, "desk", "t2").map((entry) => entry.text)).toEqual(["x"]);
     expect(nextToSend(outbox, "desk", "t1")?.id).toBe("one");
@@ -120,8 +111,8 @@ describe("the outbox as data", () => {
 });
 
 describe("outbox actions", () => {
-  it("keeps queued messages through a reload", () => {
-    queueMessage(AtomRegistry.make(), thread, message("hello"), segments("hello"));
+  it("keeps queued messages through a reload", async () => {
+    await queueMessage(AtomRegistry.make(), thread, message("hello"), segments("hello"));
     expect(
       AtomRegistry.make()
         .get(outboxAtom)
@@ -129,25 +120,25 @@ describe("outbox actions", () => {
     ).toEqual(["hello"]);
   });
 
-  it("cancels, retries, and restores to the draft", () => {
+  it("cancels, retries, and restores to the draft", async () => {
     const registry = AtomRegistry.make();
-    const first = queueMessage(registry, thread, message("one"), segments("one"));
-    const second = queueMessage(registry, thread, message("two"), segments("two"));
+    const first = await queueMessage(registry, thread, message("one"), segments("one"));
+    const second = await queueMessage(registry, thread, message("two"), segments("two"));
     registry.set(outboxAtom, withStatus(registry.get(outboxAtom), first.id, "failed", "No."));
-    retryMessage(registry, first.id);
+    await retryMessage(registry, first.id, thread.owner);
     expect(registry.get(outboxAtom)[0]).toMatchObject({ status: "queued" });
     expect(registry.get(outboxAtom)[0]?.error).toBeUndefined();
-    expect(restoreToDraft(registry, second.id, "t1")).toBe(true);
+    expect(await restoreToDraft(registry, second.id, "t1")).toBe(true);
     expect(registry.get(draftsAtom)["t1"]?.segments).toEqual(segments("two"));
-    cancelMessage(registry, first.id);
+    await cancelMessage(registry, first.id);
     expect(registry.get(outboxAtom)).toEqual([]);
   });
 
-  it("won't restore a message already on its way", () => {
+  it("won't restore a message already on its way", async () => {
     const registry = AtomRegistry.make();
-    const entry = queueMessage(registry, thread, message("one"), segments("one"));
+    const entry = await queueMessage(registry, thread, message("one"), segments("one"));
     registry.set(outboxAtom, withStatus(registry.get(outboxAtom), entry.id, "sending"));
-    expect(restoreToDraft(registry, entry.id, "t1")).toBe(false);
+    expect(await restoreToDraft(registry, entry.id, "t1")).toBe(false);
     expect(registry.get(outboxAtom)).toHaveLength(1);
   });
 });
@@ -155,10 +146,7 @@ describe("outbox actions", () => {
 describe("flushOutbox", () => {
   it("sends a thread's messages oldest first and leaves other threads alone", async () => {
     const registry = AtomRegistry.make();
-    registry.set(
-      outboxAtom,
-      enqueue(fill("one", "two"), { machine: "desk", threadId: "t2" }, message("x"), [])[0],
-    );
+    registry.set(outboxAtom, enqueue(fill("one", "two"), { ...thread, threadId: "t2" }, message("x"), [])[0]);
     const sent: Array<string> = [];
     const count = await flushOutbox(registry, {
       ...thread,
@@ -214,9 +202,88 @@ describe("flushOutbox", () => {
       return new Promise<void>((resolve) => (release = resolve));
     };
     const first = flushOutbox(registry, { ...thread, send });
-    expect(await flushOutbox(registry, { ...thread, send })).toBe(0);
+    const second = flushOutbox(registry, { ...thread, send });
+    await vi.waitFor(() => expect(sends).toEqual(["one"]));
     release();
+    expect(await second).toBe(0);
     expect(await first).toBe(1);
     expect(sends).toEqual(["one"]);
+  });
+});
+
+describe("workspace delivery", () => {
+  const threads = ["t1", "t2"].map((id) => ({
+    thread: { id },
+    agents: [{ id: "child", parentId: "lead" }, { id: `lead-${id}` }],
+  })) as unknown as ThreadOverview[];
+
+  it("delivers unopened threads to their own leads once across two windows and isolates failures, machines and owners", async () => {
+    const a = AtomRegistry.make();
+    const b = AtomRegistry.make();
+    const add = (target: typeof thread, text: string) => queueMessage(a, target, message(text), []);
+    await add(thread, "blocked");
+    await add(thread, "behind");
+    await add({ ...thread, threadId: "t2" }, "second thread");
+    await add({ ...thread, machine: "other" }, "other desk");
+    await add({ ...thread, owner: "Bev" }, "other owner");
+    b.get(outboxAtom);
+    const seen: Array<string> = [];
+    const send = async (id: string, msg: OutgoingMessage) => {
+      seen.push(`${id}: ${msg.text}`);
+      if (msg.text === "blocked") throw new Error("Stopped");
+    };
+    await Promise.all(
+      [a, b].map((registry) => drainMachine(registry, "desk", "Alice", threads, () => true, send)),
+    );
+    expect(seen).toEqual(["lead-t1: blocked", "lead-t2: second thread"]);
+    // The other window has not received a storage event yet.
+    await drainMachine(b, "desk", "Alice", threads, () => true, send);
+    expect(seen).toHaveLength(2);
+    expect(
+      AtomRegistry.make()
+        .get(outboxAtom)
+        .map((e) => [e.text, e.status]),
+    ).toEqual([
+      ["blocked", "failed"],
+      ["behind", "queued"],
+      ["other desk", "queued"],
+      ["other owner", "queued"],
+    ]);
+  });
+
+  it("resolves only a reachable desktop of the current account on the web", () => {
+    const account = {
+      _tag: "SignedIn",
+      account: { id: "Alice" },
+      deviceId: "phone",
+      connection: "online",
+      devices: [
+        { id: "desk", kind: "desktop", online: true, rpcVersion: 60 },
+        { id: "away", kind: "desktop", online: false, rpcVersion: 60 },
+      ],
+    } as unknown as Extract<AccountState, { _tag: "SignedIn" }>;
+    expect(destination("desk", "Alice", account, true, true)).toEqual({ id: "desk" });
+    expect(destination("desk", "Bev", account, true, true)).toBeUndefined();
+    expect(destination("away", "Alice", account, true, true)).toBeUndefined();
+    expect(destination("local", "Alice", account, true, true)).toBeUndefined();
+    expect(destination("desk", "Alice", { ...account, connection: "offline" }, true, true)).toBeUndefined();
+  });
+
+  it("holds a legacy desktop entry for confirmation and never automatically repeats an unacknowledged send", async () => {
+    const a = AtomRegistry.make();
+    const legacy = enqueue([], { machine: "desk", threadId: "t1" }, message("legacy"), [], 0, "old")[0];
+    a.set(outboxAtom, legacy);
+    const b = AtomRegistry.make();
+    expect(b.get(outboxAtom)[0]?.status).toBe("failed");
+    const send = vi.fn<() => Promise<void>>(async () => {
+      throw new Error("Lost acknowledgement");
+    });
+    await drainMachine(b, "desk", "Alice", threads, () => true, send);
+    expect(send).not.toHaveBeenCalled();
+    await retryMessage(b, "old", "Alice");
+    await drainMachine(b, "desk", "Alice", threads, () => true, send);
+    await drainMachine(b, "desk", "Alice", threads, () => true, send);
+    expect(send).toHaveBeenCalledOnce();
+    expect(b.get(outboxAtom)[0]).toMatchObject({ owner: "Alice", status: "failed" });
   });
 });
