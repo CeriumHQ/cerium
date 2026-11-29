@@ -75,9 +75,10 @@ import {
   eventUploadRows,
   withArchivedState,
 } from "./sync.ts";
+import { forgetMachineRead, forgetRead, saveOverview } from "./threadRows.ts";
 import { CloudThreadState } from "./threadState.ts";
 import { send, sendJson } from "./socket.ts";
-import { forwardFrame, routeFrame, type Live } from "./tunnel.ts";
+import { connectionTag, forwardFrame, routeFrame, type Live } from "./tunnel.ts";
 import { pushTopic, sendPush } from "./webPush.ts";
 
 // One Cerium account: its devices, and every device's WebSocket. The sockets hibernate between
@@ -268,10 +269,13 @@ export class Account extends DurableObject<Env> {
     }
 
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
-    this.ctx.acceptWebSocket(server, [row.id]);
+    const connection = randomToken(12);
+    // Tagged by device and by connection, so a tunnelled frame finds its socket without reading
+    // every other socket's attachment.
+    this.ctx.acceptWebSocket(server, [row.id, connectionTag(connection)]);
     server.serializeAttachment({
       deviceId: row.id,
-      connection: randomToken(12),
+      connection,
       connectedAt: Date.now(),
     } satisfies Attachment);
     this.touch(row.id);
@@ -320,7 +324,10 @@ export class Account extends DurableObject<Env> {
         return this.sync(socket, self, frame);
     }
     const rows = this.rows();
-    const live = this.live();
+    const tag = "device" in frame.to ? frame.to.device : connectionTag(frame.to.connection);
+    let live = this.live(undefined, tag);
+    // Sockets accepted before connections were tagged are found only by reading every one.
+    if (live.length === 0 && "connection" in frame.to) live = this.live();
     const route = routeFrame(
       rows.find((row) => row.id === self.deviceId),
       frame.to,
@@ -378,6 +385,7 @@ export class Account extends DurableObject<Env> {
     this.db.delete(tables.eventBatches).where(eq(tables.eventBatches.machine, target.id)).run();
     this.deleteThreadState(target.id);
     this.db.delete(tables.threadActions).where(eq(tables.threadActions.machine, target.id)).run();
+    forgetMachineRead(this.db, target.id);
     this.db.delete(tables.threads).where(machine).run();
     const removals = gone.map(({ thread }) => ({
       machine: target.id as DeviceId,
@@ -479,13 +487,7 @@ export class Account extends DurableObject<Env> {
           const overview = boundedOverview(
             queued === undefined ? incoming : withArchivedState(incoming, queued.action, queued.at),
           );
-          const latest = { overview: JSON.stringify(overview), updatedAt: now };
-          this.db
-            .insert(tables.threads)
-            .values({ machine, thread: overview.thread.id, ...latest })
-            .onConflictDoUpdate({ target: [tables.threads.machine, tables.threads.thread], set: latest })
-            .run();
-          applied.push(overview);
+          if (saveOverview(this.db, machine, overview, now)) applied.push(overview);
         }
         if (applied.length === 0) return;
         for (const threads of byteBatches(applied.map((overview) => ({ machine, overview }))))
@@ -499,6 +501,7 @@ export class Account extends DurableObject<Env> {
           this.deleteThreadState(machine, threadId);
           this.db.delete(tables.threads).where(this.threadOf(machine, threadId)).run();
           this.db.delete(tables.threadActions).where(this.actionOf(machine, threadId)).run();
+          forgetRead(this.db, threadId);
         }
         for (const removed of byteBatches(message.threadIds.map((threadId) => ({ machine, threadId }))))
           this.toDevices({ _tag: "ThreadsChanged", threads: [], removed }, self.connection);
@@ -636,6 +639,7 @@ export class Account extends DurableObject<Env> {
           this.db.delete(tables.eventBatches).where(this.batchesOf(message.machine, message.threadId)).run();
           this.deleteThreadState(message.machine, message.threadId);
           this.db.delete(tables.threads).where(this.threadOf(message.machine, message.threadId)).run();
+          forgetRead(this.db, message.threadId);
           // Every device hears it, the sender too, so its list updates immediately.
           this.toDevices({
             _tag: "ThreadsChanged",
@@ -940,9 +944,9 @@ export class Account extends DurableObject<Env> {
     return (socket.deserializeAttachment() as Attachment | null) ?? undefined;
   }
 
-  /** Every device socket, with what it carries; `closing` no longer counts. */
-  private live(closing?: WebSocket) {
-    return this.ctx.getWebSockets().flatMap((socket) => {
+  /** Every device socket, or those tagged `tag`, with what it carries; `closing` no longer counts. */
+  private live(closing?: WebSocket, tag?: string) {
+    return this.ctx.getWebSockets(tag).flatMap((socket) => {
       const attachment = this.attachment(socket);
       return socket === closing || attachment === undefined ? [] : [{ socket, attachment }];
     });

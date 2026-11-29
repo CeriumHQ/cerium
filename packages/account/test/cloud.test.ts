@@ -50,6 +50,21 @@ describe("the account's threads", () => {
       { threadId: "b", seenAt: 9 },
     ]);
   });
+  it("stay the same value when a notice changes nothing, so no window is sent them again", () => {
+    expect(
+      applyNotice(start, { _tag: "ReadChanged", entries: [{ threadId: "a" as ThreadId, seenAt: 5 }] }),
+    ).toBe(start);
+    expect(
+      applyNotice(start, {
+        _tag: "ThreadsChanged",
+        threads: [],
+        removed: [{ machine: desk, threadId: "b" as ThreadId }],
+      }),
+    ).toBe(start);
+    expect(
+      applyNotice(start, { _tag: "ReadChanged", entries: [{ threadId: "a" as ThreadId, seenAt: 6 }] }).read,
+    ).toEqual([{ threadId: "a", seenAt: 6 }]);
+  });
 });
 
 describe("the account's drafts", () => {

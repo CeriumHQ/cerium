@@ -13,6 +13,9 @@ export interface Live {
   readonly connectedAt: number;
 }
 
+/** The hibernation tag a connection's socket carries next to its device id, which has no colon. */
+export const connectionTag = (connection: string) => `connection:${connection}`;
+
 export type Route = { readonly to: Live } | { readonly undeliverable: "offline" | "forbidden" };
 
 const forbidden: Route = { undeliverable: "forbidden" };

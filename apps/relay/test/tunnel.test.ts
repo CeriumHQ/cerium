@@ -1,5 +1,6 @@
 import {
   MAX_RELAY_FRAME_BYTES,
+  randomToken,
   utf8Bytes,
   type AccountId,
   type ConnectionId,
@@ -9,7 +10,7 @@ import { describe, expect, it } from "@effect/vitest";
 
 import { sendState, stateFor, type DeviceRow } from "../src/devices.ts";
 import { sendJson } from "../src/socket.ts";
-import { forwardFrame, routeFrame, type Live } from "../src/tunnel.ts";
+import { connectionTag, forwardFrame, routeFrame, type Live } from "../src/tunnel.ts";
 
 const row = (id: string, extra: Partial<DeviceRow> = {}): DeviceRow => ({
   id,
@@ -41,6 +42,12 @@ const connection = (id: string) => ({ connection: id as ConnectionId });
 const sender = (id: string) => rows.find((each) => each.id === id);
 
 describe("routing a frame", () => {
+  it("finds a connection's socket by a tag no device id can carry", () => {
+    const tag = connectionTag(randomToken(12));
+    expect(tag).toMatch(/^connection:[\w-]{16}$/);
+    expect(randomToken(16)).not.toContain(":");
+  });
+
   it("reaches a desktop on its newest connection", () => {
     expect(routeFrame(sender("laptop"), device("desk"), rows, live)).toEqual({
       to: { deviceId: "desk", connection: "conn-desk-new", connectedAt: 2 },

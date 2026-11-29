@@ -50,12 +50,21 @@ export const applyNotice = (current: AccountThreads, event: RelayEvent): Account
         const id = key(each.machine, each.overview.thread.id);
         return !gone.has(id) && !changed.has(id);
       });
+      // Removing only threads this device never had changes nothing every window must hear of.
+      if (changed.size === 0 && kept.length === current.threads.length) return current;
       return { ...current, threads: [...kept, ...changed.values()] };
     }
     case "ReadChanged": {
       const seen = new Map(current.read.map((entry) => [entry.threadId, entry.seenAt]));
-      for (const { threadId, seenAt } of event.entries)
-        seen.set(threadId, Math.max(seen.get(threadId) ?? 0, seenAt));
+      let advanced = false;
+      for (const { threadId, seenAt } of event.entries) {
+        const known = seen.get(threadId);
+        if (known !== undefined && known >= seenAt) continue;
+        seen.set(threadId, Math.max(known ?? 0, seenAt));
+        advanced = true;
+      }
+      // Each window is sent the whole account's threads again on a change; a repeat isn't one.
+      if (!advanced) return current;
       return { ...current, read: [...seen].map(([threadId, seenAt]) => ({ threadId, seenAt })) };
     }
     default:
