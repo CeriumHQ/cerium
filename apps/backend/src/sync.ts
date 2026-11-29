@@ -1,7 +1,9 @@
 import { Account } from "@cerium/account";
 import { Orchestrator } from "@cerium/orchestrator";
 import {
-  MAX_SYNC_BATCH_BYTES,
+  boundedCloudEvent,
+  boundedOverview,
+  byteBatches,
   UiEvent,
   withoutImages,
   type AgentEvent,
@@ -35,51 +37,22 @@ const UPLOADS = 4;
  * starting from the threads active last, so a new message goes up within a few seconds meanwhile.
  */
 const ROUND_BUDGET = 2_000;
-/** Strings longer than this are cut in the cloud copy of an event too big for one batch. */
-const LONG_STRING = 50_000;
-
 const encodeEvent = Schema.encodeSync(UiEvent);
 
 /**
  * An event's cloud copy: as the UI sees it without the images of tool outputs, which stay on this
  * machine, and with very long strings cut when it's too big to store.
  */
-export const cloudEvent = (event: AgentEvent): UiEvent => {
-  const ui = encodeEvent(withoutImages(event)) as UiEvent;
-  if (JSON.stringify(ui).length <= MAX_SYNC_BATCH_BYTES) return ui;
-  const cut = (value: unknown): unknown =>
-    typeof value === "string" && value.length > LONG_STRING
-      ? `${value.slice(0, LONG_STRING)}\n… (shortened in the cloud copy)`
-      : Array.isArray(value)
-        ? value.map(cut)
-        : typeof value === "object" && value !== null
-          ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, cut(inner)]))
-          : value;
-  return { ...ui, payload: cut(ui.payload) as UiEvent["payload"] };
-};
+export const cloudEvent = (event: AgentEvent): UiEvent =>
+  boundedCloudEvent(encodeEvent(withoutImages(event)) as UiEvent);
+
+function* cloudEvents(page: ReadonlyArray<AgentEvent>) {
+  for (const event of page) yield cloudEvent(event);
+}
 
 /** When something last happened in a thread, as its overview says: the thread or one of its agents changed. */
 export const lastActive = (overview: ThreadOverview): number =>
-  Math.max(overview.thread.updatedAt, ...overview.agents.map((agent) => agent.updatedAt));
-
-/** Events split into batches the relay can store, each under `MAX_SYNC_BATCH_BYTES`. */
-export const batches = (events: ReadonlyArray<UiEvent>): Array<Array<UiEvent>> => {
-  const out: Array<Array<UiEvent>> = [];
-  let current: Array<UiEvent> = [];
-  let size = 2;
-  for (const event of events) {
-    const bytes = JSON.stringify(event).length + 1;
-    if (current.length > 0 && size + bytes > MAX_SYNC_BATCH_BYTES) {
-      out.push(current);
-      current = [];
-      size = 2;
-    }
-    current.push(event);
-    size += bytes;
-  }
-  if (current.length > 0) out.push(current);
-  return out;
-};
+  overview.agents.reduce((latest, agent) => Math.max(latest, agent.updatedAt), overview.thread.updatedAt);
 
 interface SyncConnection {
   /** The relay's counts, including zero for an overview this connection has sent. */
@@ -134,9 +107,11 @@ export const CloudCopy = Layer.effectDiscard(
           position.after,
           PAGE,
         );
-        for (const batch of batches(page.map(cloudEvent))) {
+        const pageStart = start;
+        for (const batch of byteBatches(cloudEvents(page))) {
           if (connection !== active) return "done";
-          if ((yield* Clock.currentTimeMillis) >= deadline) return "continue";
+          // A slow historical read must still advance at least one batch each round.
+          if (start !== pageStart && (yield* Clock.currentTimeMillis) >= deadline) return "continue";
           const answer = yield* Deferred.make<number>();
           active.accepted.set(threadId, answer);
           const count = yield* account
@@ -154,7 +129,7 @@ export const CloudCopy = Layer.effectDiscard(
             return "retry";
           }
           start = count;
-          position = { count, after: batch.at(-1)!.id };
+          position = { count, after: page[count - pageStart - 1]!.id };
           active.positions.set(threadId, position);
         }
         // A page short of full was the last; asking again would only read an empty one.
@@ -172,20 +147,19 @@ export const CloudCopy = Layer.effectDiscard(
       const gone: ThreadId[] = [];
       for (const id of dirty) {
         const overview = snapshot.get(id);
-        if (overview !== undefined) changed.push(overview);
+        if (overview !== undefined) changed.push(boundedOverview(overview));
         else if (active.cursors.has(id)) gone.push(id);
       }
       yield* Effect.gen(function* () {
-        for (let index = 0; index < changed.length; index += 50) {
+        for (const threads of byteBatches(changed)) {
           if (connection !== active) return;
-          const threads = changed.slice(index, index + 50);
           yield* account.send({ _tag: "SyncThreads", threads });
           for (const { thread } of threads) {
             if (!active.cursors.has(thread.id)) active.cursors.set(thread.id, 0);
           }
         }
         if (gone.length === 0 || connection !== active) return;
-        yield* account.send({ _tag: "SyncRemoved", threadIds: gone });
+        for (const threadIds of byteBatches(gone)) yield* account.send({ _tag: "SyncRemoved", threadIds });
         for (const id of gone) {
           active.cursors.delete(id);
           active.positions.delete(id);
@@ -255,19 +229,23 @@ export const CloudCopy = Layer.effectDiscard(
           for (const answer of previous.accepted.values()) yield* Deferred.succeed(answer, -1);
         }
       });
+    let cursors = new Map<ThreadId, number>();
     const relayEvents = yield* account.relayEvents;
     yield* Effect.gen(function* () {
       while (true) {
         const event = yield* PubSub.take(relayEvents);
         if (event._tag === "SyncCursors") {
+          for (const [id, count] of Object.entries(event.threads)) cursors.set(id as ThreadId, count);
+          if (event.more === true) continue;
           yield* setConnection({
-            cursors: new Map(Object.entries(event.threads) as Array<[ThreadId, number]>),
+            cursors,
             accepted: new Map(),
             positions: new Map(),
             overviews: new Set(),
             uploads: new Set(),
             reconcile: true,
           });
+          cursors = new Map();
           yield* Queue.offer(kick, undefined);
         } else if (event._tag === "SyncAccepted") {
           connection?.cursors.set(event.threadId, event.count);
@@ -276,6 +254,7 @@ export const CloudCopy = Layer.effectDiscard(
         } else if (event._tag === "PendingThreadActions") {
           for (const action of event.actions) yield* Queue.offer(pendingActions, action);
         } else if (event._tag === "RelayLost") {
+          cursors = new Map();
           yield* setConnection(undefined);
         }
       }

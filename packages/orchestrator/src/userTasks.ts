@@ -1,4 +1,5 @@
 import {
+  jsonBytes,
   MAX_TASK_BYTES,
   MAX_TASK_NOTE,
   MAX_TASK_TITLE,
@@ -112,7 +113,7 @@ export const makeUserTasks = (ctx: OrchestratorContext) => {
     const content: Record<string, Schema.Json> = { title, createdAt };
     if (note) content.note = note;
     if (folder) content.folder = folder;
-    if (JSON.stringify(content).length > MAX_TASK_BYTES) {
+    if (jsonBytes(content) > MAX_TASK_BYTES) {
       return yield* new OrchestratorError({ reason: "invalid", message: "The task is too long." });
     }
     const entry = yield* putTask({

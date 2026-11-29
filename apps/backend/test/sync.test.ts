@@ -1,5 +1,8 @@
 import {
   MAX_SYNC_BATCH_BYTES,
+  byteBatches,
+  jsonBytes,
+  UiEvent as UiEventSchema,
   type AgentEvent,
   type AgentId,
   type EventId,
@@ -13,10 +16,10 @@ import { Account, type RelayEvent } from "@cerium/account";
 import { Orchestrator, OrchestratorError } from "@cerium/orchestrator";
 import { Store } from "@cerium/store";
 import { assert, describe, expect, it } from "@effect/vitest";
-import { Deferred, Effect, Layer, PubSub, Stream } from "effect";
+import { Deferred, Effect, Layer, PubSub, Schema, Stream } from "effect";
 import { TestClock } from "effect/testing";
 
-import { batches, cloudEvent, CloudCopy } from "../src/sync.ts";
+import { cloudEvent, CloudCopy } from "../src/sync.ts";
 
 const event = (sequence: number, text = "done"): AgentEvent => ({
   id: `evt_${sequence}` as EventId,
@@ -78,14 +81,30 @@ describe("an event's cloud copy", () => {
     expect(text.length).toBeLessThan(60_000);
     expect(text.endsWith("(shortened in the cloud copy)")).toBe(true);
   });
+  it("keeps an append position when many small fields exceed a singleton batch", () => {
+    const parts = Array.from({ length: 210 }, () => "漢".repeat(1800));
+    const original = {
+      ...event(1),
+      payload: { _tag: "ToolCallCompleted", callId: "read", isError: false, output: parts },
+    } satisfies AgentEvent;
+    const copy = cloudEvent(original);
+    expect(jsonBytes([copy])).toBeLessThanOrEqual(MAX_SYNC_BATCH_BYTES);
+    expect(Schema.is(UiEventSchema)(copy)).toBe(true);
+    expect(copy.id).toBe(original.id);
+    expect(copy.payload).toMatchObject({ _tag: "ToolCallCompleted", callId: "read" });
+    expect(original.payload.output).toEqual(parts);
+    expect([...byteBatches([copy, cloudEvent(event(2))])].flat().map((entry) => entry.sequence)).toEqual([
+      1, 2,
+    ]);
+  });
 });
 
 describe("batches", () => {
   it("keep each batch under the size the relay stores, in order", () => {
-    const big = (sequence: number) => cloudEvent(event(sequence, "y".repeat(400_000)));
-    const split = batches([big(1), big(2), big(3)]);
+    const big = (sequence: number) => cloudEvent(event(sequence, "界".repeat(130_000)));
+    const split = [...byteBatches([big(1), big(2), big(3)])];
     expect(split.map((batch) => batch.map((each: UiEvent) => each.sequence))).toEqual([[1, 2], [3]]);
-    for (const batch of split) expect(JSON.stringify(batch).length).toBeLessThanOrEqual(MAX_SYNC_BATCH_BYTES);
+    for (const batch of split) expect(jsonBytes(batch)).toBeLessThanOrEqual(MAX_SYNC_BATCH_BYTES);
   });
 });
 
@@ -138,7 +157,12 @@ describe("cloud upload cursors", () => {
         });
         yield* startCopy(account, orchestrator, tracking);
         yield* Deferred.await(ready);
-        yield* PubSub.publish(relay, { _tag: "SyncCursors", threads: { [thread.id]: reconnect ? 0 : 2 } });
+        yield* PubSub.publish(relay, {
+          _tag: "SyncCursors",
+          threads: { [thread.id]: reconnect ? 0 : 2 },
+          more: true,
+        });
+        yield* PubSub.publish(relay, { _tag: "SyncCursors", threads: {} });
         yield* TestClock.adjust("1 second");
         yield* TestClock.adjust(reconnect ? "1 second" : "15 seconds");
         yield* TestClock.adjust("1 second");
@@ -353,10 +377,10 @@ it.effect("applies queued remote archive, unarchive and delete actions and confi
         "archive:thr_busy",
       ]);
       assert.deepEqual(sent, [
-        { _tag: "ThreadActionDone", threadId: "thr_a", at: 10 },
-        { _tag: "ThreadActionDone", threadId: "thr_b", at: 20 },
-        { _tag: "ThreadActionDone", threadId: "thr_c", at: 30 },
-        { _tag: "ThreadActionDone", threadId: "thr_gone", at: 40 },
+        { _tag: "ThreadActionDone", threadId: "thr_a" as ThreadId, at: 10 },
+        { _tag: "ThreadActionDone", threadId: "thr_b" as ThreadId, at: 20 },
+        { _tag: "ThreadActionDone", threadId: "thr_c" as ThreadId, at: 30 },
+        { _tag: "ThreadActionDone", threadId: "thr_gone" as ThreadId, at: 40 },
       ]);
     }),
   ).pipe(Effect.provide(Store.layer({ filename: ":memory:" }))),

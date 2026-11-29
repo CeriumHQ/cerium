@@ -221,6 +221,14 @@ describe("a tunnel's frames in pieces", () => {
 });
 
 describe("framePieces", () => {
+  it("counts escaping, multibyte glyphs and lone surrogates inside the wire JSON", () => {
+    const source = '界🦉"\\\n\u0000\ud800'.repeat(TUNNEL_PIECE / 4);
+    const pieces = framePieces(source, true);
+    for (const { data } of pieces)
+      assert.isAtMost(new TextEncoder().encode(JSON.stringify(data)).byteLength - 2, TUNNEL_PIECE);
+    assert.strictEqual(pieces.map(({ data }) => data).join(""), source);
+  });
+
   it("never cuts a surrogate pair in two", () => {
     const text = `${"a".repeat(TUNNEL_PIECE - 1)}😀${"b".repeat(5)}`;
     const pieces = framePieces(text, true);

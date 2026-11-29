@@ -1,4 +1,4 @@
-import type { TaskEntry } from "@cerium/protocol";
+import { byteBatches, jsonBytes, type TaskEntry } from "@cerium/protocol";
 import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { useContext, useEffect, useEffectEvent } from "react";
@@ -8,26 +8,6 @@ import { applyTaken, reconcileTasks, tasksAtom, type TaskStore } from "./tasks.t
 
 /** How long editing pauses before the latest edit goes to the account's other devices. */
 const SEND_AFTER_MS = 600;
-
-/** How much of a message to the relay tasks may fill; the rest goes in the next. */
-const BATCH_BYTES = 768_000;
-
-const batches = (entries: ReadonlyArray<TaskEntry>): ReadonlyArray<ReadonlyArray<TaskEntry>> => {
-  const out: Array<Array<TaskEntry>> = [];
-  let size = 0;
-  for (const entry of entries) {
-    const bytes = JSON.stringify(entry).length;
-    const last = out.at(-1);
-    if (last === undefined || size + bytes > BATCH_BYTES) {
-      out.push([entry]);
-      size = bytes;
-    } else {
-      last.push(entry);
-      size += bytes;
-    }
-  }
-  return out;
-};
 
 /**
  * Keeps the window's tasks in step with the account's other devices while signed in: what the
@@ -53,7 +33,8 @@ export function TaskSync({ signedIn }: { signedIn: boolean }) {
     const { take, send } = reconcileTasks(registry.get(tasksAtom), cloud.tasks);
     if (take.length > 0) registry.set(tasksAtom, applyTaken(registry.get(tasksAtom), take));
     // Unsent, a task goes the next time the account's tasks or this window's change.
-    for (const batch of batches(send)) void save({ payload: { tasks: batch } }).catch(() => undefined);
+    for (const batch of byteBatches(send, jsonBytes, 768_000))
+      void save({ payload: { tasks: batch } }).catch(() => undefined);
   });
 
   /** Mirrors the window's list onto the machine the window drives, whatever accounts it knows. */

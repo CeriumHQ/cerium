@@ -14,6 +14,7 @@ import type { DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlite";
 import { Option, Schema } from "effect";
 
 import { eventBatches, stateBatches, stateChunks, threads } from "./schema.ts";
+import { eventUploadRows } from "./sync.ts";
 
 type View = CloudThreadStateView;
 const decodeCheckpoint = Schema.decodeUnknownOption(Schema.fromJsonString(ThreadStateCheckpoint));
@@ -125,8 +126,14 @@ export class CloudThreadState {
   /** One-time repair of cloud copies that predate the projection or received late imports. */
   private rebuild(count: number) {
     let state: ThreadStateCheckpoint | undefined = emptyThreadState();
+    // A historical row may span several current index rows. Replace the old index atomically
+    // so an already indexed row and its newly split suffix cannot both be returned.
+    this.db
+      .delete(stateBatches)
+      .where(and(eq(stateBatches.machine, this.machine), eq(stateBatches.thread, this.thread)))
+      .run();
     for (const { start, events } of this.uploads()) {
-      this.indexBatch(start, events);
+      for (const row of eventUploadRows(start, events)) this.indexBatch(row.start, row.events);
       if (state !== undefined)
         state = canAdvanceThreadState(state, events) ? advanceThreadState(state, events) : undefined;
     }

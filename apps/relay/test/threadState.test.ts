@@ -1,6 +1,6 @@
 /// <reference types="node" />
 
-import type { UiEvent } from "@cerium/protocol";
+import { jsonBytes, MAX_SYNC_BATCH_BYTES, type UiEvent } from "@cerium/protocol";
 import { describe, expect, it } from "@effect/vitest";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/durable-sqlite";
@@ -8,8 +8,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 
-import { eventBatches, threads } from "../src/schema.ts";
-import { appendBatch } from "../src/sync.ts";
+import { eventBatches, stateBatches, threads } from "../src/schema.ts";
+import { appendBatch, eventUploadRows } from "../src/sync.ts";
 import { CloudThreadState } from "../src/threadState.ts";
 
 const event = (sequence: number, payload: UiEvent["payload"]): UiEvent => ({
@@ -92,6 +92,30 @@ describe("cloud thread state", () => {
       historyReads = 0;
       expect(state().read("main")).toEqual([artifact, latest]);
       expect(historyReads).toBe(0);
+
+      // Replay an old upload over the row budget, including an event that cannot fit even by itself.
+      const old = Array.from({ length: 5 }, (_, n) =>
+        event(n + 6, {
+          _tag: "FileChanged",
+          path: "界".repeat(n === 2 ? 320_000 : 130_000),
+          change: "modified",
+        }),
+      );
+      write(5, old);
+      db.update(threads).set({ events: 10, stateEvents: null }).where(eq(threads.thread, thread)).run();
+      const files = state().read("files");
+      expect(files.map((e) => e.id)).toEqual([file, ...old].map((e) => e.id));
+      for (const row of db.select().from(stateBatches).all())
+        expect(new TextEncoder().encode(row.events).byteLength).toBeLessThanOrEqual(MAX_SYNC_BATCH_BYTES);
+      const rows = [...eventUploadRows(5, old)];
+      expect(rows.length).toBeGreaterThan(1);
+      let next = 5;
+      for (const row of rows) {
+        expect(row.start).toBe(next);
+        expect(jsonBytes(row.events)).toBeLessThanOrEqual(MAX_SYNC_BATCH_BYTES);
+        next += row.events.length;
+      }
+      expect(next).toBe(10);
     } finally {
       sqlite.close();
     }

@@ -1,4 +1,8 @@
 import {
+  byteBatches,
+  jsonBytes,
+  MAX_DRAFT_BYTES,
+  MAX_TASK_BYTES,
   UiEvents,
   CloudHistoryPage,
   type AccountDrafts,
@@ -222,34 +226,50 @@ export class CloudThreads extends Context.Service<
           );
         },
         markRead: (entries) =>
-          entries.length === 0 ? Effect.void : account.send({ _tag: "MarkRead", entries }),
+          Effect.forEach(
+            byteBatches(entries),
+            (batch) => account.send({ _tag: "MarkRead", entries: batch }),
+            { discard: true },
+          ),
         threadAction: (machine, threadId, action) =>
           account.send({ _tag: "ThreadAction", machine, threadId, action }),
         accountDrafts: SubscriptionRef.changes(drafts),
         // The relay tells the sender only of the edits that lost, so its own count as known once sent.
         saveDrafts: (entries) =>
-          entries.length === 0
-            ? Effect.void
-            : account.send({ _tag: "SaveDrafts", drafts: entries }).pipe(
+          Effect.forEach(
+            byteBatches(
+              entries.filter(
+                (entry) => entry.draft === undefined || jsonBytes(entry.draft) <= MAX_DRAFT_BYTES,
+              ),
+            ),
+            (batch) =>
+              account.send({ _tag: "SaveDrafts", drafts: batch }).pipe(
                 Effect.andThen(
                   SubscriptionRef.update(drafts, (current) => ({
                     ...current,
-                    drafts: latestDrafts(current.drafts, entries),
+                    drafts: latestDrafts(current.drafts, batch),
                   })),
                 ),
               ),
+            { discard: true },
+          ),
         accountTasks: SubscriptionRef.changes(tasks),
         saveTasks: (entries) =>
-          entries.length === 0
-            ? Effect.void
-            : account.send({ _tag: "SaveTasks", tasks: entries }).pipe(
+          Effect.forEach(
+            byteBatches(
+              entries.filter((entry) => entry.task === undefined || jsonBytes(entry.task) <= MAX_TASK_BYTES),
+            ),
+            (batch) =>
+              account.send({ _tag: "SaveTasks", tasks: batch }).pipe(
                 Effect.andThen(
                   SubscriptionRef.update(tasks, (current) => ({
                     ...current,
-                    tasks: latestTasks(current.tasks, entries),
+                    tasks: latestTasks(current.tasks, batch),
                   })),
                 ),
               ),
+            { discard: true },
+          ),
       });
     }),
   );

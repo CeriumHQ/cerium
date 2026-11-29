@@ -4,6 +4,7 @@ import { LenientArray, Skippable } from "./compat.ts";
 import { AgentEvent } from "./events.ts";
 import { DeviceId, EpochMillis, NonNegativeInt, ThreadId } from "./ids.ts";
 import { AgentInfo, ThreadInfo } from "./orchestration.ts";
+import { byteBatches, jsonBytes, jsonStringEnd, MAX_SYNC_BATCH_BYTES } from "./syncBytes.ts";
 import { TaskEntry } from "./tasks.ts";
 
 // Synced threads: every machine keeps a copy of its threads in the account's cloud, so every device
@@ -143,7 +144,10 @@ export type SyncMessage = typeof SyncMessage.Type;
 /** What the relay tells devices about the cloud copy. */
 export const SyncNotice = Schema.Union([
   /** On connecting, to a desktop: how many events of each of its threads the cloud has. */
-  Schema.TaggedStruct("SyncCursors", { threads: Schema.Record(ThreadId, NonNegativeInt) }),
+  Schema.TaggedStruct("SyncCursors", {
+    threads: Schema.Record(ThreadId, NonNegativeInt),
+    more: Schema.optionalKey(Schema.Boolean),
+  }),
   /** After `SyncEvents`: how many of the thread's events the cloud has now. */
   Schema.TaggedStruct("SyncAccepted", { threadId: ThreadId, count: NonNegativeInt }),
   /** Queued archive/unarchive/delete actions for this desktop to apply to its own threads. */
@@ -177,5 +181,58 @@ export const SyncNotice = Schema.Union([
 ]);
 export type SyncNotice = typeof SyncNotice.Type;
 
-/** The relay keeps each stored batch of events under this size: SQLite rows top out at 2 MB. */
-export const MAX_SYNC_BATCH_BYTES = 900_000;
+/** A cloud event must fit a singleton batch even when a tool produced thousands of small values. */
+export const boundedCloudEvent = (event: UiEvent): UiEvent => {
+  if (jsonBytes(event) + 2 <= MAX_SYNC_BATCH_BYTES) return event;
+  const shorten = (value: unknown): unknown => {
+    if (typeof value === "string" && value.length > 50_000)
+      return value.slice(0, jsonStringEnd(value, 0, 50_000)) + "\n… (shortened in the cloud copy)";
+    if (Array.isArray(value)) return value.map(shorten);
+    if (value !== null && typeof value === "object")
+      return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shorten(inner)]));
+    return value;
+  };
+  // Imported identifiers are normally short. Keep a bounded identity even for malformed historical
+  // metadata. Upload cursors always use the original local id.
+  const compactId = <A extends string>(id: A): A =>
+    id.length <= 4096 ? id : (`${id.slice(0, 256)}…${event.at}-${event.sequence}` as A);
+  const shortened = {
+    ...event,
+    id: compactId(event.id),
+    agentId: compactId(event.agentId),
+    threadId: compactId(event.threadId),
+    payload: shorten(event.payload) as UiEvent["payload"],
+  };
+  if (jsonBytes(shortened) + 2 <= MAX_SYNC_BATCH_BYTES) return shortened;
+  const text = `${event.payload._tag} was too large to include in the cloud copy.`;
+  const payload = shortened.payload;
+  if (payload._tag === "ToolCallCompleted") return { ...shortened, payload: { ...payload, output: text } };
+  if (payload._tag === "ToolCallStarted") return { ...shortened, payload: { ...payload, input: text } };
+  return { ...shortened, payload: { _tag: "NoticeHeld", id: shortened.id, text } };
+};
+
+/** Keep an unusually large overview usable in the cloud, including its lead and recent state. */
+export const boundedOverview = (overview: ThreadOverview): ThreadOverview => {
+  if (jsonBytes(overview) + 2 <= MAX_SYNC_BATCH_BYTES) return overview;
+  const { id, title, mode, createdAt, updatedAt, archivedAt, laterUntil } = overview.thread;
+  const compact = {
+    ...overview,
+    thread: {
+      id,
+      title: title.slice(0, 1000),
+      mode,
+      createdAt,
+      updatedAt,
+      ...(archivedAt === undefined ? {} : { archivedAt }),
+      ...(laterUntil === undefined ? {} : { laterUntil }),
+    },
+    agents: [],
+  };
+  // Keep project, fork and worktree details when the agent list was what made the row large.
+  if (jsonBytes({ ...overview, agents: [] }) < MAX_SYNC_BATCH_BYTES / 2) compact.thread = overview.thread;
+  const limit = MAX_SYNC_BATCH_BYTES - jsonBytes(compact) - 2;
+  const agents = overview.agents.filter((agent) => jsonBytes(agent) + 2 <= limit);
+  const lead = agents.find((agent) => agent.role === "lead");
+  const ordered = lead === undefined ? agents : [lead, ...agents.filter((agent) => agent !== lead)];
+  return { ...compact, agents: byteBatches(ordered, jsonBytes, limit).next().value ?? [] };
+};

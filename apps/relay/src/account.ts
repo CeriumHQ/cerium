@@ -1,5 +1,8 @@
 import {
+  boundedOverview,
+  byteBatches,
   buildFromQuery,
+  utf8Bytes,
   credentialFromProtocols,
   DeviceMessage,
   hashSecret,
@@ -25,7 +28,6 @@ import {
   type PendingThreadAction,
   type PushMessage,
   type PushPayload,
-  type ReadEntry,
   type RelayMessage,
   type SyncMessage,
   type TaskEntry,
@@ -69,6 +71,7 @@ import {
   accountThreadsJson,
   appendBatch,
   cloudHistorySlice,
+  eventUploadRows,
   withArchivedState,
 } from "./sync.ts";
 import { CloudThreadState } from "./threadState.ts";
@@ -95,7 +98,7 @@ const refused = (status: number, message: string): Outcome => ({ ok: false, stat
  */
 type Attachment = Live & Presence & { readonly assistants?: boolean };
 
-/** The most of a thread's stored events one `read_thread` parses, in characters. */
+/** The most of a thread's stored events one `read_thread` parses, in bytes. */
 const MAX_READ_BYTES = 4_000_000;
 
 /** How long an assistant's call waits for the desktop's answer. */
@@ -370,16 +373,12 @@ export class Account extends DurableObject<Env> {
     this.deleteThreadState(target.id);
     this.db.delete(tables.threadActions).where(eq(tables.threadActions.machine, target.id)).run();
     this.db.delete(tables.threads).where(machine).run();
-    if (gone.length > 0) {
-      this.toDevices({
-        _tag: "ThreadsChanged",
-        threads: [],
-        removed: gone.map(({ thread }) => ({
-          machine: target.id as DeviceId,
-          threadId: thread as ThreadId,
-        })),
-      });
-    }
+    const removals = gone.map(({ thread }) => ({
+      machine: target.id as DeviceId,
+      threadId: thread as ThreadId,
+    }));
+    for (const removed of byteBatches(removals))
+      this.toDevices({ _tag: "ThreadsChanged", threads: [], removed });
   }
 
   /** Any device of the account may rename or remove any other. */
@@ -471,8 +470,9 @@ export class Account extends DurableObject<Env> {
           const queued = pending.get(incoming.thread.id);
           // A queued delete wins until the owning machine confirms it deleted the thread locally.
           if (queued?.action === "delete") continue;
-          const overview =
-            queued === undefined ? incoming : withArchivedState(incoming, queued.action, queued.at);
+          const overview = boundedOverview(
+            queued === undefined ? incoming : withArchivedState(incoming, queued.action, queued.at),
+          );
           const latest = { overview: JSON.stringify(overview), updatedAt: now };
           this.db
             .insert(tables.threads)
@@ -482,14 +482,9 @@ export class Account extends DurableObject<Env> {
           applied.push(overview);
         }
         if (applied.length === 0) return;
-        return this.toDevices(
-          {
-            _tag: "ThreadsChanged",
-            threads: applied.map((overview) => ({ machine, overview })),
-            removed: [],
-          },
-          self.connection,
-        );
+        for (const threads of byteBatches(applied.map((overview) => ({ machine, overview }))))
+          this.toDevices({ _tag: "ThreadsChanged", threads, removed: [] }, self.connection);
+        return;
       }
       case "SyncRemoved": {
         if (sender.kind !== "desktop" || message.threadIds.length === 0) return;
@@ -499,14 +494,9 @@ export class Account extends DurableObject<Env> {
           this.db.delete(tables.threads).where(this.threadOf(machine, threadId)).run();
           this.db.delete(tables.threadActions).where(this.actionOf(machine, threadId)).run();
         }
-        return this.toDevices(
-          {
-            _tag: "ThreadsChanged",
-            threads: [],
-            removed: message.threadIds.map((threadId) => ({ machine, threadId })),
-          },
-          self.connection,
-        );
+        for (const removed of byteBatches(message.threadIds.map((threadId) => ({ machine, threadId }))))
+          this.toDevices({ _tag: "ThreadsChanged", threads: [], removed }, self.connection);
+        return;
       }
       case "SyncEvents": {
         if (sender.kind !== "desktop") return;
@@ -522,21 +512,18 @@ export class Account extends DurableObject<Env> {
         const { keep, count } = appendBatch(stored.events, message.start, message.events);
         if (keep.length > 0) {
           this.ctx.storage.transactionSync(() => {
-            const events = JSON.stringify(keep);
-            const { eventBatches } = tables;
-            this.db
-              .insert(eventBatches)
-              .values({ machine, thread: message.threadId, start: stored.events, events })
-              .onConflictDoUpdate({
-                target: [eventBatches.machine, eventBatches.thread, eventBatches.start],
-                set: { events },
-              })
-              .run();
-            const stateEvents = new CloudThreadState(this.db, machine, message.threadId).append(
-              stored.events,
-              stored.stateEvents,
-              keep,
-            );
+            let stateEvents = stored.stateEvents;
+            const state = new CloudThreadState(this.db, machine, message.threadId);
+            // Older desktops budgeted by UTF-16 length. Repartition the accepted suffix in
+            // the same transaction as its projections and cursor, keeping all append positions.
+            for (const { start, events: batch } of eventUploadRows(stored.events, keep)) {
+              const events = JSON.stringify(batch);
+              this.db
+                .insert(tables.eventBatches)
+                .values({ machine, thread: message.threadId, start, events })
+                .run();
+              stateEvents = state.append(start, stateEvents, batch);
+            }
             this.db.update(tables.threads).set({ events: count, stateEvents }).where(thread).run();
           });
         }
@@ -556,7 +543,8 @@ export class Account extends DurableObject<Env> {
             .run();
         }
         // Every device hears it, the sender too: its other windows and its own list keep up.
-        return this.toDevices({ _tag: "ReadChanged", entries: message.entries });
+        for (const entries of byteBatches(message.entries)) this.toDevices({ _tag: "ReadChanged", entries });
+        return;
       }
       case "SaveDrafts": {
         const { drafts } = tables;
@@ -564,7 +552,7 @@ export class Account extends DurableObject<Env> {
         const lost: Array<DraftEntry> = [];
         for (const entry of message.drafts) {
           const draft = entry.draft === undefined ? null : JSON.stringify(entry.draft);
-          if (draft !== null && draft.length > MAX_DRAFT_BYTES) continue;
+          if (draft !== null && utf8Bytes(draft) > MAX_DRAFT_BYTES) continue;
           const saved = { draft, updatedAt: entry.updatedAt };
           const written = this.db
             .insert(drafts)
@@ -587,8 +575,9 @@ export class Account extends DurableObject<Env> {
           .where(and(isNull(drafts.draft), lt(drafts.updatedAt, now - GONE_DRAFTS_KEPT_MS)))
           .run();
         // The sender has its own edits already; it hears only of the ones they lost to.
-        if (lost.length > 0) send(socket, { _tag: "DraftsChanged", drafts: lost });
-        if (accepted.length > 0) this.toDevices({ _tag: "DraftsChanged", drafts: accepted }, self.connection);
+        for (const drafts of byteBatches(lost)) send(socket, { _tag: "DraftsChanged", drafts });
+        for (const drafts of byteBatches(accepted))
+          this.toDevices({ _tag: "DraftsChanged", drafts }, self.connection);
         return;
       }
       case "SaveTasks": {
@@ -597,7 +586,7 @@ export class Account extends DurableObject<Env> {
         const lost: Array<TaskEntry> = [];
         for (const entry of message.tasks) {
           const task = entry.task === undefined ? null : JSON.stringify(entry.task);
-          if (task !== null && task.length > MAX_TASK_BYTES) continue;
+          if (task !== null && utf8Bytes(task) > MAX_TASK_BYTES) continue;
           const saved = { task, updatedAt: entry.updatedAt };
           const written = this.db
             .insert(tasks)
@@ -620,8 +609,9 @@ export class Account extends DurableObject<Env> {
           .where(and(isNull(tasks.task), lt(tasks.updatedAt, now - GONE_DRAFTS_KEPT_MS)))
           .run();
         // As with drafts: the sender hears only of the edits its own lost to.
-        if (lost.length > 0) send(socket, { _tag: "TasksChanged", tasks: lost });
-        if (accepted.length > 0) this.toDevices({ _tag: "TasksChanged", tasks: accepted }, self.connection);
+        for (const tasks of byteBatches(lost)) send(socket, { _tag: "TasksChanged", tasks });
+        for (const tasks of byteBatches(accepted))
+          this.toDevices({ _tag: "TasksChanged", tasks }, self.connection);
         return;
       }
       case "ThreadAction": {
@@ -653,10 +643,8 @@ export class Account extends DurableObject<Env> {
             .where(this.threadOf(message.machine, message.threadId))
             .get();
           if (row !== undefined) {
-            const overview = withArchivedState(
-              JSON.parse(row.overview) as ThreadOverview,
-              message.action,
-              now,
+            const overview = boundedOverview(
+              withArchivedState(JSON.parse(row.overview) as ThreadOverview, message.action, now),
             );
             this.db
               .update(tables.threads)
@@ -828,16 +816,19 @@ export class Account extends DurableObject<Env> {
 
   /** What a device gets on connecting: the account's threads, and for a desktop, its cursors. */
   private welcome(socket: WebSocket, device: DeviceRow) {
-    const { machine, thread, overview, events } = tables.threads;
-    const threads = this.db.select({ machine, thread, overview, events }).from(tables.threads).all();
-    const read = this.db.select().from(tables.readState).all();
+    const sql = this.ctx.storage.sql;
     if (device.kind === "desktop") {
-      send(socket, {
-        _tag: "SyncCursors",
-        threads: Object.fromEntries(
-          threads.filter((row) => row.machine === device.id).map((row) => [row.thread, row.events]),
-        ),
-      });
+      let last: { thread: string; events: number }[] = [];
+      const counts = () => Object.fromEntries(last.map((row) => [row.thread, row.events]));
+      const own = sql.exec<{ thread: string; events: number }>(
+        "SELECT thread, events FROM threads WHERE machine = ?",
+        device.id,
+      );
+      for (const batch of byteBatches(own)) {
+        if (last.length > 0) send(socket, { _tag: "SyncCursors", threads: counts(), more: true });
+        last = batch;
+      }
+      send(socket, { _tag: "SyncCursors", threads: counts() });
       const actions = this.db
         .select()
         .from(tables.threadActions)
@@ -848,18 +839,29 @@ export class Account extends DurableObject<Env> {
           action: row.action,
           at: row.at,
         }));
-      if (actions.length > 0) send(socket, { _tag: "PendingThreadActions", actions });
+      for (const batch of byteBatches(actions))
+        send(socket, { _tag: "PendingThreadActions", actions: batch });
     }
     // Every overview and draft of the account goes out as it's stored, without parsing each to send it.
-    sendJson(
-      socket,
-      accountThreadsJson(
-        threads,
-        read.map((row): ReadEntry => ({ threadId: row.thread as ThreadId, seenAt: row.seenAt })),
+    for (const json of accountThreadsJson(
+      sql.exec<{ machine: string; overview: string }>("SELECT machine, overview FROM threads"),
+      sql.exec<{ threadId: ThreadId; seenAt: number }>(
+        "SELECT thread AS threadId, seen_at AS seenAt FROM read_state",
       ),
-    );
-    sendJson(socket, accountDraftsJson(this.db.select().from(tables.drafts).all()));
-    sendJson(socket, accountTasksJson(this.db.select().from(tables.tasks).all()));
+    ))
+      sendJson(socket, json);
+    for (const json of accountDraftsJson(
+      sql.exec<{ key: string; updatedAt: number; draft: string | null }>(
+        "SELECT key, updated_at AS updatedAt, draft FROM drafts",
+      ),
+    ))
+      sendJson(socket, json);
+    for (const json of accountTasksJson(
+      sql.exec<{ id: string; updatedAt: number; task: string | null }>(
+        "SELECT id, updated_at AS updatedAt, task FROM tasks",
+      ),
+    ))
+      sendJson(socket, json);
   }
 
   /** Sends every device's sockets a message, but for the connection it came from. */
@@ -1110,7 +1112,7 @@ export class Account extends DurableObject<Env> {
             .all();
           if (batches.length === 0) break;
           for (const batch of batches) {
-            read += batch.events.length;
+            read += utf8Bytes(batch.events);
             try {
               events = [...(JSON.parse(batch.events) as Array<unknown>), ...events];
             } catch {

@@ -1,4 +1,6 @@
 import {
+  jsonBytes,
+  jsonStringEnd,
   MAX_TASK_BYTES,
   MAX_TASK_NOTE,
   MAX_TASK_TITLE,
@@ -229,22 +231,14 @@ export const taskFromIssue = (
 /** Captured text can contain enough escapes to exceed the relay limit even within the note limit. */
 const withCapturedNote = (task: Omit<NewTask, "note">, text: string): NewTask => {
   const note = text.slice(0, MAX_TASK_NOTE);
-  const overhead = JSON.stringify({
+  const overhead = jsonBytes({
     ...task,
     note: "",
     createdAt: Number.MAX_SAFE_INTEGER,
     doneAt: Number.MAX_SAFE_INTEGER,
-  }).length;
+  });
   const room = MAX_TASK_BYTES - overhead;
-  if (JSON.stringify(note).length - 2 <= room) return { ...task, note };
-  let size = 0;
-  let end = 0;
-  for (const character of note) {
-    size += JSON.stringify(character).length - 2;
-    if (size > room) break;
-    end += character.length;
-  }
-  return { ...task, note: note.slice(0, end) };
+  return { ...task, note: note.slice(0, jsonStringEnd(note, 0, room)) };
 };
 
 /** `tasks` with `id`'s task ticked off at `now`, or back to do. */
@@ -269,7 +263,7 @@ export const reconcileTasks = (
       entry.updatedAt > (inCloud.get(entry.id) ?? 0) &&
       // A task deleted before it was ever shared has nothing to tell.
       (entry.task !== undefined || inCloud.has(entry.id)) &&
-      JSON.stringify(entry.task ?? null).length <= MAX_TASK_BYTES,
+      jsonBytes(entry.task ?? null) <= MAX_TASK_BYTES,
   );
   return { take, send };
 };

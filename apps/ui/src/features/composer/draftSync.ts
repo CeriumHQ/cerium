@@ -1,4 +1,4 @@
-import { MAX_DRAFT_BYTES, type DraftEntry } from "@cerium/protocol";
+import { byteBatches, jsonBytes, MAX_DRAFT_BYTES, type DraftEntry } from "@cerium/protocol";
 import { Option } from "effect";
 
 import type { Draft } from "./draft.ts";
@@ -95,7 +95,7 @@ export const reconcileDrafts = (
       continue;
     }
     const shared = toCloud(kept, here);
-    if (JSON.stringify(shared).length > MAX_DRAFT_BYTES) continue;
+    if (jsonBytes(shared) > MAX_DRAFT_BYTES) continue;
     send.push({ key, updatedAt: own.at, draft: shared });
   }
   return { take, send };
@@ -114,25 +114,5 @@ export const applyTaken = (drafts: Drafts, take: ReadonlyArray<TakenDraft>): Dra
     return { ...current, [key]: taken };
   }, drafts);
 
-/** How much of a message to the relay drafts may fill; the rest goes in the next. */
-const BATCH_BYTES = 768_000;
-
-/** `entries` in batches small enough for one message each. */
-export const draftBatches = (
-  entries: ReadonlyArray<DraftEntry>,
-): ReadonlyArray<ReadonlyArray<DraftEntry>> => {
-  const batches: Array<Array<DraftEntry>> = [];
-  let size = 0;
-  for (const entry of entries) {
-    const bytes = JSON.stringify(entry).length;
-    const last = batches.at(-1);
-    if (last === undefined || size + bytes > BATCH_BYTES) {
-      batches.push([entry]);
-      size = bytes;
-    } else {
-      last.push(entry);
-      size += bytes;
-    }
-  }
-  return batches;
-};
+/** Bounded before the save RPC as well as at the relay socket. */
+export const draftBatches = (entries: ReadonlyArray<DraftEntry>) => byteBatches(entries, jsonBytes, 768_000);

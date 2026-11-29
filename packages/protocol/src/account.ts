@@ -4,6 +4,7 @@ import { AssistantMessage, AssistantNotice } from "./assistants.ts";
 import { DeviceId, EpochMillis } from "./ids.ts";
 import { NotificationKind, PushMessage } from "./push.ts";
 import { SyncMessage, SyncNotice } from "./sync.ts";
+import { jsonStringEnd } from "./syncBytes.ts";
 
 // Cerium accounts: what a signed-in machine and Cerium's relay say to each other, and what the UI
 // shows about the account's devices.
@@ -276,7 +277,7 @@ export type TunnelMessage = Extract<
 >;
 export type RelayMessage = typeof RelayMessage.Type;
 
-/** The longest piece of a frame a tunnel sends, in UTF-16 code units. */
+/** The longest piece of a frame a tunnel sends, in escaped UTF-8 bytes. */
 export const TUNNEL_PIECE = 256 * 1024;
 
 /**
@@ -287,13 +288,11 @@ export const framePieces = (
   data: string,
   piecewise: boolean,
 ): ReadonlyArray<{ readonly data: string; readonly more: boolean }> => {
-  if (!piecewise || data.length <= TUNNEL_PIECE) return [{ data, more: false }];
+  if (!piecewise || data.length * 6 <= TUNNEL_PIECE) return [{ data, more: false }];
   const pieces: Array<{ data: string; more: boolean }> = [];
   let start = 0;
   while (start < data.length) {
-    let end = Math.min(start + TUNNEL_PIECE, data.length);
-    const last = data.charCodeAt(end - 1);
-    if (end < data.length && last >= 0xd800 && last <= 0xdbff) end -= 1;
+    const end = jsonStringEnd(data, start, TUNNEL_PIECE);
     pieces.push({ data: data.slice(start, end), more: end < data.length });
     start = end;
   }

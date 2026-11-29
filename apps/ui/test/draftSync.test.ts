@@ -101,9 +101,9 @@ describe("reconciling drafts with the cloud's", () => {
 
 describe("batching drafts for the relay", () => {
   it("starts a new batch before one would grow too big", () => {
-    const big = (key: string): DraftEntry => ({ key, updatedAt: 1, draft: "x".repeat(300_000) });
+    const big = (key: string): DraftEntry => ({ key, updatedAt: 1, draft: "界".repeat(100_000) });
     expect(
-      draftBatches([big("a"), big("b"), big("c")]).map((batch) => batch.map((entry) => entry.key)),
+      [...draftBatches([big("a"), big("b"), big("c")])].map((batch) => batch.map((entry) => entry.key)),
     ).toEqual([["a", "b"], ["c"]]);
   });
 });

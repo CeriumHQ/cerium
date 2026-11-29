@@ -1,5 +1,6 @@
 import {
   RelayMessage,
+  utf8Bytes,
   type AgentId,
   type DeviceId,
   type DraftEntry,
@@ -34,6 +35,16 @@ describe("cloud history pages", () => {
     expect(
       cloudHistorySlice({ start: 0, events: JSON.stringify(events.slice(0, 100)) }, first.before),
     ).toEqual({ events: events.slice(0, 100), before: 0, more: false });
+  });
+  it("pages a historical upload by UTF-8 size and returns a jumbo singleton intact", () => {
+    const events = ["early", "界".repeat(310_000), "later", "🦉".repeat(150_000)];
+    const batch = { start: 0, events: JSON.stringify(events) };
+    const last = cloudHistorySlice(batch);
+    const middle = cloudHistorySlice(batch, last.before);
+    const first = cloudHistorySlice(batch, middle.before);
+    expect([first.events.length, middle.events.length, last.events.length]).toEqual([1, 1, 2]);
+    expect([...first.events, ...middle.events, ...last.events]).toEqual(events);
+    expect(first.more).toBe(false);
   });
 });
 
@@ -99,9 +110,9 @@ describe("what a device is sent on connecting", () => {
       })),
       read,
     } satisfies RelayMessage;
-    expect(accountThreadsJson(threads, read)).toBe(JSON.stringify(message));
-    expect(decode(accountThreadsJson(threads, read))).toEqual(message);
-    expect(accountThreadsJson([], [])).toBe(
+    expect([...accountThreadsJson(threads, read)][0]!).toBe(JSON.stringify(message));
+    expect(decode([...accountThreadsJson(threads, read)][0]!)).toEqual(message);
+    expect([...accountThreadsJson([], [])][0]!).toBe(
       JSON.stringify({ _tag: "AccountThreads", threads: [], read: [] }),
     );
   });
@@ -117,9 +128,9 @@ describe("what a device is sent on connecting", () => {
           : { draft: JSON.parse(row.draft) as Exclude<DraftEntry["draft"], undefined> }),
       })),
     } satisfies RelayMessage;
-    expect(accountDraftsJson(drafts)).toBe(JSON.stringify(message));
-    expect(decode(accountDraftsJson(drafts))).toEqual(message);
-    expect(accountDraftsJson([])).toBe(JSON.stringify({ _tag: "AccountDrafts", drafts: [] }));
+    expect([...accountDraftsJson(drafts)][0]!).toBe(JSON.stringify(message));
+    expect(decode([...accountDraftsJson(drafts)][0]!)).toEqual(message);
+    expect([...accountDraftsJson([])][0]!).toBe(JSON.stringify({ _tag: "AccountDrafts", drafts: [] }));
   });
 
   it("sends the stored tasks likewise, leaving out the content of deleted ones", () => {
@@ -135,8 +146,49 @@ describe("what a device is sent on connecting", () => {
         ...(row.task === null ? {} : { task: JSON.parse(row.task) as Exclude<TaskEntry["task"], undefined> }),
       })),
     } satisfies RelayMessage;
-    expect(accountTasksJson(tasks)).toBe(JSON.stringify(message));
-    expect(decode(accountTasksJson(tasks))).toEqual(message);
+    expect([...accountTasksJson(tasks)][0]!).toBe(JSON.stringify(message));
+    expect(decode([...accountTasksJson(tasks)][0]!)).toEqual(message);
+  });
+  it("replays an accumulated catalog with exactly one reset, including a large historical overview", () => {
+    const rows = Array.from({ length: 10 }, (_, n) => ({
+      machine: "desk",
+      overview: JSON.stringify(overview(String(n), "界".repeat(n === 2 ? 320_000 : 70_000))),
+    }));
+    const pages = [...accountThreadsJson(rows, read)];
+    expect(pages.length).toBeGreaterThan(1);
+    const ids: string[] = [];
+    let resets = 0;
+    for (const json of pages) {
+      expect(utf8Bytes(json)).toBeLessThan(1024 * 1024);
+      const message = decode(json);
+      if (message._tag === "AccountThreads") resets++;
+      if (message._tag === "AccountThreads" || message._tag === "ThreadsChanged")
+        ids.push(...message.threads.map((row) => row.overview.thread.id));
+    }
+    expect(resets).toBe(1);
+    expect(ids).toEqual(rows.map((_, n) => String(n)));
+  });
+
+  it("sends accumulated multibyte drafts in order and marks the snapshot ready only at the end", () => {
+    const rows = [
+      ...Array.from({ length: 10 }, (_, n) => ({
+        key: String(n),
+        draft: JSON.stringify("文".repeat(75_000)),
+        updatedAt: n + 1,
+      })),
+      { key: "gone", draft: null, updatedAt: 20 },
+    ];
+    const pages = [...accountDraftsJson(rows)];
+    const keys: string[] = [];
+    for (const [index, json] of pages.entries()) {
+      expect(utf8Bytes(json)).toBeLessThan(1024 * 1024);
+      const message = decode(json);
+      expect(message._tag).toBe(index === pages.length - 1 ? "AccountDrafts" : "DraftsChanged");
+      if (message._tag === "AccountDrafts" || message._tag === "DraftsChanged")
+        keys.push(...message.drafts.map((entry) => entry.key));
+    }
+    expect(pages.length).toBeGreaterThan(1);
+    expect(keys).toEqual(rows.map((row) => row.key));
   });
 });
 
