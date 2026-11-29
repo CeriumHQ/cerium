@@ -88,7 +88,7 @@ function RemoteUpdateRow({ machine, headless }: { machine: DrivenMachine; headle
   if (updates.manual && version !== undefined)
     hint = headless
       ? `${versionLabel(version)} is available. Run cerium-host update on ${machine.name} to install it.`
-      : `${versionLabel(version)} is available. Install it on this Mac from the disk image.`;
+      : `${versionLabel(version)} is available. Install it from the disk image on ${machine.name}.`;
   else if (status.kind === "downloading")
     hint = `Downloading ${versionLabel(status.version)} · ${Math.floor(status.percent)}%${restart === "requested" ? ". Cerium will restart when ready." : ""}`;
   else if (status.kind === "ready" && restart === "working")

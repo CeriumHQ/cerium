@@ -89,7 +89,7 @@ export function DeviceSettings({ onOpen }: { onOpen?: () => void }) {
           ? undefined
           : live
             ? "Everywhere you're signed in. To add a device, sign in to this account on it."
-            : "As this computer last saw them. They update when it's back online."
+            : `As this ${selfNoun} last saw them. They update when it's back online.`
       }
     >
       {account === undefined ? (

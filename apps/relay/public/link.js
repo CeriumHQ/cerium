@@ -180,6 +180,9 @@ const main = async () => {
   let signInMount;
   let busy = false;
   let finished = false;
+  // What the confirmation panel shows now. Clerk calls back on every session refresh; rebuilding
+  // an unchanged panel would drop focus and scroll.
+  let shown;
 
   const unmountSignIn = () => {
     if (signInMount === undefined) return;
@@ -191,6 +194,7 @@ const main = async () => {
     if (finished) return;
     const user = clerk.user;
     if (!user) {
+      shown = undefined;
       if (signInMount?.isConnected) return;
       panel.innerHTML = `
         <h1>Connect a ${noun(device)}</h1>
@@ -209,6 +213,9 @@ const main = async () => {
 
     unmountSignIn();
     const who = user.primaryEmailAddress?.emailAddress ?? user.fullName ?? user.username ?? "your account";
+    const state = JSON.stringify([user.id, who, busy, error]);
+    if (state === shown && panel.querySelector("#connect") !== null) return;
+    shown = state;
     panel.innerHTML = `
       <h1>Connect ${escapeHtml(device.name)}?</h1>
       <p class="lead">${
