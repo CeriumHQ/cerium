@@ -7,13 +7,24 @@ import type { FileDiff, FilePreview as Preview } from "@cerium/rpc";
 import { RegistryContext, useAtom, useAtomValue } from "@effect/atom-react";
 import { Option } from "effect";
 import { Atom, AsyncResult } from "effect/reactivity";
-import { Columns2, Ellipsis, FolderOpen, Rows2, SquareArrowOutUpRight, WrapText, X } from "lucide-react";
+import {
+  Columns2,
+  Download,
+  Ellipsis,
+  FolderOpen,
+  Rows2,
+  SquareArrowOutUpRight,
+  WrapText,
+  X,
+} from "lucide-react";
 import { useContext, useEffect, useEffectEvent, type ReactNode } from "react";
 
 import {
   changesAtom,
   diffAtom,
   diffKey,
+  mediaAtom,
+  mediaKey,
   previewAtom,
   previewKey,
   refreshFile,
@@ -23,9 +34,12 @@ import {
 import { revealPlace, shellBridge } from "../../backend/shell.ts";
 import { FileIcon } from "../../components/FileIcon.tsx";
 import { IconButton } from "../../components/ui/IconButton.tsx";
+import { WEB, LOCAL_UI } from "../../backend/target.ts";
+import { downloadUrl } from "../../lib/download.ts";
 import { useShortcut } from "../../lib/shortcuts.ts";
 import {
   ContextMenuArea,
+  MenuItem,
   MenuPopup,
   MenuRoot,
   MenuSeparator,
@@ -62,6 +76,30 @@ import {
   wrapAtom,
 } from "./model.ts";
 import { HtmlPreview, MarkdownPreview, MediaPreview, messageOf, Note, SvgPreview } from "./previews.tsx";
+
+function DownloadMedia({
+  root,
+  path,
+  preview,
+}: {
+  root: string;
+  path: string;
+  preview: Extract<Preview, { _tag: "Media" }>;
+}) {
+  const media = useAtomValue(mediaAtom(mediaKey(root, path, preview.mediaType, preview.size)));
+  const url = Option.getOrUndefined(AsyncResult.value(media))?.url;
+  return (
+    <MenuItem
+      icon={Download}
+      disabled={!url}
+      onClick={() => {
+        if (url) downloadUrl(url, nameOf(path));
+      }}
+    >
+      Download file
+    </MenuItem>
+  );
+}
 
 /** Unchanged lines asked for to show a changed file whole. */
 const WHOLE_FILE = 1_000_000;
@@ -428,6 +466,9 @@ export function FileViewer({
             </MenuTrigger>
           </Tooltip>
           <MenuPopup>
+            {(WEB || LOCAL_UI) && preview?._tag === "Media" ? (
+              <DownloadMedia root={root} path={path} preview={preview} />
+            ) : null}
             <FileMenuItems path={path} folder={false} root={root} gone={gone} messageBox={messageBox} />
             {pane ? (
               <>

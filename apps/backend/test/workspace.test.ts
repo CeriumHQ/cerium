@@ -2,9 +2,16 @@ import type { WorkspaceEntry } from "@cerium/protocol";
 import { Store } from "@cerium/store";
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, expect, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Effect, FileSystem, Layer, Path, Stream } from "effect";
 
-import { rankEntries, safeFileName, searchable, withFolders, Workspace } from "../src/workspace.ts";
+import {
+  imageChunks,
+  rankEntries,
+  safeFileName,
+  searchable,
+  withFolders,
+  Workspace,
+} from "../src/workspace.ts";
 
 const entries = searchable(
   withFolders([
@@ -155,6 +162,34 @@ describe("Workspace.search", () => {
 });
 
 describe("attachments", () => {
+  it.effect("reassembles disk and stored tool images from bounded base64 pieces", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped();
+      const file = path.join(root, "picture.png");
+      const bytes = Buffer.alloc(2 * 1024 * 1024 + 1, 0xad);
+      yield* fs.writeFile(file, bytes);
+      const data = bytes.toString("base64");
+      const disk = yield* Workspace.use((workspace) =>
+        workspace.readImageChunks(file).pipe(Stream.runCollect),
+      ).pipe(
+        Effect.provide(
+          Workspace.layer({ attachmentsDirectory: root }).pipe(
+            Layer.provide(Store.layer({ filename: ":memory:" })),
+          ),
+        ),
+      );
+      const stored = yield* imageChunks({ mediaType: "image/png", data }).pipe(Stream.runCollect);
+      for (const chunks of [disk, stored]) {
+        assert.strictEqual(chunks.map((chunk) => chunk.data).join(""), data);
+        assert.isTrue(
+          chunks.every((chunk) => chunk.data.length <= 128 * 1024 && chunk.mediaType === "image/png"),
+        );
+      }
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
   it("keeps a pasted file's name safe on disk", () => {
     expect(safeFileName("image.png")).toBe("image.png");
     expect(safeFileName('a<b>:"c"/d\\e|f?.txt')).toBe("a_b___c__d_e_f_.txt");

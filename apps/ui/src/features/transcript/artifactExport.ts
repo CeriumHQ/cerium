@@ -1,3 +1,4 @@
+import { downloadUrl } from "../../lib/download.ts";
 import { readFrameMessage, RENDER_MESSAGE } from "@cerium/artifacts";
 
 // Taking an artifact out of the conversation: a file to keep, or a tab of its own.
@@ -15,10 +16,7 @@ export const artifactFileName = (title: string | undefined, extension: string): 
 /** Downloads `blob` as `name`; the desktop shell asks where to save it. */
 export const download = (blob: Blob, name: string) => {
   const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
+  downloadUrl(url, name);
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 };
 

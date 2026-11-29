@@ -37,13 +37,120 @@ interface ExtendableEvent {
 
 interface FetchEvent extends ExtendableEvent {
   readonly request: Request;
+  readonly clientId: string;
   respondWith(response: Promise<Response>): void;
 }
 
 interface WindowClient {
   readonly url: string;
   focus(): Promise<WindowClient>;
-  postMessage(message: unknown): void;
+  postMessage(message: unknown, transfer?: Transferable[]): void;
+}
+
+/** Shared with versioned pages. Probe before issuing a URL to an older controlling worker. */
+export const MEDIA_PREFIX = "/__cerium/media/v1/";
+export const MEDIA_BLOCK = 512 * 1024;
+
+export interface MediaHead {
+  status: 200 | 206 | 416;
+  type: string;
+  size: number;
+  offset: number;
+  length: number;
+}
+
+/** One outstanding read per response. Closing a seek or download interrupts even a pending RPC. */
+async function mediaResponse(worker: ServiceWorkerScope, event: FetchEvent, url: URL): Promise<Response> {
+  const { request, clientId } = event;
+  if (url.pathname === MEDIA_PREFIX + "probe") {
+    return new Response(null, {
+      headers: { "x-cerium-media-client": clientId, "cache-control": "no-store" },
+    });
+  }
+  const [owner, key] = url.pathname.slice(MEDIA_PREFIX.length).split("/");
+  if (!owner || !key || (clientId && owner !== clientId)) return new Response(null, { status: 404 });
+  const page = await worker.clients.get(owner);
+  if (!page) return new Response(null, { status: 404 });
+
+  // The page holds the file capability and authenticated connection. Ask it for metadata, then
+  // ask for a bounded block only when the browser pulls. No file state lives in a sleeping worker.
+  const abort = new AbortController();
+  const ask = <A>(args: object): Promise<A> =>
+    new Promise((resolve, reject) => {
+      const { port1, port2 } = new MessageChannel();
+      const stop = () => {
+        port1.postMessage("cancel");
+        finish();
+        reject(new Error("Media request ended."));
+      };
+      // Allow a slow mobile connection to deliver the whole block.
+      const timer = setTimeout(stop, 90_000);
+      const finish = () => {
+        clearTimeout(timer);
+        abort.signal.removeEventListener("abort", stop);
+        request.signal.removeEventListener("abort", stop);
+        port1.close();
+      };
+      if (request.signal.aborted || abort.signal.aborted) {
+        stop();
+        port2.close();
+        return;
+      }
+      request.signal.addEventListener("abort", stop, { once: true });
+      abort.signal.addEventListener("abort", stop, { once: true });
+      port1.onmessage = ({ data }) => {
+        finish();
+        if (data == null) reject(new Error("Media file is unavailable."));
+        else resolve(data);
+      };
+      try {
+        page.postMessage({ type: MEDIA_PREFIX, key, ...args }, [port2]);
+      } catch (error) {
+        finish();
+        port2.close();
+        reject(error);
+      }
+    });
+
+  const head = await ask<MediaHead>({ range: request.headers.get("range") }).catch(() => undefined);
+  if (!head || !/^(audio|video|image)\/[a-z0-9.+-]+$/i.test(head.type))
+    return new Response(null, { status: 404 });
+  const headers = new Headers({
+    "accept-ranges": "bytes",
+    "cache-control": "no-store",
+    "content-type": head.type,
+    "content-length": String(head.length),
+    "content-security-policy": "sandbox; default-src 'none'",
+    "x-content-type-options": "nosniff",
+  });
+  if (head.status === 416) headers.set("content-range", `bytes */${head.size}`);
+  if (head.status === 206)
+    headers.set("content-range", `bytes ${head.offset}-${head.offset + head.length - 1}/${head.size}`);
+  if (url.searchParams.has("download")) {
+    const filename = url.pathname.split("/").at(-1) ?? "file";
+    headers.set(
+      "content-disposition",
+      `attachment; filename*=UTF-8''${filename.replace(/['()*]/g, (c) => "%" + c.charCodeAt(0).toString(16))}`,
+    );
+  }
+  const options = { status: head.status, headers };
+  if (request.method === "HEAD" || !head.length) return new Response(null, options);
+  let offset = head.offset;
+  const end = offset + head.length;
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const length = Math.min(MEDIA_BLOCK, end - offset);
+      const bytes = await ask<Uint8Array>({ offset, length });
+      if (bytes.byteLength !== length) throw new Error("The file changed while loading.");
+      controller.enqueue(bytes);
+      offset += length;
+      if (offset === end) controller.close();
+    },
+    cancel() {
+      abort.abort();
+    },
+  });
+  return new Response(stream, options);
 }
 
 /** What of the Cache API the worker uses. */
@@ -71,6 +178,7 @@ export interface ServiceWorkerScope {
     getNotifications?(): Promise<ReadonlyArray<unknown>>;
   };
   readonly clients: {
+    get(id: string): Promise<WindowClient | undefined>;
     matchAll(options: { type: "window"; includeUncontrolled: boolean }): Promise<ReadonlyArray<WindowClient>>;
     openWindow(url: string): Promise<WindowClient | null>;
     claim(): Promise<void>;
@@ -212,8 +320,16 @@ export function serviceWorker(worker: ServiceWorkerScope) {
 
   worker.addEventListener("fetch", (event) => {
     const { request } = event;
-    if (request.method !== "GET" || request.headers.has("range")) return;
     const url = new URL(request.url);
+    if (
+      url.origin === worker.location.origin &&
+      url.pathname.startsWith(MEDIA_PREFIX) &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
+      event.respondWith(mediaResponse(worker, event, url));
+      return;
+    }
+    if (request.method !== "GET" || request.headers.has("range")) return;
     const kind = requestKind(url, worker.location.origin);
     if (kind === "asset") event.respondWith(asset(event));
     else if (kind === "shell") event.respondWith(shell(event, url));

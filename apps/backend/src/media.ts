@@ -1,9 +1,9 @@
 import { Account, openTunnel } from "@cerium/account";
 import { DeviceId } from "@cerium/protocol";
-import { MachineRpcs, RPC_TUNNEL, MEDIA_RANGE_RPC_VERSION } from "@cerium/rpc";
+import { MachineRpcs, RPC_TUNNEL, MEDIA_RANGE_RPC_VERSION, byteRange } from "@cerium/rpc";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 import { Socket } from "effect/socket";
-import { Effect, Layer, Option, Schema, Stream } from "effect";
+import { Effect, Layer, Option, RcMap, Schema, Stream } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import { Files } from "./files.ts";
@@ -14,34 +14,26 @@ import { Files } from "./files.ts";
 
 export const MEDIA_PATH = "/media";
 
-/** The bytes a `Range` header asks of a file of `size` bytes, both ends included. */
-export type ByteRange =
-  | { readonly _tag: "Whole" }
-  | { readonly _tag: "Part"; readonly start: number; readonly end: number }
-  | { readonly _tag: "Unsatisfiable" };
+/** Share a remote RPC connection across a player's probes, seeks and concurrent requests. */
+const remoteClients = Effect.gen(function* () {
+  const account = yield* Account;
+  return yield* RcMap.make({
+    idleTimeToLive: "30 seconds",
+    lookup: (machine: DeviceId) => {
+      const transport = RpcClient.layerProtocolSocket({ pingTimeout: "15 seconds" }).pipe(
+        Layer.provide(
+          Layer.effect(Socket.Socket, Socket.fromWebSocket(openTunnel(account, machine, RPC_TUNNEL))),
+        ),
+        Layer.provide(RpcSerialization.layerJson),
+      );
+      return Layer.build(transport).pipe(
+        Effect.flatMap((services) => RpcClient.make(MachineRpcs).pipe(Effect.provide(services))),
+      );
+    },
+  });
+});
 
-/**
- * What a `Range` header asks for. Only one range is served: a header asking for several, or one
- * this can't read, gets the whole file, as HTTP allows.
- */
-export const byteRange = (header: string | undefined, size: number): ByteRange => {
-  const match = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
-  if (match === null) return { _tag: "Whole" };
-  const [, from = "", to = ""] = match;
-  if (from === "" && to === "") return { _tag: "Whole" };
-  if (from === "") {
-    // The last `to` bytes.
-    const length = Number(to);
-    if (length === 0 || size === 0) return { _tag: "Unsatisfiable" };
-    return { _tag: "Part", start: Math.max(0, size - length), end: size - 1 };
-  }
-  const start = Number(from);
-  if (start >= size) return { _tag: "Unsatisfiable" };
-  const end = to === "" ? size - 1 : Math.min(Number(to), size - 1);
-  return end < start ? { _tag: "Whole" } : { _tag: "Part", start, end };
-};
-
-const serve = Effect.gen(function* () {
+const serve = Effect.fn("Media.serve")(function* (clients: Effect.Success<typeof remoteClients>) {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const query = new URL(request.url, "http://localhost").searchParams;
   const root = query.get("root");
@@ -55,23 +47,25 @@ const serve = Effect.gen(function* () {
     const state = Option.getOrUndefined(yield* Stream.runHead(account.changes));
     if (
       state?._tag !== "SignedIn" ||
+      state.connection !== "online" ||
       !state.devices.some(
-        (d) => d.id === id.value && d.online && (d.rpcVersion ?? 0) >= MEDIA_RANGE_RPC_VERSION,
+        (d) =>
+          d.id === id.value &&
+          d.kind === "desktop" &&
+          d.online &&
+          (d.rpcVersion ?? 0) >= MEDIA_RANGE_RPC_VERSION,
       )
     )
       return HttpServerResponse.empty({ status: 503 });
-    // Bind the RPC client and its tunnel to the HTTP request (including its streaming body).
-    const transport = RpcClient.layerProtocolSocket().pipe(
-      Layer.provide(
-        Layer.effect(Socket.Socket, Socket.fromWebSocket(openTunnel(account, id.value, RPC_TUNNEL))),
-      ),
-      Layer.provide(RpcSerialization.layerJson),
-    );
-    const protocol = yield* Layer.build(transport);
-    const client = yield* RpcClient.make(MachineRpcs).pipe(Effect.provide(protocol));
-    const file = yield* client.ReadFile({ root, path }).pipe(Effect.option);
-    if (Option.isNone(file) || file.value._tag !== "Media") return HttpServerResponse.empty({ status: 404 });
-    const { size, mediaType } = file.value;
+    const client = yield* RcMap.get(clients, id.value);
+    const file = yield* client.ReadFile({ root, path, streamMedia: true }).pipe(Effect.result);
+    if (file._tag === "Failure" && file.failure._tag === "RpcClientError") {
+      yield* RcMap.invalidate(clients, id.value);
+      return HttpServerResponse.empty({ status: 503 });
+    }
+    if (file._tag === "Failure" || file.success._tag !== "Media")
+      return HttpServerResponse.empty({ status: 404 });
+    const { size, mediaType } = file.success;
     const range = byteRange(request.headers["range"], size);
     const headers = { "accept-ranges": "bytes", "cache-control": "no-store" };
     if (range._tag === "Unsatisfiable")
@@ -81,9 +75,15 @@ const serve = Effect.gen(function* () {
       });
     const part =
       range._tag === "Part" ? { offset: range.start, length: range.end - range.start + 1 } : undefined;
-    const body = client
-      .ReadFileBytes({ root, path, ...(part ? { range: part } : {}) })
-      .pipe(Stream.map(({ data }) => Buffer.from(data, "base64")));
+    const body =
+      size === 0
+        ? Stream.empty
+        : client
+            .ReadFileBytes(
+              { root, path, range: part ?? { offset: 0, length: size } },
+              { streamBufferSize: 1 },
+            )
+            .pipe(Stream.map(({ data }) => Buffer.from(data, "base64")));
     return HttpServerResponse.stream(body, {
       status: part ? 206 : 200,
       contentType: mediaType,
@@ -124,6 +124,7 @@ export const mediaRoutes = (requireToken: Layer.Layer<never>) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const router = yield* HttpRouter.HttpRouter;
-      yield* router.add("GET", MEDIA_PATH, serve);
+      const clients = yield* remoteClients;
+      yield* router.add("GET", MEDIA_PATH, serve(clients));
     }),
   ).pipe(Layer.provide(requireToken));

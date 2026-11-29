@@ -16,6 +16,7 @@ import {
   type RefObject,
 } from "react";
 
+import { downloadUrl } from "../lib/download.ts";
 import { imageAtom, toolImageAtom } from "../backend/files.ts";
 import { drivenMachine } from "../backend/machine.ts";
 import { revealPlace, shellBridge } from "../backend/shell.ts";
@@ -65,7 +66,7 @@ function ImageMenu({ url, name, path }: { url: string; name: string; path: strin
       <MenuItem icon={Copy} onClick={() => void copyImage(url).catch(() => undefined)}>
         Copy image
       </MenuItem>
-      {reveal || save ? <MenuSeparator /> : null}
+      <MenuSeparator />
       {reveal && path ? (
         <MenuItem icon={FolderOpen} onClick={() => void reveal(path)}>
           Show in {revealPlace()}
@@ -83,7 +84,11 @@ function ImageMenu({ url, name, path }: { url: string; name: string; path: strin
         >
           Save image as…
         </MenuItem>
-      ) : null}
+      ) : (
+        <MenuItem icon={Download} onClick={() => downloadUrl(url, fileNameFor(name, url))}>
+          Download image
+        </MenuItem>
+      )}
     </>
   );
 }
@@ -554,6 +559,9 @@ function Stage({
   });
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    // React also bubbles presses from the image's portalled menu through the stage. Let its
+    // items receive the pointerup and click that select them.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     const point = fromCentre(event.clientX, event.clientY);

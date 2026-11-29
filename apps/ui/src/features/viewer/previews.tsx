@@ -5,6 +5,7 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { mediaAtom, mediaKey, previewAtom, previewKey } from "../../backend/explorer.ts";
+import { MEDIA_PREFIX } from "../../web/serviceWorker.ts";
 import { FileIcon } from "../../components/FileIcon.tsx";
 import { IconButton } from "../../components/ui/IconButton.tsx";
 import { MessageBoxContext, type MessageBox } from "../composer/messageBox.ts";
@@ -121,7 +122,7 @@ export function MediaPreview({
   mediaType: string;
   size: number;
 }) {
-  const result = useAtomValue(mediaAtom(mediaKey(root, path, mediaType)));
+  const result = useAtomValue(mediaAtom(mediaKey(root, path, mediaType, size)));
   const name = path.slice(path.lastIndexOf("/") + 1);
   const load = AsyncResult.value(result);
   if (Option.isNone(load)) {
@@ -145,7 +146,12 @@ export function MediaPreview({
           </div>
           {/* The file has no captions to offer; it's the user's own recording or asset. */}
           {/* oxlint-disable-next-line jsx-a11y/media-has-caption */}
-          <audio src={url} controls className="w-full" />
+          <audio
+            src={url}
+            controls
+            controlsList={url.startsWith(MEDIA_PREFIX) ? "nodownload" : undefined}
+            className="w-full"
+          />
         </div>
       </div>
     );
@@ -157,6 +163,9 @@ export function MediaPreview({
         <video
           src={url}
           controls
+          controlsList={url.startsWith(MEDIA_PREFIX) ? "nodownload" : undefined}
+          playsInline
+          preload="metadata"
           className="max-h-full max-w-full rounded-md border border-line-subtle bg-scrim"
         />
       </div>
@@ -254,22 +263,24 @@ function FolderImage({ root, path, shown }: { root: string; path: string; shown:
   if (file?._tag !== "Media" || file.kind !== "image") {
     return <span className="text-fg-tertiary">{shown.alt}</span>;
   }
-  return <FolderMedia root={root} path={path} mediaType={file.mediaType} shown={shown} />;
+  return <FolderMedia root={root} path={path} size={file.size} mediaType={file.mediaType} shown={shown} />;
 }
 
 function FolderMedia({
   root,
   path,
   mediaType,
+  size,
   shown,
 }: {
   root: string;
   path: string;
   mediaType: string;
+  size: number;
   shown: Shown;
 }) {
   const load = Option.getOrUndefined(
-    AsyncResult.value(useAtomValue(mediaAtom(mediaKey(root, path, mediaType)))),
+    AsyncResult.value(useAtomValue(mediaAtom(mediaKey(root, path, mediaType, size)))),
   );
   return load?.url ? (
     <MarkdownImage src={load.url} shown={shown} />

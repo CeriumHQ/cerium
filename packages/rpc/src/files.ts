@@ -122,3 +122,30 @@ export const FilesChanged = Schema.Struct({
   overflow: Schema.optionalKey(Schema.Boolean),
 });
 export type FilesChanged = typeof FilesChanged.Type;
+
+/** The bytes a `Range` header asks of a file of `size` bytes, both ends included. */
+export type ByteRange =
+  | { readonly _tag: "Whole" }
+  | { readonly _tag: "Part"; readonly start: number; readonly end: number }
+  | { readonly _tag: "Unsatisfiable" };
+
+/**
+ * What a `Range` header asks for. Only one range is served: a header asking for several, or one
+ * this can't read, gets the whole file, as HTTP allows.
+ */
+export const byteRange = (header: string | undefined, size: number): ByteRange => {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? "");
+  if (match === null) return { _tag: "Whole" };
+  const [, from = "", to = ""] = match;
+  if (from === "" && to === "") return { _tag: "Whole" };
+  if (from === "") {
+    // The last `to` bytes.
+    const length = Number(to);
+    if (length === 0 || size === 0) return { _tag: "Unsatisfiable" };
+    return { _tag: "Part", start: Math.max(0, size - length), end: size - 1 };
+  }
+  const start = Number(from);
+  if (start >= size) return { _tag: "Unsatisfiable" };
+  const end = to === "" ? size - 1 : Math.min(Number(to), size - 1);
+  return end < start ? { _tag: "Whole" } : { _tag: "Part", start, end };
+};

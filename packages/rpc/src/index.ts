@@ -119,7 +119,8 @@ export const DISABLED_PROVIDERS_RPC_VERSION = 57;
 export const REMOTE_UPDATES_RPC_VERSION = 58;
 export const MOVE_CHAT_TO_WORK_RPC_VERSION = 59;
 export const OPTIONAL_PROJECT_RPC_VERSION = 60;
-export const RPC_VERSION = OPTIONAL_PROJECT_RPC_VERSION;
+export const IMAGE_CHUNKS_RPC_VERSION = 61;
+export const RPC_VERSION = IMAGE_CHUNKS_RPC_VERSION;
 export const SCOPED_EVENTS_RPC_VERSION = 50;
 
 /** Status readers send the provider ids their schema can decode. */
@@ -707,6 +708,16 @@ export const MachineRpcs = RpcGroup.make(
     success: Schema.Array(ListedArtifact),
     error: CeriumError,
   }),
+  /** One base64 image in bounded pieces, usable by both the gallery and artifact exports. */
+  Rpc.make("ImageChunks", {
+    payload: Schema.Union([
+      Schema.Struct({ path: Schema.NonEmptyString }),
+      Schema.Struct({ threadId: ThreadId, callId: Schema.NonEmptyString, index: Schema.Int }),
+    ]),
+    success: ImageData,
+    stream: true,
+    error: CeriumError,
+  }),
   /** An image file's bytes, for showing attachments and images agents read. */
   Rpc.make("ReadImage", {
     payload: { path: Schema.NonEmptyString },
@@ -745,7 +756,12 @@ export const MachineRpcs = RpcGroup.make(
   }),
   /** A file under `root` as the viewer shows it: its text up to a size, its kind of media, or neither. */
   Rpc.make("ReadFile", {
-    payload: { root: Schema.NonEmptyString, path: Schema.NonEmptyString },
+    payload: {
+      root: Schema.NonEmptyString,
+      path: Schema.NonEmptyString,
+      /** This viewer can open a media file larger than the whole-file read limit. */
+      streamMedia: Schema.optionalKey(Schema.Boolean),
+    },
     success: FilePreview,
     error: CeriumError,
   }),

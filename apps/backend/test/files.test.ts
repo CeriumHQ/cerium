@@ -13,6 +13,7 @@ import {
   gitFolderChange,
   gitFolderSkips,
   limitHunks,
+  MAX_MEDIA_BYTES,
   parseDiff,
   parseStatus,
   pathSegments,
@@ -483,6 +484,25 @@ describe("Files", () => {
 
       assert.isTrue(Exit.isFailure(yield* Effect.exit(files.read(root, "../outside.txt"))));
       assert.isTrue(Exit.isFailure(yield* Effect.exit(files.read(root, "src"))));
+    }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+  );
+
+  it.effect("opens ranges past the old whole-file limit and preserves the legacy limit", () =>
+    Effect.gen(function* () {
+      const files = yield* Files;
+      const { root, fs, path } = yield* repository;
+      const name = "long.mp4";
+      const target = path.join(root, name);
+      yield* fs.writeFile(target, new Uint8Array());
+      yield* fs.truncate(target, MAX_MEDIA_BYTES + 1);
+      assert.strictEqual((yield* files.read(root, name))._tag, "Binary");
+      assert.strictEqual((yield* files.read(root, name, true))._tag, "Media");
+      assert.strictEqual((yield* files.media(root, name)).size, MAX_MEDIA_BYTES + 1);
+      const tail = yield* files
+        .readBytes(root, name, { offset: MAX_MEDIA_BYTES, length: 1 })
+        .pipe(Stream.runCollect);
+      assert.deepStrictEqual(tail, [{ data: "AA==" }]);
+      assert.isTrue(Exit.isFailure(yield* Effect.exit(files.readBytes(root, name).pipe(Stream.runDrain))));
     }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 

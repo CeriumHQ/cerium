@@ -126,14 +126,16 @@ const sameRead =
 const LIST_SPACING = 250;
 
 /** Local UI and backend ship together. Remote capabilities come from the account's device roster. */
-export const drivenRpcVersionAtom = Atom.make((get) => {
+export const knownDrivenRpcVersionAtom = Atom.make((get) => {
   const machine = get(machineAtom);
   if (machine === undefined) return Infinity;
   const state = AsyncResult.getOrElse(get(accountAtom), () => undefined);
-  return state?._tag === "SignedIn"
-    ? (state.devices.find((device) => device.id === machine.id)?.rpcVersion ?? 0)
-    : 0;
+  const device =
+    state?._tag === "SignedIn" ? state.devices.find((device) => device.id === machine.id) : undefined;
+  // A listed legacy device omits its version. Until the roster arrives, defer large reads.
+  return device === undefined ? undefined : (device.rpcVersion ?? 0);
 });
+export const drivenRpcVersionAtom = Atom.make((get) => get(knownDrivenRpcVersionAtom) ?? 0);
 const overviewWatchSupportedAtom = Atom.make((get) => get(drivenRpcVersionAtom) >= 46);
 const scopedEventsSupportedAtom = Atom.make((get) => get(drivenRpcVersionAtom) >= SCOPED_EVENTS_RPC_VERSION);
 

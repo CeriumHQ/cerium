@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "@effect/vitest"
 import {
   ASSET_CACHE,
   OPEN_MESSAGE,
+  MEDIA_BLOCK,
   requestKind,
   serviceWorker,
   SHELL_CACHE,
@@ -11,6 +12,8 @@ import {
   type ServiceWorkerScope,
   type WorkerCache,
 } from "../src/web/serviceWorker.ts";
+
+import { webMediaUrl, type MediaFile } from "../src/web/media.ts";
 
 const ORIGIN = "https://cerium.example";
 
@@ -33,7 +36,10 @@ const memoryCache = (): WorkerCache & { readonly entries: Map<string, Response> 
 
 type Listener = (event: never) => void;
 
-const setup = (fetcher: (request: Request | string) => Promise<Response>) => {
+const setup = (
+  fetcher: (request: Request | string) => Promise<Response>,
+  getWindow: ServiceWorkerScope["clients"]["get"] = async () => undefined,
+) => {
   const listeners = new Map<string, Listener>();
   const caches = new Map<string, ReturnType<typeof memoryCache>>();
   const notifications: Array<{ title: string; options: unknown }> = [];
@@ -52,6 +58,7 @@ const setup = (fetcher: (request: Request | string) => Promise<Response>) => {
       getNotifications: async () => notifications,
     },
     clients: {
+      get: getWindow,
       matchAll: async () =>
         windows.map((each) => ({
           url: each.url,
@@ -234,5 +241,106 @@ describe("the service worker's notifications", () => {
       notification: { close: () => undefined, data: { machine: "desk 1", threadId: "thr_1" } },
     });
     expect(worker.opened).toEqual(["/app/?machine=desk%201&thread=thr_1"]);
+  });
+});
+
+describe("a web media response", () => {
+  function mediaPage(read: MediaFile["read"]) {
+    const sw = Object.assign(new EventTarget(), { controller: new EventTarget() });
+    vi.stubGlobal("navigator", { serviceWorker: sw });
+    const owner = "owner";
+    const worker = setup(
+      async () => new Response(null, { status: 404 }),
+      async (id) =>
+        id === owner
+          ? {
+              url: ORIGIN + "/app/",
+              async focus() {
+                throw new Error("Unexpected notification focus");
+              },
+              postMessage(data, ports) {
+                sw.dispatchEvent(Object.assign(new Event("message"), { source: sw.controller, data, ports }));
+              },
+            }
+          : undefined,
+    );
+    const request = async (
+      path: string,
+      headers?: Record<string, string>,
+      clientId = owner,
+      method = "GET",
+    ) =>
+      (await worker.dispatch("fetch", {
+        request: new Request(new URL(path, ORIGIN), { method, ...(headers ? { headers } : {}) }),
+        clientId,
+      }))!;
+    vi.stubGlobal("fetch", (url: string) => request(url));
+    const controller = new AbortController();
+    const size = MEDIA_BLOCK * 2 + 7;
+    const open = () => webMediaUrl({ size, name: "sample.mp4", type: "video/mp4", read }, controller.signal);
+    return { request, open, size, dispose: () => controller.abort() };
+  }
+
+  it("handles probes, suffixes and downloads through the window that opened the file", async () => {
+    const read = vi.fn<MediaFile["read"]>(async (offset, length) =>
+      new Uint8Array(length).fill(offset % 256),
+    );
+    const page = mediaPage(read);
+    try {
+      const url = (await page.open())!;
+      expect((await page.request(url, {}, "other")).status).toBe(404);
+      const probe = await page.request(url, { range: "bytes=0-1" });
+      expect(probe.status).toBe(206);
+      expect(probe.headers.get("content-range")).toBe(`bytes 0-1/${page.size}`);
+      expect((await probe.arrayBuffer()).byteLength).toBe(2);
+      const tail = await page.request(url, { range: "bytes=-4" });
+      expect(new Uint8Array(await tail.arrayBuffer())).toEqual(new Uint8Array(4).fill(3));
+      expect((await page.request(url, { range: `bytes=${page.size}-` })).status).toBe(416);
+      expect((await page.request(url, {}, "owner", "HEAD")).body).toBeNull();
+      expect(read).toHaveBeenCalledTimes(2);
+      const download = await page.request(url + "?download", {}, "");
+      expect(download.headers.get("content-disposition")).toContain("attachment");
+      expect(download.headers.get("cache-control")).toBe("no-store");
+      expect((await download.arrayBuffer()).byteLength).toBe(page.size);
+      expect(read.mock.calls.slice(2).map(([offset, length]) => [offset, length])).toEqual([
+        [0, MEDIA_BLOCK],
+        [MEDIA_BLOCK, MEDIA_BLOCK],
+        [MEDIA_BLOCK * 2, 7],
+      ]);
+    } finally {
+      page.dispose();
+    }
+  });
+
+  it("interrupts the pending block when a player abandons a range", async () => {
+    const started = Promise.withResolvers<void>();
+    const stopped = Promise.withResolvers<void>();
+    const page = mediaPage((_offset, _length, signal) => {
+      started.resolve();
+      return new Promise((_resolve, reject) =>
+        signal.addEventListener("abort", () => {
+          stopped.resolve();
+          reject(new Error("cancelled"));
+        }),
+      );
+    });
+    try {
+      const response = await page.request((await page.open())!, { range: "bytes=2-" });
+      await started.promise;
+      await response.body!.cancel();
+      await expect(stopped.promise).resolves.toBeUndefined();
+    } finally {
+      page.dispose();
+    }
+  });
+
+  it("falls back when the controlling worker predates media URLs", async () => {
+    const page = mediaPage(async () => new Uint8Array());
+    vi.stubGlobal("fetch", async () => new Response("Older relay"));
+    try {
+      expect(await page.open()).toBeUndefined();
+    } finally {
+      page.dispose();
+    }
   });
 });

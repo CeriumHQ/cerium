@@ -1,23 +1,38 @@
 import { dataFileUrl } from "@cerium/artifacts";
 import type { ProviderId, ToolImageRef } from "@cerium/protocol";
-import { Effect, Schedule } from "effect";
+import { IMAGE_CHUNKS_RPC_VERSION } from "@cerium/rpc";
+import { Effect, Schedule, Stream } from "effect";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 
+import { knownDrivenRpcVersionAtom } from "./atoms.ts";
 import { Backend, connectionEpochAtom } from "./client.ts";
 import { machineAtom } from "./machine.ts";
 
 // The user's files as the message box and transcript need them: what `@` and `$` offer, and images.
+
+const readImage = (source: string | ToolImageRef, chunked: boolean) =>
+  Backend.use((client) => {
+    if (!chunked)
+      return (
+        typeof source === "string" ? client("ReadImage", { path: source }) : client("ToolImage", source)
+      ).pipe(Effect.map(({ mediaType, data }) => `data:${mediaType};base64,${data}`));
+    return client("ImageChunks", typeof source === "string" ? { path: source } : source).pipe(
+      Stream.runCollect,
+      Effect.map(
+        (chunks) => `data:${chunks[0]?.mediaType};base64,${chunks.map(({ data }) => data).join("")}`,
+      ),
+    );
+  });
 
 /** Successful image reads stay cached. A transport failure retries when the connection changes. */
 const cachedImage = (source: string | ToolImageRef) =>
   Backend.runtime
     .atom((get) => {
       get(machineAtom);
-      return Backend.use((client) =>
-        typeof source === "string" ? client("ReadImage", { path: source }) : client("ToolImage", source),
-      ).pipe(
+      const version = get(knownDrivenRpcVersionAtom);
+      if (version === undefined) return Effect.never;
+      return readImage(source, version >= IMAGE_CHUNKS_RPC_VERSION).pipe(
         Effect.tapErrorTag("RpcClientError", () => Effect.sync(() => get(connectionEpochAtom))),
-        Effect.map(({ mediaType, data }) => `data:${mediaType};base64,${data}`),
       );
     })
     .pipe(Atom.setIdleTTL("5 minutes"));
@@ -42,11 +57,9 @@ export type ArtifactFile =
       readonly relative: string;
     };
 
-const readArtifactFile = (file: ArtifactFile) =>
+const readArtifactFile = (file: ArtifactFile, chunked: boolean) =>
   file.kind === "image"
-    ? Backend.use((client) => client("ReadImage", { path: file.path })).pipe(
-        Effect.map(({ mediaType, data }) => `data:${mediaType};base64,${data}`),
-      )
+    ? readImage(file.path, chunked)
     : Backend.use((client) => client("ReadFile", { root: file.root, path: file.relative })).pipe(
         Effect.flatMap((preview) =>
           preview._tag === "Text" && !preview.truncated
@@ -65,11 +78,15 @@ export const artifactFilesAtom = Atom.family(
     return files.length === 0
       ? Atom.make(AsyncResult.success(new Map()))
       : Backend.runtime
-          .atom(
-            Effect.forEach(
+          .atom((get) => {
+            get(machineAtom);
+            const version = get(knownDrivenRpcVersionAtom);
+            if (version === undefined) return Effect.never;
+            const chunked = version >= IMAGE_CHUNKS_RPC_VERSION;
+            return Effect.forEach(
               files,
               (file) =>
-                readArtifactFile(file).pipe(
+                readArtifactFile(file, chunked).pipe(
                   Effect.map((url) => [file.path, url] as const),
                   Effect.orElseSucceed(() => undefined),
                 ),
@@ -78,8 +95,8 @@ export const artifactFilesAtom = Atom.family(
               Effect.map(
                 (read): ReadonlyMap<string, string> => new Map(read.filter((entry) => entry !== undefined)),
               ),
-            ),
-          )
+            );
+          })
           .pipe(Atom.setIdleTTL("5 minutes"));
   },
 );

@@ -95,7 +95,7 @@ const openTunnelSocket = Effect.suspend(() => tunnelSocket(drivenMachine()?.id))
 /**
  * Where this computer's backend serves a media file straight to the page, in the byte ranges a
  * `<video>` asks for, so it plays while it loads. None in the web client, while the window drives
- * another machine or when the backend can't be reached: those read the file over RPC.
+ * a machine predating range reads or when the local backend connection is unavailable.
  */
 export const localMediaUrl = (root: string, path: string, version: number, rangeSupported = false) => {
   const machine = drivenMachine();

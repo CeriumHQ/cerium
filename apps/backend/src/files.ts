@@ -50,7 +50,7 @@ export const DIFF_CONTEXT = 3;
 /** The largest media file the viewer takes in: it holds the whole of it to play. */
 export const MAX_MEDIA_BYTES = 512 * 1024 * 1024;
 /** How much of a media file one piece of `readBytes` carries, before base64. */
-export const BYTES_CHUNK = 512 * 1024;
+export const BYTES_CHUNK = 128 * 1024;
 
 /** Version control's own folders: nobody browses them, so listings leave them out. */
 const VCS_FOLDERS = new Set([".git", ".hg", ".svn"]);
@@ -409,7 +409,7 @@ export class Files extends Context.Service<
     /** The files under `root` that differ from the last commit. */
     statuses(root: string): Effect.Effect<FileStatuses, FilesError>;
     /** A file under `root` as the viewer shows it. */
-    read(root: string, path: string): Effect.Effect<FilePreview, FilesError>;
+    read(root: string, path: string, streamMedia?: boolean): Effect.Effect<FilePreview, FilesError>;
     /** A media file's bytes under `root`, in pieces. */
     readBytes(
       root: string,
@@ -586,15 +586,14 @@ export class Files extends Context.Service<
         return { base, target, size: Number(info.value.size) };
       });
 
-      const read = Effect.fn("Files.read")(function* (root: string, relative: string) {
+      const read = Effect.fn("Files.read")(function* (root: string, relative: string, streamMedia = false) {
         const file = yield* fileAt(root, relative);
         if (file === undefined) return { _tag: "Missing" } satisfies FilePreview;
         const { target, size } = file;
         const media = mediaOf(target);
         if (media !== undefined) {
-          return size > MAX_MEDIA_BYTES
-            ? ({ _tag: "Binary", size } satisfies FilePreview)
-            : ({ _tag: "Media", ...media, size } satisfies FilePreview);
+          if (size > MAX_MEDIA_BYTES && !streamMedia) return { _tag: "Binary", size } satisfies FilePreview;
+          return { _tag: "Media", ...media, size } satisfies FilePreview;
         }
         const chunks = yield* fs
           .stream(target, { bytesToRead: PREVIEW_BYTES })
@@ -614,8 +613,6 @@ export class Files extends Context.Service<
         const kind = mediaOf(file.target);
         if (kind === undefined)
           return yield* new FilesError({ message: "That isn't an image, a sound or a video." });
-        if (file.size > MAX_MEDIA_BYTES)
-          return yield* new FilesError({ message: "This file is too large to open here." });
         return { target: file.target, size: file.size, mediaType: kind.mediaType };
       });
 
@@ -629,7 +626,7 @@ export class Files extends Context.Service<
             const file = yield* fileAt(root, relative);
             if (file === undefined)
               return yield* new FilesError({ message: "This file isn't on disk any more." });
-            if (file.size > MAX_MEDIA_BYTES)
+            if (!range && file.size > MAX_MEDIA_BYTES)
               return yield* new FilesError({ message: "This file is too large to open here." });
             return fs
               .stream(file.target, {

@@ -1,5 +1,5 @@
 import type { Attachment, ImageData, WorkspaceEntry } from "@cerium/protocol";
-import { Cache, Context, Crypto, Effect, FileSystem, Layer, Path, Result, Schema } from "effect";
+import { Cache, Context, Crypto, Effect, FileSystem, Layer, Path, Result, Schema, Stream } from "effect";
 import { Base64 } from "effect/encoding";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { Dirent } from "node:fs";
@@ -17,6 +17,17 @@ export class WorkspaceError extends Schema.TaggedError<WorkspaceError>()("Worksp
 
 /** Larger files are refused: they would crowd the socket and no harness takes images this big. */
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
+/** A complete base64 quartet per piece so clients can join the encoded text directly. */
+const IMAGE_CHUNK = 96 * 1024;
+export const imageChunks = ({ data, mediaType }: ImageData) =>
+  Stream.fromIteratorSucceed(
+    (function* () {
+      const chars = (IMAGE_CHUNK / 3) * 4;
+      for (let offset = 0; offset < data.length || offset === 0; offset += chars)
+        yield { mediaType, data: data.slice(offset, offset + chars) };
+    })(),
+    1,
+  );
 /** A folder without git is walked, up to this many entries. */
 const MAX_WALKED = 20_000;
 /** Folders a walk never enters: dependencies, build output, caches. The file explorer opens them only on request. */
@@ -179,6 +190,7 @@ export class Workspace extends Context.Service<
     /** Keeps a pasted file that has no path of its own, so agents can open it. */
     saveAttachment(name: string, mediaType: string, data: string): Effect.Effect<Attachment, WorkspaceError>;
     /** An image file's bytes, for the UI to show. */
+    readImageChunks(path: string): Stream.Stream<ImageData, WorkspaceError>;
     readImage(path: string): Effect.Effect<ImageData, WorkspaceError>;
   }
 >()("cerium/backend/Workspace") {
@@ -256,6 +268,18 @@ export class Workspace extends Context.Service<
 
         const refuse = (message: string) => () => new WorkspaceError({ message });
 
+        const inspectImage = (file: string) =>
+          Effect.gen(function* () {
+            const mediaType = imageType(file);
+            if (mediaType === undefined)
+              return yield* new WorkspaceError({ message: `${file} isn't an image.` });
+            const info = yield* fs.stat(file).pipe(Effect.mapError(refuse(`${file} doesn't exist.`)));
+            if (Number(info.size) > MAX_FILE_BYTES) {
+              return yield* new WorkspaceError({ message: `${file} is too large to show.` });
+            }
+            return mediaType;
+          });
+
         return Workspace.of({
           search: (cwd, query, limit) =>
             Effect.gen(function* () {
@@ -289,15 +313,31 @@ export class Workspace extends Context.Service<
               return { path: file, name: safeFileName(name), mediaType } satisfies Attachment;
             }),
 
+          readImageChunks: (file) =>
+            Stream.unwrap(
+              Effect.gen(function* () {
+                const mediaType = yield* inspectImage(file);
+                // A filesystem read can end between base64 triples. Only the last piece has padding.
+                let carry: Uint8Array = new Uint8Array();
+                let received = 0;
+                return fs.stream(file, { chunkSize: IMAGE_CHUNK }).pipe(
+                  Stream.mapError(refuse(`${file} couldn't be read.`)),
+                  Stream.mapEffect((bytes) => {
+                    received += bytes.length;
+                    if (received > MAX_FILE_BYTES)
+                      return Effect.fail(new WorkspaceError({ message: `${file} is too large to show.` }));
+                    const chunk = Buffer.concat([carry, bytes]);
+                    const end = chunk.length - (chunk.length % 3);
+                    carry = chunk.subarray(end);
+                    return Effect.succeed({ mediaType, data: chunk.toString("base64", 0, end) });
+                  }),
+                  Stream.concat(Stream.sync(() => ({ mediaType, data: Base64.encode(carry) }))),
+                );
+              }),
+            ),
           readImage: (file) =>
             Effect.gen(function* () {
-              const mediaType = imageType(file);
-              if (mediaType === undefined)
-                return yield* new WorkspaceError({ message: `${file} isn't an image.` });
-              const info = yield* fs.stat(file).pipe(Effect.mapError(refuse(`${file} doesn't exist.`)));
-              if (Number(info.size) > MAX_FILE_BYTES) {
-                return yield* new WorkspaceError({ message: `${file} is too large to show.` });
-              }
+              const mediaType = yield* inspectImage(file);
               const bytes = yield* fs
                 .readFile(file)
                 .pipe(Effect.mapError(refuse(`${file} couldn't be read.`)));

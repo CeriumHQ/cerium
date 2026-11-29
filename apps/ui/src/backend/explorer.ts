@@ -1,6 +1,4 @@
-import { MEDIA_RANGE_RPC_VERSION } from "@cerium/rpc";
-import { drivenRpcVersionAtom } from "./atoms.ts";
-import type { FilesChanged } from "@cerium/rpc";
+import { MEDIA_RANGE_RPC_VERSION, type FileBytes, type FilesChanged } from "@cerium/rpc";
 import { Cause, Clock, Effect, Option, Schedule, Stream } from "effect";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
@@ -12,6 +10,10 @@ import {
   type Listed,
   type Row,
 } from "../features/files/model.ts";
+import { webMediaUrl } from "../web/media.ts";
+import { knownDrivenRpcVersionAtom } from "./atoms.ts";
+import { drivenMachine, machineAtom } from "./machine.ts";
+import { WEB } from "./target.ts";
 import { Backend, connectionEpochAtom, localMediaUrl } from "./client.ts";
 
 // The file explorer's reads of the driven machine's disk. Each is an atom keyed by the folder it reads
@@ -77,7 +79,7 @@ export const previewAtom = Atom.family((id: string) => {
     .atom((get) => {
       get(connectionEpochAtom);
       get(versionAtoms(key("file", id)));
-      return Backend.use((client) => client("ReadFile", { root, path }));
+      return Backend.use((client) => client("ReadFile", { root, path, streamMedia: true }));
     })
     .pipe(Atom.setIdleTTL("1 minute"));
 });
@@ -109,7 +111,8 @@ export interface MediaLoad {
 }
 
 /** A media file's bytes as a URL the page can play, keyed `root`, its path and its media type. */
-export const mediaKey = (root: string, path: string, mediaType: string) => key(root, path, mediaType);
+export const mediaKey = (root: string, path: string, mediaType: string, size: number) =>
+  key(root, path, mediaType, String(size));
 
 const fromBase64 = (data: string): Uint8Array<ArrayBuffer> => {
   const binary = atob(data);
@@ -118,27 +121,50 @@ const fromBase64 = (data: string): Uint8Array<ArrayBuffer> => {
   return bytes;
 };
 
+/** Read exactly the requested block. A truncated or unexpectedly large reply fails the request. */
+async function readBlock<E>(stream: Stream.Stream<FileBytes, E>, length: number, signal: AbortSignal) {
+  const bytes = new Uint8Array(length);
+  let received = 0;
+  await Effect.runPromise(
+    stream.pipe(
+      Stream.runForEach(({ data }) =>
+        Effect.sync(() => {
+          const part = fromBase64(data);
+          bytes.set(part, received);
+          received += part.byteLength;
+        }),
+      ),
+    ),
+    { signal },
+  );
+  if (received !== length) throw new Error("The file changed while loading.");
+  return bytes;
+}
+
 export const mediaAtom = Atom.family((id: string) => {
-  const [root = "", path = "", type = ""] = id.split("\n");
+  const [root = "", path = "", type = "", size = "0"] = id.split("\n");
   return Backend.runtime
     .atom((get) => {
       get(connectionEpochAtom);
       const version = get(versionAtoms(key("file", key(root, path))));
-      const parts: Array<Uint8Array<ArrayBuffer>> = [];
+      const parts: Blob[] = [];
+      const controller = new AbortController();
+      const machine = get(machineAtom)?.id;
       let received = 0;
       let url: string | undefined;
       get.addFinalizer(() => {
+        controller.abort();
         if (url !== undefined) URL.revokeObjectURL(url);
       });
-      // This computer's own files play from its backend as they load; another machine's come
-      // over RPC, whole, before they show.
-      const rangeSupported = get(drivenRpcVersionAtom) >= MEDIA_RANGE_RPC_VERSION;
+      const rpcVersion = get(knownDrivenRpcVersionAtom);
+      if (rpcVersion === undefined) return Stream.empty;
+      const rangeSupported = rpcVersion >= MEDIA_RANGE_RPC_VERSION;
       const overRpc = Stream.unwrap(
         Backend.use((client) => Effect.succeed(client("ReadFileBytes", { root, path }))),
       ).pipe(
         Stream.map(({ data }): MediaLoad => {
           const bytes = fromBase64(data);
-          parts.push(bytes);
+          parts.push(new Blob([bytes]));
           received += bytes.length;
           return { received };
         }),
@@ -150,8 +176,31 @@ export const mediaAtom = Atom.family((id: string) => {
           }),
         ),
       );
+      const nativeUrl =
+        WEB && machine && rangeSupported
+          ? Backend.use((client) =>
+              Effect.promise(() =>
+                webMediaUrl(
+                  {
+                    size: Number(size),
+                    name: path.slice(path.lastIndexOf("/") + 1),
+                    type,
+                    async read(offset, length, signal) {
+                      if (machine !== drivenMachine()?.id) throw new Error("Switched computers.");
+                      return readBlock(
+                        client("ReadFileBytes", { root, path, range: { offset, length } }),
+                        length,
+                        signal,
+                      );
+                    },
+                  },
+                  controller.signal,
+                ),
+              ),
+            )
+          : localMediaUrl(root, path, version, rangeSupported);
       return Stream.unwrap(
-        Effect.map(localMediaUrl(root, path, version, rangeSupported), (direct) =>
+        Effect.map(nativeUrl, (direct) =>
           direct === undefined ? overRpc : Stream.succeed<MediaLoad>({ received: 0, url: direct }),
         ),
       );

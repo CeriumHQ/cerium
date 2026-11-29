@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { byteRange } from "../src/media.ts";
+import { byteRange } from "@cerium/rpc";
 
 describe("byteRange", () => {
   it("is the whole file without a header, or with one it can't read or several ranges", () => {

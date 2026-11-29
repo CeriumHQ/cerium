@@ -26,6 +26,7 @@ import {
   type LiveEventDelivery,
   type ProviderId,
   type SkillInfo,
+  type ToolImageRef,
 } from "@cerium/protocol";
 import {
   actionListProblem,
@@ -74,7 +75,7 @@ import { Terminals, terminalHandlers } from "./terminal.ts";
 import { SCRIPT_LABEL } from "./projectScripts.ts";
 import { commandChoice } from "./terminalShell.ts";
 import { SubscriptionUsage } from "./usage.ts";
-import { Workspace, type WorkspaceError } from "./workspace.ts";
+import { Workspace, imageChunks, type WorkspaceError } from "./workspace.ts";
 
 export const RPC_PATH = "/rpc";
 
@@ -216,6 +217,19 @@ export const Handlers = MachineRpcs.toLayer(
       },
     });
 
+    const toolImage = ({ threadId, callId, index }: ToolImageRef) =>
+      store.findToolCompletion(threadId, callId).pipe(
+        Effect.mapError(refuse),
+        Effect.flatMap((found) => {
+          const payload = Option.getOrUndefined(found)?.payload;
+          const image =
+            payload?._tag === "ToolCallCompleted" ? toolOutputImages(payload.output)[index] : undefined;
+          return image === undefined || image.data === REMOVED_IMAGE
+            ? Effect.fail(new CeriumError({ message: "That image isn't in the thread anymore." }))
+            : Effect.succeed(image);
+        }),
+      );
+
     return MachineRpcs.of({
       WatchDesktopUpdates: () => watchDesktopUpdates(parentPort),
       RunDesktopUpdate: ({ deviceId, command }) =>
@@ -248,18 +262,11 @@ export const Handlers = MachineRpcs.toLayer(
             Effect.map((events) => (lean === true ? events.map(withoutImages) : events)),
             Effect.mapError(refuse),
           ),
-      ToolImage: ({ threadId, callId, index }) =>
-        store.findToolCompletion(threadId, callId).pipe(
-          Effect.mapError(refuse),
-          Effect.flatMap((found) => {
-            const payload = Option.getOrUndefined(found)?.payload;
-            const image =
-              payload?._tag === "ToolCallCompleted" ? toolOutputImages(payload.output)[index] : undefined;
-            return image === undefined || image.data === REMOVED_IMAGE
-              ? Effect.fail(new CeriumError({ message: "That image isn't in the thread anymore." }))
-              : Effect.succeed(image);
-          }),
-        ),
+      ToolImage: toolImage,
+      ImageChunks: (source) =>
+        "path" in source
+          ? workspace.readImageChunks(source.path).pipe(Stream.mapError(refuse))
+          : Stream.unwrap(toolImage(source).pipe(Effect.map(imageChunks))),
       WatchEvents: () => orchestrator.events.pipe(Stream.map(withoutImages)),
       WatchActivity: (_, { headers }) =>
         (headers["cerium-activity"] === "without-tools"
@@ -528,7 +535,8 @@ export const Handlers = MachineRpcs.toLayer(
       ReadImage: ({ path }) => workspace.readImage(path).pipe(Effect.mapError(refuse)),
       ListFiles: ({ root, dir }) => files.list(root, dir).pipe(Effect.mapError(refuse)),
       FileStatuses: ({ root }) => files.statuses(root).pipe(Effect.mapError(refuse)),
-      ReadFile: ({ root, path }) => files.read(root, path).pipe(Effect.mapError(refuse)),
+      ReadFile: ({ root, path, streamMedia }) =>
+        files.read(root, path, streamMedia).pipe(Effect.mapError(refuse)),
       ReadFileBytes: ({ root, path, range }) =>
         files.readBytes(root, path, range).pipe(Stream.mapError(refuse)),
       DiffFile: ({ root, path, from, context }) =>
