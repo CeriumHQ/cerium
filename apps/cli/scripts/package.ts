@@ -80,7 +80,7 @@ async function stageDependencies(destination: string, buildTarget: Target) {
       "--frozen-lockfile",
       "--linker=hoisted",
       "--filter",
-      "@cerium/host",
+      "@ceriumhq/host",
       "--os=" + os,
       "--cpu=" + arch,
     ],

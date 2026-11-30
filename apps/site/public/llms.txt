@@ -20,7 +20,7 @@
 - **Git worktrees, PRs, and turn checkpoints**: Durable git worktrees per thread, inline diff staging/commits, GitHub PR and issue workflows, and turn-level checkpoints that rewind conversation and files together.
 - **Terminals, inspectable browser preview, and computer use**: Per-thread terminals, an inspectable browser preview agents can drive, and opt-in cross-harness desktop computer use.
 - **One Hub across every harness**: Manage MCP servers, skills, and shared project instructions in one place, fork threads at any turn, ask private `/btw` side questions, dictate locally with on-device Whisper, and import existing sessions from eight local CLIs.
-- **Desktop app, local browser UI, and 24/7 phone control**: Install the desktop app on Windows 11, macOS (Apple silicon), or Linux (`.deb`, `.rpm`, AppImage), run `npx @cerium/host ui` or `cerium-host ui` in your local browser with no account, or run `cerium-host` as a background service and drive it from your phone.
+- **Desktop app, local browser UI, and 24/7 phone control**: Install the desktop app on Windows 11, macOS (Apple silicon), or Linux (`.deb`, `.rpm`, AppImage), run `npx @ceriumhq/host ui` or `cerium-host ui` in your local browser with no account, or run `cerium-host` as a background service and drive it from your phone.
 
 ## Supported local harnesses
 
@@ -41,7 +41,7 @@ Cerium auto-detects locally installed harnesses and never reads your provider to
 Try Cerium locally in your browser with no desktop installer and no account:
 
 ```sh
-npx @cerium/host ui
+npx @ceriumhq/host ui
 ```
 
 Or install the standalone self-contained CLI (bundles Node 24):

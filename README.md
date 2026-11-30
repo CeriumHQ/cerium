@@ -41,7 +41,7 @@
 
 ```sh
 # Try the full workspace in your local browser right now (no account, no desktop installer)
-npx @cerium/host ui
+npx @ceriumhq/host ui
 ```
 
 > Or grab the native desktop app for **[Windows 11, macOS, and Linux](https://cerium.nonlooped.xyz/downloads/)**, or install the self-contained CLI below.
@@ -100,7 +100,7 @@ Native frosted acrylic and macOS vibrancy, ten hand-tuned dark and light palette
 
 ```sh
 # With Node.js 24.11+
-npx @cerium/host ui
+npx @ceriumhq/host ui
 ```
 
 Don't want to manage Node? Use the self-contained installer (bundles Node 24, verifies SHA-256 digests, and opens the full workspace on `127.0.0.1` with a one-time bootstrap token):

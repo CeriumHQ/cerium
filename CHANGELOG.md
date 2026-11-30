@@ -9,7 +9,7 @@ All notable changes to Cerium are recorded here. The format follows
 ### Added
 
 - Added an in-app GitHub repository link in Settings (under **General → About** and the Settings sidebar footer).
-- Added `/llms.txt`, two guide pages (`/guides/claude-code-and-codex/` and `/guides/multi-agent-ade/`), updated SEO metadata and `sitemap.xml`, and switched `@cerium/host` npm release publishing to OIDC Trusted Publishing with provenance.
+- Added `/llms.txt`, two guide pages (`/guides/claude-code-and-codex/` and `/guides/multi-agent-ade/`), updated SEO metadata and `sitemap.xml`, and switched `@ceriumhq/host` npm release publishing to OIDC Trusted Publishing with provenance.
 
 ## [0.21.0] - 2026-11-30
 

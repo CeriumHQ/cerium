@@ -7,13 +7,13 @@ Run Cerium in your browser on a workstation, home server or VPS. You can also li
 ### Run directly with npx (Node 24.11+)
 
 ```sh
-npx @cerium/host ui
+npx @ceriumhq/host ui
 ```
 
 Or install globally:
 
 ```sh
-npm install -g @cerium/host
+npm install -g @ceriumhq/host
 cerium-host ui
 ```
 

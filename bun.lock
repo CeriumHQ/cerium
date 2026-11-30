@@ -47,7 +47,7 @@
       },
     },
     "apps/cli": {
-      "name": "@cerium/host",
+      "name": "@ceriumhq/host",
       "version": "0.0.0",
       "bin": {
         "cerium-host": "./bin/cerium-host.mjs",
@@ -583,8 +583,6 @@
 
     "@cerium/harness": ["@cerium/harness@workspace:packages/harness"],
 
-    "@cerium/host": ["@cerium/host@workspace:apps/cli"],
-
     "@cerium/orchestrator": ["@cerium/orchestrator@workspace:packages/orchestrator"],
 
     "@cerium/protocol": ["@cerium/protocol@workspace:packages/protocol"],
@@ -598,6 +596,8 @@
     "@cerium/store": ["@cerium/store@workspace:packages/store"],
 
     "@cerium/ui": ["@cerium/ui@workspace:apps/ui"],
+
+    "@ceriumhq/host": ["@ceriumhq/host@workspace:apps/cli"],
 
     "@chevrotain/cst-dts-gen": ["@chevrotain/cst-dts-gen@13.2.0", "", { "dependencies": { "@chevrotain/gast": "13.2.0", "@chevrotain/types": "13.2.0" } }, "sha512-bA9dvWlhAUcHkNwU+8w9yiUxJPlj/Lm3VqS7MD+NbIR/7LmpNLuK/AWNFdCo/T3SK5ND0/UHf3IJvl/Jn/i6yg=="],
 

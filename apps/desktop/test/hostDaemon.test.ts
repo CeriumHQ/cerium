@@ -582,7 +582,7 @@ describe("attached backend lifecycle", () => {
 
       const fullOutput = [
         "Cerium Host 0.9.0 → 1.0.0",
-        "Install with npm install -g @cerium/host@1.0.0, then restart a running host.",
+        "Install with npm install -g @ceriumhq/host@1.0.0, then restart a running host.",
       ].join("\n");
       const attached = createAttachedBackend({
         initial: discovery,
@@ -596,7 +596,9 @@ describe("attached backend lifecycle", () => {
       try {
         await attached.updateHost();
         expect(attached.failure()?.kind).toBe("hostOutdated");
-        expect(attached.failure()?.message.split("\n", 1)[0]).toContain("npm install -g @cerium/host@1.0.0");
+        expect(attached.failure()?.message.split("\n", 1)[0]).toContain(
+          "npm install -g @ceriumhq/host@1.0.0",
+        );
         expect(attached.failure()?.log).toBe(fullOutput);
       } finally {
         await attached.stop();

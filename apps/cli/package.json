@@ -1,5 +1,5 @@
 {
-  "name": "@cerium/host",
+  "name": "@ceriumhq/host",
   "version": "0.0.0",
   "private": false,
   "description": "Local browser UI and headless host CLI for Cerium: run Claude Code, Codex, Cursor, OpenCode, Copilot, Devin, and more in one thread",

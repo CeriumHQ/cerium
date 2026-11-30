@@ -71,7 +71,7 @@ export async function updateHost(options: {
   console.log(`Cerium Host ${options.installed} → ${release.version}`);
   if (!options.installRoot)
     return console.log(
-      `Install with npm install -g @cerium/host@${release.version}, then restart a running host.`,
+      `Install with npm install -g @ceriumhq/host@${release.version}, then restart a running host.`,
     );
   if (options.check) return;
   const tty = process.stdout.isTTY === true;

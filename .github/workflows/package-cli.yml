@@ -83,7 +83,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          filter: "cerium @cerium/host"
+          filter: "cerium @ceriumhq/host"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: local-ui-${{ inputs.version }}

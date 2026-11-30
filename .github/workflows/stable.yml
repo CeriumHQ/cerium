@@ -341,7 +341,7 @@ jobs:
         run: *rollback-stable-tag
 
   npm:
-    name: Publish @cerium/host to npm
+    name: Publish @ceriumhq/host to npm
     needs: [plan, promote, publish]
     if: >-
       ${{ !cancelled() && !github.event.repository.private && !github.event.repository.fork &&
@@ -358,7 +358,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          filter: "cerium @cerium/ui @cerium/host"
+          filter: "cerium @cerium/ui @ceriumhq/host"
       - name: Stage the public npm package
         env:
           CERIUM_VERSION: ${{ needs.plan.outputs.version }}
