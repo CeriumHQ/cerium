@@ -303,7 +303,7 @@ export class Page {
     const requests = new Map<string, { url: string; method: string; type?: string }>();
     const push = (entry: FailedRequest, type: string | undefined) => {
       if (type === "Fetch" || type === "XHR")
-        onIssue?.(`${type} ${entry.method} ${entry.url} — ${entry.failure}`);
+        onIssue?.(`${type} ${entry.method} ${entry.url}: ${entry.failure}`);
       this.failed.push({ ...entry, url: entry.url.slice(0, 300) });
       if (this.failed.length > LOG_LIMIT) this.failed.shift();
     };

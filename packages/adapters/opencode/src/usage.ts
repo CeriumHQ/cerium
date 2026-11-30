@@ -116,7 +116,7 @@ export const readOpenCodeUsage = Effect.fn("OpenCodeAdapter.usage")(function* (h
     try: (signal) => host.get("/api/experimental/usage/limits", signal),
     catch: failure("Could not reach OpenCode's usage endpoint"),
   });
-  // OpenCode 2.0–2.2 predates `/api/experimental/usage/limits`.
+  // OpenCode 2.0-2.2 predates `/api/experimental/usage/limits`.
   if (response.status === 404 || response.status === 405) return Option.none<SubscriptionReport>();
   if (!response.ok) {
     return yield* new HarnessFailure({

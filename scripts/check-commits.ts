@@ -80,7 +80,7 @@ if (import.meta.main) {
     failed++;
     const short = hash.slice(0, 7);
     for (const problem of problems) {
-      if (annotate) console.log(`::error title=Commit ${short}::${escape(`${subject} — ${problem}`)}`);
+      if (annotate) console.log(`::error title=Commit ${short}::${escape(`${subject}: ${problem}`)}`);
       else console.error(`${short} ${subject}\n  ${problem}`);
     }
   }
@@ -92,7 +92,7 @@ if (import.meta.main) {
     if (problems.length > 0) {
       titleFailed = true;
       for (const problem of problems) {
-        if (annotate) console.log(`::error title=Pull request title::${escape(`${prTitle} — ${problem}`)}`);
+        if (annotate) console.log(`::error title=Pull request title::${escape(`${prTitle}: ${problem}`)}`);
         else console.error(`PR title: ${prTitle}\n  ${problem}`);
       }
     }

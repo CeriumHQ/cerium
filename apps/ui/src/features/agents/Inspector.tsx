@@ -306,7 +306,7 @@ function AgentRow({
           title={
             agent.parentId === undefined
               ? `Lead · ${agent.model}`
-              : `${agent.role} · ${agent.model} — click to inspect live transcript`
+              : `${agent.role} · ${agent.model} · click to inspect live transcript`
           }
           className={`relative flex w-full flex-col justify-center rounded-md pr-2 text-left text-meta transition-colors data-popup-open:bg-surface-active ${
             subline ? "min-h-11 py-1.5" : "h-8 max-md:h-11"
@@ -674,7 +674,7 @@ function ThreadUsage({ agents }: { agents: ReadonlyArray<AgentSummary> }) {
                 {compactTokens(inputTokens)} in · {compactTokens(outputTokens)} out
               </span>
               <span className="w-12 text-right text-fg-secondary tabular-nums">
-                {costUsd === undefined ? <span className="text-fg-tertiary">–</span> : usd(costUsd)}
+                {costUsd === undefined ? <span className="text-fg-tertiary">-</span> : usd(costUsd)}
               </span>
             </div>
           ))}
@@ -686,7 +686,7 @@ function ThreadUsage({ agents }: { agents: ReadonlyArray<AgentSummary> }) {
                 {compactTokens(providers.reduce((sum, each) => sum + each.outputTokens, 0))} out
               </span>
               <span className="w-12 text-right text-fg-primary tabular-nums">
-                {total > 0 ? usd(total) : <span className="text-fg-tertiary">–</span>}
+                {total > 0 ? usd(total) : <span className="text-fg-tertiary">-</span>}
               </span>
             </div>
           ) : null}

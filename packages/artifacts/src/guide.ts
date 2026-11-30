@@ -128,7 +128,7 @@ mode when colours matter, and a width of about 380 when the layout is dense.
 
 ## Craft
 
-- One idea per page, with a clear hierarchy: a short heading (\`h2\`-sized, 15–17px, weight 600) only
+- One idea per page, with a clear hierarchy: a short heading (\`h2\`-sized, 15-17px, weight 600) only
   when the page needs one, then the content. Prose belongs in your reply.
 - Align to a grid and space generously and consistently (multiples of 4px). Restraint reads as
   quality: no gradients, glows or emoji for decoration; at most one accent.

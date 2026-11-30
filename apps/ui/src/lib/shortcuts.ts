@@ -35,7 +35,7 @@ export interface ShortcutDef {
   readonly keywords?: string;
   /**
    * A family: the binding names the modifiers, and any digit completes it (`open-thread-row`
-   * opens the row for the digit pressed). `digit` takes 0–9, `digit19` takes 1–9.
+   * opens the row for the digit pressed). `digit` takes 0-9, `digit19` takes 1-9.
    */
   readonly family?: "digit" | "digit19";
   /** Shown but not rebound (the mouse has no keys to press). */
@@ -104,7 +104,7 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
     keywords: "search messages transcript",
   }),
   def("open-thread-row", "Open the sidebar's first ten threads", "Threads", "Ctrl 1", {
-    displayKeys: "Ctrl 1–0",
+    displayKeys: "Ctrl 1-0",
     keywords: "sidebar list rows digits",
     family: "digit",
   }),
@@ -132,7 +132,7 @@ export const SHORTCUTS: ReadonlyArray<ShortcutDef> = [
   def("next-tab", "Next tab", "Tabs", "Control Tab", { keywords: "tabs step" }),
   def("previous-tab", "Previous tab", "Tabs", "Control Shift Tab", { keywords: "tabs step back" }),
   def("go-to-tab", "Go to a tab, 9 being the last", "Tabs", "Alt 1", {
-    displayKeys: "Alt 1–9",
+    displayKeys: "Alt 1-9",
     macKeys: "Control 1",
     keywords: "tabs digits",
     family: "digit19",
@@ -369,7 +369,7 @@ const matchKey = (token: string, event: KeyPress): boolean => {
 };
 
 /**
- * Whether `event` presses a digit of the family `binding` names (any of 0–9, or 1–9), with the
+ * Whether `event` presses a digit of the family `binding` names (any of 0-9, or 1-9), with the
  * binding's modifiers. Which digit is the handler's own business.
  */
 export const matchesFamily = (event: KeyPress, binding: string, mac: boolean): boolean => {

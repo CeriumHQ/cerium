@@ -65,7 +65,7 @@ const turn = (session: AgentSession, text: string, decision: "allow" | "deny" = 
     return yield* session.events.pipe(
       Stream.tap(({ payload }) =>
         payload._tag === "PermissionRequested"
-          ? Effect.log(`approval: ${payload.toolName} — ${payload.summary} -> ${decision}`).pipe(
+          ? Effect.log(`approval: ${payload.toolName}: ${payload.summary} -> ${decision}`).pipe(
               Effect.andThen(session.respondToPermission(payload.requestId, { decision, scope: "once" })),
             )
           : Effect.void,

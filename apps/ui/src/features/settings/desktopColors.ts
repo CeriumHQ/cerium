@@ -7,7 +7,7 @@ import { remember, stored } from "../../lib/storage.ts";
 // wallpaper (apps/desktop/src/desktopTheme.ts) and sends again whenever either changes. The last
 // ones are remembered, so a window opening in the Desktop theme paints in it before the shell answers.
 
-/** A colour in OKLCH: lightness 0–1, chroma, and hue in degrees. */
+/** A colour in OKLCH: lightness 0-1, chroma, and hue in degrees. */
 export interface Oklch {
   readonly l: number;
   readonly c: number;

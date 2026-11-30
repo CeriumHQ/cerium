@@ -37,8 +37,8 @@ import { chooseShell, inheritedEnv, scriptChoice, taskkillArgs, type ShellHost }
 import { PORT_BLOCK, ThreadEnv } from "./threadEnv.ts";
 
 // What each project's worktree is made usable with: the setup command that runs as the worktree is
-// made — the user's saved word for the project wins, then the project's own `.cerium.toml`, then a
-// guess from its package manager that waits for the user — and the run command that keeps it going,
+// made (the user's saved word for the project wins, then the project's own `.cerium.toml`, then a
+// guess from its package manager that waits for the user) and the run command that keeps it going,
 // whose output's dev-server address the terminal hands over. Scripts run in a terminal of the
 // thread's own, where the user and its agents watch them. A third, teardown, runs out of sight as
 // the thread's worktree is removed, to stop what setup or run started outside it. A project also has

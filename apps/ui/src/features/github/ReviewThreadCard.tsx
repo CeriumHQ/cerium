@@ -60,7 +60,7 @@ export function ReviewThreadCard({
             className={`shrink-0 text-meta tabular-nums ${snippet ? "text-fg-tertiary" : "text-fg-secondary"}`}
           >
             {thread.startLine !== undefined && thread.startLine !== line
-              ? `Lines ${thread.startLine}–${line}`
+              ? `Lines ${thread.startLine}-${line}`
               : `Line ${line}`}
           </span>
         )}

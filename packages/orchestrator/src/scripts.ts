@@ -98,7 +98,7 @@ export class ProjectScripts extends Context.Service<
     resolve(project: string): Effect.Effect<ResolvedScripts, ScriptsError>;
     /**
      * Runs `kind` for a work thread, in a terminal of the thread's own in `cwd`. With `auto`, only a
-     * confirmed command runs — a saved one, or one the project's file holds; a guess comes back
+     * confirmed command runs (a saved one, or one the project's file holds); a guess comes back
      * instead for the user to confirm, and nothing when the project has no command at all. Without
      * it, any of the three runs, and refusing when there's none.
      */

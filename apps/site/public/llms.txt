@@ -1,12 +1,12 @@
 # Cerium
 
-> Open-source Agentic Development Environment (ADE) for Windows, macOS, Linux, local browsers, and phones. Run Claude Code, Codex, Cursor, OpenCode, Muse Code, Antigravity, GitHub Copilot, Grok Build, and Devin together inside one thread on the coding subscriptions you already pay for — with zero proxy and zero API markup.
+> Open-source Agentic Development Environment (ADE) for Windows, macOS, Linux, local browsers, and phones. Run Claude Code, Codex, Cursor, OpenCode, Muse Code, Antigravity, GitHub Copilot, Grok Build, and Devin together inside one thread on the coding subscriptions you already pay for, with zero proxy and zero API markup.
 
 - Website: https://cerium.nonlooped.xyz/
 - Downloads: https://cerium.nonlooped.xyz/downloads/
 - Remote access: https://cerium.nonlooped.xyz/remote/
-- Guide — Run Claude Code and Codex together: https://cerium.nonlooped.xyz/guides/claude-code-and-codex/
-- Guide — Open-source multi-agent ADE: https://cerium.nonlooped.xyz/guides/multi-agent-ade/
+- Guide: Run Claude Code and Codex together: https://cerium.nonlooped.xyz/guides/claude-code-and-codex/
+- Guide: Open-source multi-agent ADE: https://cerium.nonlooped.xyz/guides/multi-agent-ade/
 - Privacy: https://cerium.nonlooped.xyz/privacy/
 - Source code (Apache-2.0): https://github.com/CeriumHQ/cerium
 
@@ -16,7 +16,7 @@
 - **Cross-lab diff review**: Have a model from another lab review a patch before committing. Findings quote exact diff lines and return to the lead agent in one click.
 - **Mid-task rate-limit failover**: When a provider subscription hits its usage cap mid-refactor, switch harnesses in the same thread without losing conversation history, file edits, or plan.
 - **Interactive HTML artifacts**: Agents render live interactive charts, timelines, and simulators inline. Users adjust controls and send chosen values straight back into the thread.
-- **Automations and CI recovery**: Start threads on schedules, GitHub events, or failing CI checks — pulling failed logs, fixing the break in a fresh git worktree, and pushing the patch.
+- **Automations and CI recovery**: Start threads on schedules, GitHub events, or failing CI checks, pulling failed logs, fixing the break in a fresh git worktree, and pushing the patch.
 - **Git worktrees, PRs, and turn checkpoints**: Durable git worktrees per thread, inline diff staging/commits, GitHub PR and issue workflows, and turn-level checkpoints that rewind conversation and files together.
 - **Terminals, inspectable browser preview, and computer use**: Per-thread terminals, an inspectable browser preview agents can drive, and opt-in cross-harness desktop computer use.
 - **One Hub across every harness**: Manage MCP servers, skills, and shared project instructions in one place, fork threads at any turn, ask private `/btw` side questions, dictate locally with on-device Whisper, and import existing sessions from eight local CLIs.

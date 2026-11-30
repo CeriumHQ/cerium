@@ -1034,7 +1034,7 @@ function DiffView({
     <div className="px-1.5 pt-1.5">
       <div className="flex h-6 items-center gap-2 px-1 text-caption text-fg-tertiary">
         <span>
-          At <span className="font-mono">{diff.revision.slice(0, 7) || "—"}</span>
+          At <span className="font-mono">{diff.revision.slice(0, 7) || "-"}</span>
         </span>
         {stale ? (
           <>

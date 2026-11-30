@@ -64,7 +64,7 @@ const dollars = (amount: number): string => (amount > 0 && amount < 0.01 ? "<$0.
  * figure is an estimate (`~`), and a plus says some turns reported none. None where no turn did.
  */
 export const costLabel = (totals: SpendTotals): string => {
-  if (totals.pricedTurns === 0) return "—";
+  if (totals.pricedTurns === 0) return "-";
   return `${dollars(totals.costUsd)}${totals.pricedTurns < totals.turns ? "+" : ""}`;
 };
 

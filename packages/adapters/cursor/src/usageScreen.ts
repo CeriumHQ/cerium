@@ -58,7 +58,7 @@ const onDemandCap = (lines: ReadonlyArray<string>): { used: number; limit: numbe
   if (row === undefined || remainingLine === undefined) return undefined;
   // The value column cuts a long "$1,234.56 / $5,000" short, with an ellipsis; what's left is written
   // in full below it.
-  const value = row.replace(/^\s*On-Demand\s+/u, "").split(/\s{2,}|[█░─—-]{2,}/u)[0] ?? "";
+  const value = row.replace(/^\s*On-Demand\s+/u, "").split(/\s{2,}|[█░─\u2014-]{2,}/u)[0] ?? "";
   const [used, stated] = dollars(value);
   const [remaining] = dollars(remainingLine);
   if (used === undefined || remaining === undefined) return undefined;

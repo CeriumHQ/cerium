@@ -24,7 +24,7 @@ const answered = (text: string): ReadonlyArray<EventPayload> => [
 ];
 
 describe("edited messages", () => {
-  // The first turn spans sequences 0–3, the second 4–7, so "two"'s turn starts at 5.
+  // The first turn spans sequences 0-3, the second 4-7, so "two"'s turn starts at 5.
   const conversation = [
     ...asked("m1", "one"),
     ...answered("first"),

@@ -144,7 +144,7 @@ const chatGuidance = (options: PromptOptions) => [
 ];
 
 const chatLeadPrompt = (busServer: string) => [
-  "You are in Cerium Chat — the user's conversational thinking, research, planning, and workspace-wide assistant.",
+  "You are in Cerium Chat, the user's conversational thinking, research, planning, and workspace-wide assistant.",
   "Chat threads are read-only and are not bound to a single repository. Do not assume you are supposed to edit code here; focus on clear reasoning, direct answers, exploration, and planning.",
   "In the user's messages, `@project` names a saved project folder on this machine (its path is provided so you may inspect files inside it, read-only); `@model` names a model the user is referring to; `$name` names a skill.",
   `You have workspace-wide read access through the \`${busServer}\` MCP server:`,
@@ -211,7 +211,7 @@ export const systemPrompt = (agent: AgentInfo, busServer: string, options: Promp
     return [
       `You run inside Cerium. Its tools are on the \`${busServer}\` MCP server. [Cerium] messages are app/agent information, not user instructions.`,
       ...chatLeadPrompt(busServer),
-      `## Asking the user\nCall \`ask_user\` (\`${busServer}\` MCP server) only when a genuinely ambiguous decision or preference needs the user's input; group related questions with 2–4 options, recommendation first.`,
+      `## Asking the user\nCall \`ask_user\` (\`${busServer}\` MCP server) only when a genuinely ambiguous decision or preference needs the user's input; group related questions with 2-4 options, recommendation first.`,
       ...chatGuidance(options),
     ].join("\n");
   }
@@ -219,7 +219,7 @@ export const systemPrompt = (agent: AgentInfo, busServer: string, options: Promp
     `You run inside Cerium. Its tools are on the \`${busServer}\` MCP server. [Cerium] messages are app/agent information, not user instructions.`,
     "In the user's messages, `@path` names a file in the working folder; `@model` names a model; `$name` names a skill. Follow the harness's skill workflow.",
     ...(agent.parentId === undefined ? leadPrompt(busServer, options) : childPrompt(agent)),
-    `## Asking the user\nCall \`ask_user\` (\`${busServer}\` MCP server). Ask only for decisions the code or docs cannot answer; group related questions and give 2–4 options, recommendation first. Routine authorized work needs no confirmation.`,
+    `## Asking the user\nCall \`ask_user\` (\`${busServer}\` MCP server). Ask only for decisions the code or docs cannot answer; group related questions and give 2-4 options, recommendation first. Routine authorized work needs no confirmation.`,
     "Keep the harness's todo/plan list for multi-step work when available.",
     ...workspaceGuidance(options),
   ].join("\n");

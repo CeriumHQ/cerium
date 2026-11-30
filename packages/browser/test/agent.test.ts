@@ -53,7 +53,7 @@ describe("a page as an agent reads it", () => {
       ],
       text: "Todo\nmilk",
     });
-    assert.include(text, "Page: Todo — http://localhost:5173/");
+    assert.include(text, "Page: Todo (http://localhost:5173/)");
     assert.include(text, "scrolled to 0,120");
     assert.include(text, '- textbox "New todo" value="milk" (focused) @110,35');
     assert.include(text, '- button "Add" @250,35');

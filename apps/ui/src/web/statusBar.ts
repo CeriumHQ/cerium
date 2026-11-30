@@ -12,7 +12,7 @@ const channel = (value: number) =>
 
 /**
  * A computed colour as `#rrggbb`, the form every browser takes for a theme colour. Computed colours
- * come as `rgb(r, g, b)` or, from `color-mix(in srgb, …)`, `color(srgb r g b)` with 0–1 channels.
+ * come as `rgb(r, g, b)` or, from `color-mix(in srgb, …)`, `color(srgb r g b)` with 0-1 channels.
  */
 export const hexOf = (computed: string): string | undefined => {
   const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(computed);

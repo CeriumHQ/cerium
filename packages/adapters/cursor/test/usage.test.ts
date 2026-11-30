@@ -39,10 +39,7 @@ const pools = [
 describe("Cursor CLI /usage screen", () => {
   it("reads the plan's pools, as the live panel draws them", () => {
     // Captured from cursor-agent 2026.10.22 on a Premium plan with no on-demand limit.
-    const screen = panel(
-      "$0                  ————————————————————————————————————————————————————————————————————————————————",
-      "No monthly limit",
-    );
+    const screen = panel(`$0                  ${"\u2014".repeat(80)}`, "No monthly limit");
     const state = readUsageScreen(screen, NOW);
     expect(state).toEqual({ _tag: "Report", report: { plan: "Premium", meters: pools } });
     expect(pools.every(Schema.is(UsageMeter))).toBe(true);
@@ -90,14 +87,14 @@ describe("Cursor CLI /usage screen", () => {
       ["$4.20", "No personal limit"],
       ["Unavailable", "On-demand limit unavailable"],
     ] as const) {
-      const state = readUsageScreen(panel(`${value.padEnd(20)}${"—".repeat(80)}`, detail), NOW);
+      const state = readUsageScreen(panel(`${value.padEnd(20)}${"\u2014".repeat(80)}`, detail), NOW);
       expect(state._tag === "Report" && state.report.meters).toEqual(pools);
     }
   });
 
   it("drops the CLI's stand-in plan name", () => {
     const state = readUsageScreen(
-      panel(`$0${" ".repeat(18)}${"—".repeat(80)}`, "No monthly limit", "Usage • Current plan"),
+      panel(`$0${" ".repeat(18)}${"\u2014".repeat(80)}`, "No monthly limit", "Usage • Current plan"),
       NOW,
     );
     expect(state._tag === "Report" && state.report.plan).toBeUndefined();

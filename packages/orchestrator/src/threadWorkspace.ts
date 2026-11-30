@@ -38,7 +38,7 @@ const copiedNote = (copied: ReadonlyArray<string> | undefined): string => {
 export const portsNote = (ports: ThreadPorts | undefined): string =>
   ports === undefined
     ? ""
-    : ` This thread's ports are ${ports.first}–${ports.last}. Its scripts and terminals have the environment variable CERIUM_PORT set to ${ports.first}, and CERIUM_ROOT_PATH to the project's own checkout: use CERIUM_PORT, and the ports after it, for any dev server, test server or database you start, so threads running in this project don't collide.`;
+    : ` This thread's ports are ${ports.first}-${ports.last}. Its scripts and terminals have the environment variable CERIUM_PORT set to ${ports.first}, and CERIUM_ROOT_PATH to the project's own checkout: use CERIUM_PORT, and the ports after it, for any dev server, test server or database you start, so threads running in this project don't collide.`;
 
 /** What the lead hears when a script's run is over; a failure comes with the last of what it printed. */
 const endedNote = (ended: ScriptEnded): string => {

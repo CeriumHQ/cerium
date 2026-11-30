@@ -374,7 +374,7 @@ function ToolCell({
         title={`${harnessName[harness.provider]} doesn't offer it`}
         className="text-meta text-fg-tertiary"
       >
-        –
+        -
       </span>
     );
   }

@@ -87,7 +87,7 @@ interface Inspection {
 }
 
 const where = (page: { readonly url: string; readonly title: string }) =>
-  page.title === "" ? page.url : `${page.title} — ${page.url}`;
+  page.title === "" ? page.url : `${page.title} (${page.url})`;
 
 const pageLine = async (page: Page) => {
   const { url, title } = await page.evaluate<{ url: string; title: string }>(

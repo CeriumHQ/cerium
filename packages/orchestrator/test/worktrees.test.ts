@@ -321,7 +321,7 @@ describe("Orchestrator worktrees", () => {
       assert.include(heard, "`bun install`");
       assert.include(heard, "the user was asked in this thread");
       assert.notInclude(heard, "Settings");
-      assert.include(heard, "20010–20019");
+      assert.include(heard, "20010-20019");
       assert.include(heard, "CERIUM_PORT");
       assert.include(
         heard,

@@ -2,7 +2,7 @@
 // tokens are written in: the system's accent colour, and the wallpaper's own colour. Pure, so the
 // shell's reading of the desktop (desktopTheme.ts) stays thin.
 
-/** A colour in OKLCH: lightness 0–1, chroma, and hue in degrees. */
+/** A colour in OKLCH: lightness 0-1, chroma, and hue in degrees. */
 export interface Oklch {
   readonly l: number;
   readonly c: number;
@@ -24,7 +24,7 @@ const linear = (channel: number) => {
   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 };
 
-/** An sRGB colour (channels 0–255) in OKLab. */
+/** An sRGB colour (channels 0-255) in OKLab. */
 export const oklab = (red: number, green: number, blue: number): readonly [number, number, number] => {
   const r = linear(red);
   const g = linear(green);

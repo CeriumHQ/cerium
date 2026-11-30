@@ -351,7 +351,7 @@ describe("toolInputView", () => {
   it("names the one thing a file, search or fetch call is about", () => {
     expect(toolInputView(toolCall("Read", { file_path: "/w/a.ts", offset: 10, limit: 20 }))).toEqual({
       kind: "subject",
-      text: "/w/a.ts · lines 11–30",
+      text: "/w/a.ts · lines 11-30",
     });
     expect(toolInputView(toolCall("Grep", { pattern: "TODO", path: "src" }))).toEqual({
       kind: "subject",

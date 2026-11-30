@@ -217,7 +217,7 @@ interface Share {
 }
 
 /**
- * Where the window's use went since it reset: one bar split by combo — model, effort and speed — in
+ * Where the window's use went since it reset: one bar split by combo (model, effort and speed) in
  * the meters' segments, over a legend of the biggest few. Hidden while it reads or when nothing ran.
  */
 function WindowShares({ provider, start }: { provider: ProviderId; start: number }) {

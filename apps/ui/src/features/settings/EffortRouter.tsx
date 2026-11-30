@@ -224,13 +224,13 @@ export function EffortRouterSettings() {
             <div>
               <dt className="text-meta text-fg-tertiary">Spent</dt>
               <dd className="mt-0.5 text-reading tabular-nums text-fg-primary">
-                {known ? usdPrecise(known.monthUsd) : "—"}
+                {known ? usdPrecise(known.monthUsd) : "-"}
               </dd>
             </div>
             <div>
               <dt className="text-meta text-fg-tertiary">Estimated by month end</dt>
               <dd className="mt-0.5 text-reading tabular-nums text-fg-primary">
-                {known?.projectedMonthUsd === undefined ? "—" : usdPrecise(known.projectedMonthUsd)}
+                {known?.projectedMonthUsd === undefined ? "-" : usdPrecise(known.projectedMonthUsd)}
               </dd>
             </div>
           </dl>

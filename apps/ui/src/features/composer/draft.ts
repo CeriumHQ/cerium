@@ -267,7 +267,7 @@ export interface Trigger {
 /**
  * The tag being typed at the end of `before` (the text from the start of the caret's text node to the
  * caret): `@` or `$` at the start or after whitespace, then anything but whitespace. A `/` only
- * where the message starts — nothing but blank space before it (`atStart`) — where it opens the
+ * where the message starts (nothing but blank space before it, `atStart`), where it opens the
  * commands and saved prompts.
  */
 export const triggerAt = (before: string, atStart = false): Trigger | undefined => {

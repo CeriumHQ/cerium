@@ -584,7 +584,7 @@ const rangeOf = (input: unknown): string | undefined => {
   const limit = numberField(input, "limit");
   if (offset === undefined && limit === undefined) return undefined;
   const from = (offset ?? 0) + 1;
-  return limit === undefined ? `from line ${from}` : `lines ${from}–${from + limit - 1}`;
+  return limit === undefined ? `from line ${from}` : `lines ${from}-${from + limit - 1}`;
 };
 
 /** The input an opened row shows, or nothing when the row's own line already says it all. */

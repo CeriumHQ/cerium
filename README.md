@@ -12,7 +12,7 @@
 
 <p>
   <strong>Cerium</strong> is a free, open-source Agentic Development Environment (ADE) where
-  <strong>Claude Code, Codex, Cursor, OpenCode, GitHub Copilot, Devin</strong>, and three more local harnesses work together inside <strong>one thread</strong>—using the subscriptions you already pay for, with zero proxy and zero API markup.
+  <strong>Claude Code, Codex, Cursor, OpenCode, GitHub Copilot, Devin</strong>, and three more local harnesses work together inside <strong>one thread</strong>, using the subscriptions you already pay for, with zero proxy and zero API markup.
 </p>
 
 <p>
@@ -40,7 +40,7 @@
 <br />
 
 ```sh
-# Try the full workspace in your local browser right now — no account, no desktop installer
+# Try the full workspace in your local browser right now (no account, no desktop installer)
 npx @cerium/host ui
 ```
 
@@ -50,13 +50,13 @@ npx @cerium/host ui
 
 ## Why people switch to Cerium
 
-You already pay for Claude, ChatGPT/Codex, Cursor, or Copilot. Yet every other multi-agent tool still locks each agent inside its own tab—leaving you to copy-paste diffs, re-explain context, and lose your afternoon the second a provider rate-limits you.
+You already pay for Claude, ChatGPT/Codex, Cursor, or Copilot. Yet every other multi-agent tool still locks each agent inside its own tab, leaving you to copy-paste diffs, re-explain context, and lose your afternoon the second a provider rate-limits you.
 
 Cerium puts every local CLI you already own into one coordinated workspace:
 
 ### 1. Ask once. Ship with a cross-lab team.
 
-Tell Claude Code to build a feature, have Codex write the tests, let OpenCode update the docs, and assign Cursor a read-only timing audit—**inside the same thread**. Helpers coordinate over a local MCP bus with scoped permissions, and every subagent's live transcript stays one click away.
+Tell Claude Code to build a feature, have Codex write the tests, let OpenCode update the docs, and assign Cursor a read-only timing audit, all **inside the same thread**. Helpers coordinate over a local MCP bus with scoped permissions, and every subagent's live transcript stays one click away.
 
 ### 2. Stop letting a model grade its own homework.
 
@@ -64,7 +64,7 @@ A model reviewing its own patch misses the exact edge cases it missed while writ
 
 ### 3. Hit a rate limit at 90% done? Keep going.
 
-Anthropic's usage cap shouldn't wipe out your momentum. Switch to Codex, Cursor, OpenCode, or Copilot mid-thread—your full history, file edits, and active plan carry straight over.
+Anthropic's usage cap shouldn't wipe out your momentum. Switch to Codex, Cursor, OpenCode, or Copilot mid-thread, and your full history, file edits, and active plan carry straight over.
 
 ### 4. Stop reading walls of markdown.
 
@@ -76,17 +76,17 @@ When a table or wall of text isn't enough, agents render live interactive HTML c
 
 ### 5. Built for how you actually work all day.
 
-|                                        |                                                                                                                                                                                                                                                       |
-| :------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Fix broken CI while you're away**    | Trigger fresh git-worktree threads on schedules, GitHub events, or the moment a check fails—pulling failed logs, fixing the break, and pushing the patch.                                                                                             |
-| **Steer your machine from your phone** | Leave Cerium running on your desktop, Mac mini, or VPS. Approve tool calls, review cross-lab diffs, and run a touch terminal from any browser—with push alerts and offline reply queueing ([how remote works](https://cerium.nonlooped.xyz/remote/)). |
-| **Worktrees & turn checkpoints**       | Every thread can run in its own isolated git worktree with inline staging, commits, and PR workflows. Rewind conversation and files together in one click.                                                                                            |
-| **One Hub across every harness**       | Manage MCP servers, skills, and project instructions once for all 9 harnesses. Import existing sessions from 8 local CLIs, fork threads at any turn, ask `/btw` side questions, and dictate locally with on-device Whisper.                           |
-| **Terminals, preview & computer use**  | Per-thread shells, an inspectable browser preview agents can drive (element picking, viewports, light/dark), and opt-in cross-harness computer use with live per-agent cursors.                                                                       |
+|                                        |                                                                                                                                                                                                                                                        |
+| :------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Fix broken CI while you're away**    | Trigger fresh git-worktree threads on schedules, GitHub events, or the moment a check fails, pulling failed logs, fixing the break, and pushing the patch.                                                                                             |
+| **Steer your machine from your phone** | Leave Cerium running on your desktop, Mac mini, or VPS. Approve tool calls, review cross-lab diffs, and run a touch terminal from any browser, with push alerts and offline reply queueing ([how remote works](https://cerium.nonlooped.xyz/remote/)). |
+| **Worktrees & turn checkpoints**       | Every thread can run in its own isolated git worktree with inline staging, commits, and PR workflows. Rewind conversation and files together in one click.                                                                                             |
+| **One Hub across every harness**       | Manage MCP servers, skills, and project instructions once for all 9 harnesses. Import existing sessions from 8 local CLIs, fork threads at any turn, ask `/btw` side questions, and dictate locally with on-device Whisper.                            |
+| **Terminals, preview & computer use**  | Per-thread shells, an inspectable browser preview agents can drive (element picking, viewports, light/dark), and opt-in cross-harness computer use with live per-agent cursors.                                                                        |
 
 ### 6. Software you actually want open for ten hours a day.
 
-Native frosted acrylic and macOS vibrancy, ten hand-tuned dark and light palettes, split panes, and keyboard-first navigation—zero clutter.
+Native frosted acrylic and macOS vibrancy, ten hand-tuned dark and light palettes, split panes, and keyboard-first navigation with zero clutter.
 
 <p align="center">
   <img src=".github/media/demo-themes.webp" alt="Switching between Cerium's frosted acrylic themes in Settings Appearance over a live desktop wallpaper" width="100%" />
@@ -121,9 +121,9 @@ cerium-host ui
 
 Download the [latest stable release](https://github.com/CeriumHQ/cerium/releases/latest) or visit [cerium.nonlooped.xyz/downloads](https://cerium.nonlooped.xyz/downloads/):
 
-- **Linux (x64)** — Native `.deb` (Ubuntu/Debian), `.rpm` (Fedora/RHEL), or self-updating AppImage (`chmod +x Cerium-*.AppImage`, needs `libfuse2` / `libfuse2t64` on Ubuntu 24.04+).
-- **Windows 11 (x64)** — `Cerium-Setup-<version>-x64.exe` _(unsigned indie build; confirm SmartScreen if prompted, or use `cerium-host ui` above)_.
-- **macOS (Apple silicon)** — `Cerium-<version>-arm64.dmg` _(unnotarized indie build: open once, then allow in **System Settings → Privacy & Security**, or run `xattr -cr /Applications/Cerium.app`)_.
+- **Linux (x64):** Native `.deb` (Ubuntu/Debian), `.rpm` (Fedora/RHEL), or self-updating AppImage (`chmod +x Cerium-*.AppImage`, needs `libfuse2` / `libfuse2t64` on Ubuntu 24.04+).
+- **Windows 11 (x64):** `Cerium-Setup-<version>-x64.exe` _(unsigned indie build; confirm SmartScreen if prompted, or use `cerium-host ui` above)_.
+- **macOS (Apple silicon):** `Cerium-<version>-arm64.dmg` _(unnotarized indie build: open once, then allow in **System Settings → Privacy & Security**, or run `xattr -cr /Applications/Cerium.app`)_.
 
 Every desktop build and CLI archive is compiled in public GitHub Actions with a verifiable [SLSA build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations):
 

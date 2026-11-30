@@ -68,11 +68,11 @@ interface ComboKey {
 
 /**
  * What each turn ran with: model, effort and speed. A switch applies from the agent's next turn, so
- * `ModelChanged` waits for the `TurnInput` that starts it — its absent effort or speed is the model
+ * `ModelChanged` waits for the `TurnInput` that starts it: its absent effort or speed is the model
  * having no setting for it, not "unchanged". A session starts on the model it names; not every
  * adapter records its effort, so only a present one reads. The effort router's word (`EffortRouted`)
- * is the level the turn about to start runs at, a pending switch applied — absent, the harness's own
- * — and holds until routing or a switch says again. Events given for an agent in the order they
+ * is the level the turn about to start runs at, a pending switch applied (absent means the harness's
+ * own), and holds until routing or a switch says again. Events given for an agent in the order they
  * happened. For what an agent's events never say, such as one from before sessions named their
  * model, its current setup stands in.
  */

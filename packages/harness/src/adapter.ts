@@ -16,7 +16,7 @@ import { Schema, type Effect, type Option, type Scope, type Stream } from "effec
 import type { HarnessHub, HubInstructions } from "./hub.ts";
 
 // The contract every provider adapter implements. Adapters translate; they never decide policy
-// (spawn limits, approvals, persistence) — that belongs to the orchestrator.
+// (spawn limits, approvals, persistence); that belongs to the orchestrator.
 
 /** Raised when a session can't start because of the user's machine state, with a fix they can act on. */
 export class HarnessUnavailable extends Schema.TaggedError<HarnessUnavailable>()("HarnessUnavailable", {

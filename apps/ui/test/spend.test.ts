@@ -48,7 +48,7 @@ describe("spend words", () => {
 
   it("shows a cost only where one was reported, as an estimate", () => {
     expect(costLabel(totals())).toBe("~$1.23");
-    expect(costLabel(totals({ pricedTurns: 0, costUsd: 0 }))).toBe("—");
+    expect(costLabel(totals({ pricedTurns: 0, costUsd: 0 }))).toBe("-");
     expect(costLabel(totals({ pricedTurns: 2 }))).toBe("~$1.23+");
     expect(costLabel(totals({ costUsd: 0.004 }))).toBe("<$0.01");
   });
