@@ -1,11 +1,26 @@
+/* Downloads: the three builds in one pane with the visitor's lit, then the CLI's install box, the home
+   page's own (sections.css). */
+
 @import "./base.css";
 @import "./page.css";
+@import "./sections.css";
 
-/* ── The three builds, side by side in one pane, with the visitor's own lit. ── */
-
-.section-label {
-  margin: 0 0 1.5rem;
+.page code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  padding: 1px 0.3125rem;
+  border-radius: 0.3125rem;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--line-subtle);
 }
+
+.page .host-cmd code {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* ── The three builds, side by side in one pane. ── */
 
 .systems {
   display: grid;
@@ -18,9 +33,10 @@
 
 .system {
   display: grid;
-  grid-template-rows: auto auto auto 1fr auto;
-  padding: 2rem 2rem 1.75rem;
-  min-height: 21.25rem;
+  grid-template-rows: auto 1fr auto;
+  gap: 1.5rem;
+  padding: 1.75rem;
+  transition: background-color 700ms var(--ease-out);
 }
 
 .system + .system {
@@ -28,37 +44,34 @@
 }
 
 .system-mark {
-  width: 2.125rem;
-  height: 2.125rem;
-  margin-bottom: 2.25rem;
+  width: 1.75rem;
+  height: 1.75rem;
   color: var(--fg-tertiary);
+  transition: color 300ms var(--ease-out);
+}
+
+.system-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.625rem;
+  padding-top: 1.25rem;
 }
 
 .system-arch {
-  margin: 0.25rem 0 0;
+  margin: 0;
   color: var(--fg-tertiary);
   font-size: 0.875rem;
-}
-
-.system-note {
-  align-self: end;
-  margin: 1.5rem 0 1.25rem;
-  max-width: 34ch;
-  color: var(--fg-secondary);
-  font-size: 0.875rem;
-  line-height: 1.5;
-  text-wrap: pretty;
 }
 
 .system-actions {
   display: flex;
-  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
 .system-actions .button {
   flex: 1 1 auto;
-  min-width: 0;
+  padding-inline: 0.875rem;
 }
 
 .system .button svg {
@@ -73,9 +86,9 @@
 /* The build this machine wants: the theme's light pools on its column, and its button is the solid one. */
 .system[data-yours] {
   background: radial-gradient(
-    130% 80% at 50% 0%,
-    color-mix(in oklab, var(--accent) 13%, transparent),
-    transparent 72%
+    120% 90% at 50% 0%,
+    color-mix(in oklab, var(--accent) 12%, transparent),
+    transparent 75%
   );
 }
 
@@ -98,32 +111,165 @@
   color: inherit;
 }
 
-.systems-note {
-  margin: 1.25rem 0 0;
-  color: var(--fg-tertiary);
+/* ── Under the builds: where else they come from, and the notes for a first launch, folded away. ── */
+
+.desk-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-top: 1rem;
+  padding-inline: 0.25rem;
   font-size: 0.875rem;
 }
 
-.page code {
-  font-family: var(--font-mono);
-  font-size: 0.9em;
-  padding: 1px 0.3125rem;
-  border-radius: 0.3125rem;
-  background: var(--surface-sunken);
-  box-shadow: inset 0 0 0 1px var(--line-subtle);
+.quiet-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
 }
 
-/* Stacked, the visitor's system comes first. */
-@media (max-width: 760px) {
+.quiet-links a,
+.first-launch summary {
+  color: var(--fg-tertiary);
+  transition: color 150ms;
+}
+
+.quiet-links a:hover,
+.first-launch summary:hover,
+.first-launch[open] summary {
+  color: var(--fg-primary);
+}
+
+.first-launch {
+  position: relative;
+}
+
+.first-launch summary {
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  cursor: pointer;
+  list-style: none;
+}
+
+.first-launch summary::-webkit-details-marker {
+  display: none;
+}
+
+/* A chevron that turns as the notes open. */
+.first-launch summary::after {
+  content: "";
+  width: 0.375rem;
+  height: 0.375rem;
+  margin-top: -0.1875rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  rotate: 45deg;
+  transition:
+    rotate 200ms var(--ease-out),
+    margin 200ms var(--ease-out);
+}
+
+.first-launch[open] summary::after {
+  rotate: 225deg;
+  margin-top: 0.1875rem;
+}
+
+.first-launch-notes {
+  position: absolute;
+  top: calc(100% + 0.625rem);
+  right: 0;
+  z-index: 10;
+  display: grid;
+  gap: 0.75rem;
+  width: min(27rem, calc(100vw - 2 * var(--gutter)));
+  margin: 0;
+  padding: 1.125rem 1.25rem;
+  list-style: none;
+  background: var(--surface-overlay);
+  backdrop-filter: blur(1.375rem) saturate(1.4);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.08),
+    0 1.25rem 2.75rem -1.5rem oklch(0 0 0 / 0.7);
+  color: var(--fg-secondary);
+  line-height: 1.5;
+  text-wrap: pretty;
+  transform-origin: top right;
+  animation: notes-in 180ms var(--ease-out);
+}
+
+.first-launch-notes li + li {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line-subtle);
+}
+
+.first-launch-notes code {
+  overflow-wrap: anywhere;
+}
+
+@keyframes notes-in {
+  from {
+    opacity: 0;
+    scale: 0.97;
+    translate: 0 -0.25rem;
+  }
+}
+
+/* ── The CLI ── */
+
+.host-cli {
+  margin-top: var(--band);
+}
+
+.host-cli .head {
+  margin-bottom: clamp(1.75rem, 4vh, 2.5rem);
+}
+
+.host-cli .lede {
+  justify-self: end;
+  max-width: 38ch;
+}
+
+/* What to run once it's installed: two commands beside each other. */
+.host-then {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--line-subtle);
+}
+
+.host-then .host-step + .host-step {
+  border-top: 0;
+  border-left: 1px solid var(--line-subtle);
+}
+
+.host-then .host-cmd {
+  flex: 1;
+}
+
+.host-then .host-step {
+  grid-template-rows: auto 1fr;
+}
+
+.host-foot {
+  justify-content: flex-end;
+}
+
+/* Narrower, the builds become rows, the visitor's first. */
+@media (max-width: 1100px) {
   .systems {
     grid-template-columns: minmax(0, 1fr);
   }
   .system {
-    min-height: 0;
-    padding: 1.5rem 1.25rem 1.25rem;
+    grid-template-columns: auto minmax(0, 1fr) 20rem;
+    grid-template-rows: none;
+    align-items: center;
+    gap: 1rem 1.125rem;
+    padding: 1.25rem 1.5rem;
   }
-  .system-mark {
-    margin-bottom: 1.25rem;
+  .system-name {
+    padding-top: 0;
   }
   .system + .system {
     border-left: 0;
@@ -133,98 +279,44 @@
     order: -1;
     border-top: 0;
     border-bottom: 1px solid var(--line-subtle);
+    background: radial-gradient(
+      70% 160% at 0% 50%,
+      color-mix(in oklab, var(--accent) 11%, transparent),
+      transparent 75%
+    );
   }
   .system[data-yours] + .system {
     border-top: 0;
   }
 }
 
-.host-cli {
-  margin-top: clamp(3.75rem, 8vh, 5.5rem);
-}
-
-.host-cli .lede {
-  margin: 0.75rem 0 1.75rem;
-  max-width: 54ch;
-}
-
-.host-commands {
-  margin: 0 0 2.5rem;
-}
-
-.host-commands > div {
-  display: grid;
-  grid-template-columns: minmax(14rem, 1fr) minmax(0, 3fr);
-  align-items: center;
-  gap: 1rem;
-  padding: 1.25rem clamp(1.25rem, 3vw, 2rem);
-}
-
-.host-commands > div[data-yours] {
-  background: radial-gradient(
-    110% 140% at 0% 50%,
-    color-mix(in oklab, var(--accent) 10%, transparent),
-    transparent 65%
-  );
-}
-
-.host-commands > div + div {
-  border-top: 1px solid var(--line-subtle);
-}
-
-.host-commands dt {
-  font-weight: 600;
-}
-
-.host-commands dt span {
-  margin-inline-start: 0.25rem;
-  color: var(--fg-tertiary);
-  font-size: 0.8125rem;
-  font-weight: 400;
-}
-
-.host-commands dd {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin: 0;
-}
-
-.host-commands code,
-.host-quickstart code {
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
-  overflow-wrap: anywhere;
-}
-
-.host-cli h3 + p {
-  margin: 0.5rem 0 1rem;
-  color: var(--fg-secondary);
-}
-
-.host-quickstart {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: 1rem;
-  max-width: 100%;
-  padding: 1rem 1.25rem;
-  border: 1px solid var(--line-subtle);
-  border-radius: 0.5rem;
-  background: var(--surface-sunken);
-}
-
-.host-cli pre {
-  margin: 0;
-  font-family: var(--font-mono);
-  line-height: 1.75;
-  white-space: pre-wrap;
+@media (max-width: 860px) {
+  .host-cli .lede {
+    justify-self: start;
+  }
 }
 
 @media (max-width: 760px) {
-  .host-commands > div {
+  .first-launch-notes {
+    right: auto;
+    left: 0;
+    transform-origin: top left;
+  }
+  .host-then {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0.5rem;
+  }
+  .host-then .host-step + .host-step {
+    border-left: 0;
+    border-top: 1px solid var(--line-subtle);
+  }
+}
+
+@media (max-width: 600px) {
+  .system {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 1.25rem;
+  }
+  .system-actions {
+    grid-column: 1 / -1;
   }
 }
