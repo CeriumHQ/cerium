@@ -97,6 +97,7 @@ const webHead = `
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#151515" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#e8e8e8" />
     <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex, nofollow" />
 `;
 
 /**
@@ -127,6 +128,7 @@ const webClient = (version: string): Plugin => ({
       "X-Content-Type-Options: nosniff",
       "Referrer-Policy: no-referrer",
       "Permissions-Policy: camera=(), microphone=(), geolocation=()",
+      "X-Robots-Tag: noindex, nofollow",
     ];
     this.emitFile({
       type: "asset",
