@@ -36,6 +36,32 @@ const downloads = (version: string): ReadonlyArray<readonly [string, string]> =>
 /** Nightlies carry `-nightly.n<run>` in their version (scripts/release.ts). */
 export const isNightly = (version: string): boolean => version.includes("-nightly.");
 
+const versionKey = (version: string): readonly [number, number, number, number] => {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:-nightly\.n?(\d+))?$/.exec(version);
+  if (match === null) return [0, 0, 0, 0];
+  const [, major, minor, patch, nightly] = match;
+  return [
+    Number(major),
+    Number(minor),
+    Number(patch),
+    nightly === undefined ? Number.MAX_SAFE_INTEGER : Number(nightly),
+  ];
+};
+
+const compareVersions = (a: string, b: string): number => {
+  const left = versionKey(a);
+  const right = versionKey(b);
+  return left[0] - right[0] || left[1] - right[1] || left[2] - right[2] || left[3] - right[3];
+};
+
+/** The newest release's build, by the version ordering scripts/release.ts uses. */
+export const latestBuild = (builds: ReadonlyArray<WebBuild>): WebBuild | undefined =>
+  builds.reduce<WebBuild | undefined>(
+    (latest, build) =>
+      latest === undefined || compareVersions(build.version, latest.version) > 0 ? build : latest,
+    undefined,
+  );
+
 /**
  * The relay's `_redirects`: `/download` fetches the Windows installer of the newest stable release,
  * with Linux x64 packages (AppImage, `.deb`, `.rpm`) and Apple silicon disk image redirects
@@ -57,10 +83,10 @@ export const redirects = (root: WebBuild | undefined, stable?: string): string =
 };
 
 /**
- * The builds the relay serves and its `_headers`. `root`, this checkout's build, is served at
- * `APP_PATH` too and wins over an earlier build of its version. Each page gets its own build's
- * policy: Cloudflare joins the values of every rule a path matches, and two policies would only admit
- * what both do.
+ * The builds the relay serves and its `_headers`. `root`, this checkout's build or the newest
+ * released fallback, is served at `APP_PATH` too and wins over an earlier build of its version. Each
+ * page gets its own build's policy: Cloudflare joins the values of every rule a path matches, and
+ * two policies would only admit what both do.
  */
 export const layOut = (
   root: WebBuild | undefined,

@@ -149,19 +149,32 @@ jobs:
           SENTRY_DSN: ${{ vars.SENTRY_DSN }}
           SIGNING_CONFIGURED: ${{ secrets.MAC_CERTIFICATE != '' || secrets.MAC_CERTIFICATE_PASSWORD != '' ||
             secrets.APPLE_API_KEY != '' || secrets.APPLE_API_KEY_ID != '' || secrets.APPLE_API_ISSUER != '' }}
-      - id: setup
+      # The candidate archive's web UI stays in ignored dist folders while the tracked relay and
+      # site move to main, so promoting an older nightly can't roll back their newer deployment.
+      - id: deploy-source
+        name: Check out main's relay and site
         if: ${{ steps.stage.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          git fetch --no-tags origin "refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+          git checkout --detach "origin/$DEFAULT_BRANCH"
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      - id: setup
+        if: ${{ steps.deploy-source.outcome == 'success' }}
         continue-on-error: true
         uses: ./.github/actions/setup
         with:
-          filter: "@cerium/relay"
+          filter: "cerium @cerium/relay @cerium/site"
       # A failure through this step can still use the cold build. Once deploy starts, an error
       # fails the release instead of trying a second deployment or publishing a second release.
       - id: reserve
-        name: Verify the draft again and remove its private deploy bundle
+        name: Build main's site, verify the draft again, and remove its private deploy bundle
         if: ${{ steps.setup.outcome == 'success' }}
         continue-on-error: true
-        run: node scripts/stable-candidate.ts reserve
+        run: |
+          bun run --cwd apps/site build
+          node scripts/stable-candidate.ts reserve
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Deploy the relay
@@ -293,11 +306,23 @@ jobs:
         with:
           name: web
           path: apps
-      # Wrangler deploys the relay, which needs only the relay's own dependencies.
+      # The web artifact stays in ignored dist folders while the tracked relay and site move to
+      # main, so promoting an older nightly can't roll back their newer deployment.
+      - name: Check out main's relay and site
+        if: ${{ steps.notes.outputs.publish == 'true' }}
+        run: |
+          git fetch --no-tags origin "refs/heads/$DEFAULT_BRANCH:refs/remotes/origin/$DEFAULT_BRANCH"
+          git checkout --detach "origin/$DEFAULT_BRANCH"
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      # Wrangler deploys the relay; building main's site needs the site's dependencies too.
       - if: ${{ steps.notes.outputs.publish == 'true' }}
         uses: ./.github/actions/setup
         with:
-          filter: "@cerium/relay"
+          filter: "cerium @cerium/relay @cerium/site"
+      - name: Build the main branch's website
+        if: ${{ steps.notes.outputs.publish == 'true' }}
+        run: bun run --cwd apps/site build
       - name: Check the stable tag before deployment
         if: ${{ steps.notes.outputs.publish == 'true' }}
         env:

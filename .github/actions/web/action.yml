@@ -1,32 +1,58 @@
 name: Build the web app
 description: >-
-  Builds this version's web UI and the website the relay serves, checks the relay would deploy with
-  them, packs the web UI into apps/relay/dist/cerium-web-<version>.tar.gz for its release to carry,
-  and uploads all three as the `web` artifact for the publish job (.github/actions/deploy-relay).
+  In `full` mode, builds this version's web UI and the website the relay serves, checks the relay
+  would deploy with them, packs the web UI into apps/relay/dist/cerium-web-<version>.tar.gz for its
+  release to carry, and uploads all three as the `web` artifact for the publish job
+  (.github/actions/deploy-relay). In `site` mode, builds only the website, checks the relay's Worker
+  and assets, and uploads the website as the `web` artifact.
 
 inputs:
   version:
     description: The version being released, from scripts/release.ts.
     required: true
+  mode:
+    description: "`full` builds and packs the web UI with the website; `site` builds only the website."
+    required: false
+    default: full
 
 runs:
   using: composite
   steps:
+    - name: Check the build mode
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode }}
+      run: |
+        case "$MODE" in
+          full|site) ;;
+          *)
+            echo "::error::Unknown web build mode '$MODE'; expected 'full' or 'site'."
+            exit 1
+            ;;
+        esac
+
     - id: react-compiler-cache
+      if: inputs.mode == 'full'
       uses: ./.github/actions/react-compiler-cache
       with:
         mode: web
 
     # The web UI, the website and the relay's assets (apps/relay/scripts/assets.ts).
-    - name: Build
+    - name: Build the web app
+      if: inputs.mode == 'full'
       shell: bash
       run: bun run --cwd apps/relay build
       env:
         CERIUM_VERSION: ${{ inputs.version }}
         CERIUM_REACT_COMPILER_CACHE: ${{ steps.react-compiler-cache.outputs.file }}
 
+    - name: Build the website
+      if: inputs.mode == 'site'
+      shell: bash
+      run: bun run --cwd apps/site build
+
     - name: Save the React compiler cache
-      if: steps.react-compiler-cache.outputs.save-key != ''
+      if: inputs.mode == 'full' && steps.react-compiler-cache.outputs.save-key != ''
       continue-on-error: true
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -41,6 +67,7 @@ runs:
 
     # Written through stdin: Git Bash's tar takes a drive letter in an archive's path for a remote host.
     - name: Pack the web UI
+      if: inputs.mode == 'full'
       shell: bash
       run: |
         mkdir -p apps/relay/dist
@@ -48,7 +75,8 @@ runs:
       env:
         VERSION: ${{ inputs.version }}
 
-    - if: env.CERIUM_STABLE_CANDIDATE != 'true'
+    - name: Upload the web app
+      if: inputs.mode == 'full' && env.CERIUM_STABLE_CANDIDATE != 'true'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: web
@@ -56,5 +84,22 @@ runs:
           apps/ui/dist-web
           apps/site/dist
           apps/relay/dist/cerium-web-*.tar.gz
+        if-no-files-found: error
+        retention-days: 3
+
+    - name: Stage the website
+      if: inputs.mode == 'site' && env.CERIUM_STABLE_CANDIDATE != 'true'
+      shell: bash
+      run: |
+        rm -rf "$RUNNER_TEMP/web-artifact"
+        mkdir -p "$RUNNER_TEMP/web-artifact/site"
+        cp -r apps/site/dist "$RUNNER_TEMP/web-artifact/site/dist"
+
+    - name: Upload the website
+      if: inputs.mode == 'site' && env.CERIUM_STABLE_CANDIDATE != 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: web
+        path: ${{ runner.temp }}/web-artifact
         if-no-files-found: error
         retention-days: 3

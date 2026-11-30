@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { layOut, redirects, type WebBuild } from "../scripts/layout.ts";
+import { latestBuild, layOut, redirects, type WebBuild } from "../scripts/layout.ts";
 
 const build = (version: string, policy = `script-src 'self' 'sha256-${version}'`): WebBuild => ({
   folder: `/builds/${version}`,
@@ -36,6 +36,14 @@ describe("the relay's web UI builds", () => {
     const { builds } = layOut(build("0.3.0", "fresh"), [build("0.3.0", "stale")], "");
     expect(builds).toHaveLength(1);
     expect(builds[0]?.pageHeaders[0]).toBe("Content-Security-Policy: fresh");
+  });
+
+  it("finds the newest released build a site-only deploy can serve at /app/", () => {
+    const builds = [build("0.4.0"), build("0.5.0-nightly.n000031"), build("0.4.1"), build("0.5.0-nightly.4")];
+    expect(latestBuild(builds)?.version).toBe("0.5.0-nightly.n000031");
+    expect(redirects(latestBuild(builds), "0.4.1")).toBe(redirects(build("0.4.1")));
+    expect(latestBuild([build("0.4.0"), build("0.4.0-nightly.n000031")])?.version).toBe("0.4.0");
+    expect(latestBuild([])).toBeUndefined();
   });
 
   it("keeps the relay's own rules", () => {

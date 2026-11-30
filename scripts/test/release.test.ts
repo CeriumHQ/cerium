@@ -1,10 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  affectsApp,
   bumpFor,
   bumpVersion,
   compareVersions,
@@ -57,6 +58,21 @@ describe("release versions", () => {
     expect(bumpFor(["fix(rpc): retry", "feat(ui): settings", "build: bump effect"])).toBe("minor");
     expect(bumpFor(["feat(ui): settings", "refactor(store)!: new schema"])).toBe("major");
     expect(bumpFor(["Merge branch 'main'", "not conventional"])).toBeUndefined();
+  });
+
+  it("knows which files can change the installed desktop app or CLI", () => {
+    expect(affectsApp(["apps/ui/src/App.tsx"])).toBe(true);
+    expect(affectsApp(["apps/cli/src/main.ts"])).toBe(true);
+    expect(affectsApp(["packages/protocol/src/schema.ts"])).toBe(true);
+    expect(affectsApp(["bun.lock"])).toBe(true);
+    expect(affectsApp(["THIRD_PARTY_NOTICES.md"])).toBe(true);
+    expect(affectsApp(["apps/site/public/install.sh"])).toBe(true);
+    expect(affectsApp(["apps/site/public/install.ps1"])).toBe(true);
+    expect(affectsApp(["apps/ui/src/App.test.ts"])).toBe(false);
+    expect(affectsApp(["apps/site/src/pages/index.astro"])).toBe(false);
+    expect(affectsApp(["apps/relay/src/index.ts"])).toBe(false);
+    expect(affectsApp(["README.md", "CONTRIBUTING.md", "CHANGELOG.md"])).toBe(false);
+    expect(affectsApp([".github/workflows/ci.yml", "scripts/release.ts"])).toBe(false);
   });
 
   it("treats a breaking change before 1.0 as a minor bump", () => {
@@ -317,9 +333,14 @@ describe("planning a nightly", () => {
         });
       };
       git("init", "-q", "-b", "main");
-      git("commit", "-q", "--allow-empty", "-m", "feat: one");
+      const packageFile = join(repo, "package.json");
+      writeFileSync(packageFile, "{}\n");
+      git("add", "package.json");
+      git("commit", "-q", "-m", "feat: one");
       const earlier = git("rev-parse", "HEAD");
-      git("commit", "-q", "--allow-empty", "-m", "fix: two");
+      writeFileSync(packageFile, '{"private":true}\n');
+      git("add", "package.json");
+      git("commit", "-q", "-m", "fix: two");
       const later = git("rev-parse", "HEAD");
 
       expect(plan(earlier)).toContain("Publishing Cerium Nightly 0.1.0-nightly.n000003");
@@ -336,6 +357,77 @@ describe("planning a nightly", () => {
   });
 });
 
+describe("app-affecting release changes", () => {
+  const script = join(import.meta.dirname, "..", "release.ts");
+  const { GITHUB_OUTPUT: _output, ...env } = process.env;
+
+  const repository = () => {
+    const repo = mkdtempSync(join(tmpdir(), "cerium-app-changes-"));
+    const git = (...args: string[]) =>
+      execFileSync(
+        "git",
+        ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", ...args],
+        { cwd: repo, encoding: "utf8" },
+      ).trim();
+    git("init", "-q", "-b", "main");
+    const commitFile = (file: string, text: string, subject: string) => {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, text);
+      git("add", ".");
+      git("commit", "-q", "-m", subject);
+    };
+    return { repo, git, commitFile };
+  };
+
+  it("does not publish a nightly for site, relay, documentation or CI-only commits", () => {
+    const { repo, git, commitFile } = repository();
+    try {
+      commitFile(join(repo, "package.json"), "{}\n", "feat: initial app");
+      git("tag", "v0.1.0-nightly.n000001");
+      const plan = () =>
+        execFileSync(process.execPath, [script, "nightly", "--build=2"], {
+          cwd: repo,
+          encoding: "utf8",
+          env,
+        });
+
+      commitFile(join(repo, "apps/site/src/index.ts"), "export {};\n", "feat(site): refresh the site");
+      expect(plan()).toContain("Not publishing: nothing that ships changed since v0.1.0-nightly.n000001.");
+      commitFile(join(repo, "apps/relay/src/index.ts"), "export {};\n", "fix(relay): retry connections");
+      expect(plan()).toContain("Not publishing: nothing that ships changed since v0.1.0-nightly.n000001.");
+      commitFile(join(repo, "README.md"), "# Cerium\n", "docs: update the readme");
+      expect(plan()).toContain("Not publishing: nothing that ships changed since v0.1.0-nightly.n000001.");
+      commitFile(join(repo, ".github/workflows/ci.yml"), "name: CI\n", "ci: adjust the workflow");
+      expect(plan()).toContain("Not publishing: nothing that ships changed since v0.1.0-nightly.n000001.");
+
+      commitFile(join(repo, "apps/ui/src/App.ts"), "export {};\n", "fix(ui): render the app");
+      expect(plan()).toContain("Publishing Cerium Nightly 0.1.0-nightly.n000002");
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it("does not compute a stable bump from commits that cannot change the installed app", () => {
+    const { repo, git, commitFile } = repository();
+    try {
+      commitFile(join(repo, "package.json"), "{}\n", "feat: initial app");
+      git("tag", "v0.1.0");
+      const plan = () =>
+        execFileSync(process.execPath, [script, "stable"], { cwd: repo, encoding: "utf8", env });
+
+      commitFile(join(repo, "apps/site/src/index.ts"), "export {};\n", "feat(site): refresh the site");
+      git("tag", "v0.1.1-nightly.n000001");
+      expect(plan()).toContain("Not publishing: nothing that ships changed since v0.1.0.");
+
+      commitFile(join(repo, "apps/desktop/src/main.ts"), "export {};\n", "fix(desktop): start cleanly");
+      git("tag", "v0.1.1-nightly.n000002");
+      expect(plan()).toContain("Publishing Cerium 0.1.1");
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+});
+
 it("keeps a stable tag on its existing commit when an earlier nightly is selected", () => {
   const repo = mkdtempSync(join(tmpdir(), "cerium-stable-tag-"));
   try {
@@ -345,9 +437,14 @@ it("keeps a stable tag on its existing commit when an earlier nightly is selecte
         encoding: "utf8",
       });
     git("init", "-q", "-b", "main");
-    git("commit", "-q", "--allow-empty", "-m", "feat: first release");
+    const packageFile = join(repo, "package.json");
+    writeFileSync(packageFile, "{}\n");
+    git("add", "package.json");
+    git("commit", "-q", "-m", "feat: first release");
     git("tag", "v0.1.0-nightly.n000001");
-    git("commit", "-q", "--allow-empty", "-m", "fix: later build");
+    writeFileSync(packageFile, '{"private":true}\n');
+    git("add", "package.json");
+    git("commit", "-q", "-m", "fix: later build");
     git("tag", "v0.1.0");
 
     const outputs = join(repo, "outputs");

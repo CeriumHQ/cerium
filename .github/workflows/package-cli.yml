@@ -9,21 +9,38 @@ on:
         description: Upload the verified archives for publication.
         type: boolean
         default: false
+      all-targets:
+        description: Package and smoke-test every native target instead of the fast Linux/Windows x64 subset.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 jobs:
-  # Build the platform-independent local browser UI once on the fastest runner so the 6 target
+  # Build the platform-independent local browser UI once on the fastest runner so the target
   # matrix jobs skip redundant Vite + React Compiler builds.
   build-ui:
     name: CLI UI
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
     defaults:
       run:
         shell: bash
     steps:
+      - id: targets
+        name: Choose the native targets
+        env:
+          ALL_TARGETS: ${{ inputs.all-targets }}
+        run: |
+          if [ "$ALL_TARGETS" = true ]; then
+            matrix='{"include":[{"target":"linux-x64","runner":"ubuntu-latest"},{"target":"linux-arm64","runner":"ubuntu-24.04-arm"},{"target":"darwin-arm64","runner":"macos-15"},{"target":"darwin-x64","runner":"macos-15-intel"},{"target":"win32-x64","runner":"windows-latest"},{"target":"win32-arm64","runner":"windows-11-arm"}]}'
+          else
+            matrix='{"include":[{"target":"linux-x64","runner":"ubuntu-latest"},{"target":"win32-x64","runner":"windows-latest"}]}'
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit }}
@@ -63,14 +80,7 @@ jobs:
       attestations: write
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { target: linux-x64, runner: ubuntu-latest }
-          - { target: linux-arm64, runner: ubuntu-24.04-arm }
-          - { target: darwin-arm64, runner: macos-15 }
-          - { target: darwin-x64, runner: macos-15-intel }
-          - { target: win32-x64, runner: windows-latest }
-          - { target: win32-arm64, runner: windows-11-arm }
+      matrix: ${{ fromJSON(needs.build-ui.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     defaults:

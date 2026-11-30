@@ -33,6 +33,48 @@ jobs:
       APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
       APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
 
+  # A push that only changes the relay or site still deploys them, under the same publisher's
+  # concurrency group as nightly and stable deployments, but neither starts nor publishes a release.
+  relay-deploy:
+    name: Relay and site deployment
+    needs: build
+    if: >-
+      ${{ github.event_name == 'push' && needs.build.outputs.deploy == 'relay' &&
+      needs.build.outputs.publish != 'true' }}
+    permissions:
+      contents: read
+    concurrency:
+      group: cerium-relay-release
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the website
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web
+          path: apps
+      # This deployment publishes no nightly, so even a conservatively built web UI must not become
+      # /app/ under an unreleased version; the relay reuses the newest released build instead.
+      - name: Use only released web UI builds
+        run: |
+          rm -rf apps/ui/dist-web
+          rm -f apps/relay/dist/cerium-web-*.tar.gz
+      # Wrangler deploys the relay, which needs only the relay's own dependencies.
+      - uses: ./.github/actions/setup
+        with:
+          filter: "@cerium/relay"
+      - name: Deploy the relay and site
+        uses: ./.github/actions/deploy-relay
+        with:
+          version: ${{ needs.build.outputs.version }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          github-token: ${{ github.token }}
+
   # A push to main that changes the app publishes its nightly once everything passed: the relay
   # first, so it already reads what the new version sends, then the draft release the packages were
   # uploaded to, with the update files the runners share and the web UI, which installed apps update
@@ -42,7 +84,9 @@ jobs:
   nightly-deploy:
     name: Nightly deployment
     needs: build
-    if: ${{ github.event_name == 'push' && needs.build.outputs.publish == 'true' }}
+    if: >-
+      ${{ github.event_name == 'push' && (needs.build.outputs.deploy == 'nightly' ||
+      needs.build.outputs.publish == 'true') }}
     permissions:
       contents: write
     concurrency:

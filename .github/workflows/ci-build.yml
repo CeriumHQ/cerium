@@ -12,6 +12,8 @@ on:
         value: ${{ jobs.plan.outputs.version }}
       release:
         value: ${{ jobs.plan.outputs.release }}
+      deploy:
+        value: ${{ jobs.plan.outputs.deploy }}
     secrets:
       MAC_CERTIFICATE: { required: false }
       MAC_CERTIFICATE_PASSWORD: { required: false }
@@ -31,8 +33,9 @@ defaults:
     shell: bash
 
 jobs:
-  # The commit messages, whether anything but documentation changed, and the nightly's version, with
-  # the draft release a push's nightly is gathered in.
+  # The commit messages, the release plan, and the selective job plan. scripts/ci-plan.ts reads the
+  # event's diff; on pushes it also reads the diff since the closest release tag, so a superseded
+  # push can't leave an unpublished app change unbuilt.
   plan:
     name: Plan
     runs-on: ubuntu-latest
@@ -41,17 +44,27 @@ jobs:
       contents: write
       pull-requests: read
     outputs:
-      package: ${{ github.event_name != 'pull_request' || steps.changes.outputs.package == 'true' }}
-      everywhere: ${{ steps.changes.outputs.everywhere }}
-      tests: ${{ steps.tests.outputs.tests }}
-      installer: ${{ steps.changes.outputs.installer }}
+      lint_workflows: ${{ steps.changes.outputs.lint_workflows }}
+      typecheck: ${{ steps.changes.outputs.typecheck }}
+      test_linux: ${{ steps.changes.outputs.test_linux }}
+      test_windows: ${{ steps.changes.outputs.test_windows }}
+      test_macos: ${{ steps.changes.outputs.test_macos }}
+      tests: ${{ steps.changes.outputs.tests }}
+      web_job: ${{ steps.changes.outputs.web_job }}
+      web: ${{ steps.changes.outputs.web }}
+      cli: ${{ steps.changes.outputs.cli }}
+      cli_all: ${{ steps.changes.outputs.cli_all }}
+      package_linux: ${{ steps.changes.outputs.package_linux }}
+      package_windows: ${{ steps.changes.outputs.package_windows }}
+      package_macos: ${{ steps.changes.outputs.package_macos }}
+      deploy: ${{ steps.changes.outputs.deploy }}
       publish: ${{ steps.plan.outputs.publish }}
       version: ${{ steps.plan.outputs.version }}
       release: ${{ steps.draft.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The commit check and the release plan read the commits since the base and the release tags.
+          # The commit check and the release and CI plans read the commits since the base and the release tags.
           fetch-depth: 0
           filter: blob:none
           sparse-checkout-cone-mode: false
@@ -75,58 +88,16 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_AUTHOR_TYPE: ${{ github.event.pull_request.user.type }}
-      # Commits that only change documentation, which no build reads, are linted but neither tested
-      # nor packaged.
-      # Only known GitHub documentation is exempt. The desktop app ships its notices and license.
-      - id: changes
-        name: Find what changed
-        run: |
-          package=true
-          installer=true
-          everywhere=true
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ -n "$GITHUB_BASE_REF" ] && [ "$GITHUB_BASE_REF" != main ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            changed=$(git diff --no-renames --name-only "$BASE...$HEAD")
-            app=$(grep -vE '^(README|SECURITY)\.md$|^\.github/(ci-test-failures\.md$|pull_request_template\.md$|media/|ISSUE_TEMPLATE/)' <<<"$changed" || true)
-            if [ -n "$changed" ] && [ -z "$app" ]; then
-              package=false
-              echo "Only documentation changed, so nothing is packaged or published."
-            fi
-            # Lockfile resolution, patches, repository build configuration, release tooling
-            # and the license files copied by electron-builder can affect every target.
-            packaging=$(grep -E '^apps/desktop/|^patches/|^scripts/|^(bun\.lock|bunfig\.toml|vite\.config\.ts|tsconfig[^/]*\.json|LICENSE|THIRD_PARTY_NOTICES\.md|CHANGELOG\.md)$|(^|/)package\.json$|^\.github/(actions|workflows)/' <<<"$changed" || true)
-            if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ -z "$packaging" ]; then
-              everywhere=false
-              # Site and relay code is built and checked in the web job. Neither workspace is
-              # installed by the desktop packager. Keep both sides of moves in the comparison.
-              if git diff --quiet --no-renames "$BASE...$HEAD" -- . \
-                ':(exclude)apps/site/src/**' ':(exclude)apps/site/public/**' \
-                ':(exclude)apps/relay/src/**' ':(exclude)apps/relay/public/**' ':(exclude)apps/relay/test/**'; then
-                installer=false
-                echo "Only site or relay files changed. The full suite checks every installer before main."
-              else
-                status=$?
-                [ "$status" = 1 ] || exit "$status"
-                echo "Only Windows x64 is packaged for this PR."
-              fi
-            fi
-          fi
-          {
-            echo "package=$package"
-            echo "everywhere=$everywhere"
-            echo "installer=$installer"
-          } >> "$GITHUB_OUTPUT"
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-      - id: tests
-        name: Select PR tests
-        run: node scripts/ci-tests.ts plan
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
       - id: plan
         name: Plan the nightly
         run: node scripts/release.ts nightly --build="$GITHUB_RUN_NUMBER"
+      - id: changes
+        name: Plan the jobs
+        run: node scripts/ci-plan.ts
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          RELEASE_PUBLISH: ${{ steps.plan.outputs.publish }}
       # Each package uploads to the nightly's draft as soon as it is built, which nobody but the
       # repository's writers sees until the publish job makes it public; publishing then took a minute
       # and more to fetch every package and upload it again. A rerun starts its draft afresh.
@@ -150,6 +121,7 @@ jobs:
   # runs even when an earlier one fails, so one run reports every problem.
   lint:
     name: Lint
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -162,13 +134,15 @@ jobs:
         run: bun run check
       # actionlint and zizmor; zizmor's online audits read the pinned actions with the job's token.
       - name: Lint the workflows
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.plan.outputs.lint_workflows == 'true' }}
         run: bun run lint:workflows
         env:
           GH_TOKEN: ${{ github.token }}
 
   typecheck:
     name: Typecheck
+    needs: plan
+    if: ${{ needs.plan.outputs.typecheck == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -181,7 +155,7 @@ jobs:
   test-linux:
     name: Test (Linux)
     needs: plan
-    if: ${{ needs.plan.outputs.package == 'true' }}
+    if: ${{ needs.plan.outputs.test_linux == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -201,7 +175,7 @@ jobs:
           CERIUM_BROWSER_LOGS: ${{ runner.temp }}/browser-logs
       # Everything each browser printed, and a screenshot of a failing test's page.
       - name: Save verified per-file timings
-        if: github.event_name != 'pull_request' || needs.plan.outputs.tests == '[]'
+        if: needs.plan.outputs.tests == '[]'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-file-times-${{ runner.os }}
@@ -220,7 +194,7 @@ jobs:
   test-windows:
     name: Test (Windows)
     needs: plan
-    if: ${{ needs.plan.outputs.package == 'true' }}
+    if: ${{ needs.plan.outputs.test_windows == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -238,7 +212,7 @@ jobs:
           TMP: ${{ runner.temp }}
           CERIUM_BROWSER_LOGS: ${{ runner.temp }}/browser-logs
       - name: Save verified per-file timings
-        if: github.event_name != 'pull_request' || needs.plan.outputs.tests == '[]'
+        if: needs.plan.outputs.tests == '[]'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-file-times-${{ runner.os }}
@@ -258,7 +232,7 @@ jobs:
   test-macos:
     name: Test (macOS)
     needs: plan
-    if: ${{ github.event_name != 'push' && needs.plan.outputs.package == 'true' && needs.plan.outputs.everywhere == 'true' }}
+    if: ${{ needs.plan.outputs.test_macos == 'true' }}
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -273,7 +247,7 @@ jobs:
           TEST_FILTERS: ${{ needs.plan.outputs.tests }}
           CERIUM_BROWSER_LOGS: ${{ runner.temp }}/browser-logs
       - name: Save verified per-file timings
-        if: github.event_name != 'pull_request' || needs.plan.outputs.tests == '[]'
+        if: needs.plan.outputs.tests == '[]'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-file-times-${{ runner.os }}
@@ -293,7 +267,7 @@ jobs:
   web:
     name: Build the web app
     needs: plan
-    if: ${{ needs.plan.outputs.package == 'true' }}
+    if: ${{ needs.plan.outputs.web_job == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -301,14 +275,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          filter: ${{ needs.plan.outputs.web == 'site' && 'cerium @cerium/relay @cerium/site' || 'cerium @cerium/relay @cerium/site @cerium/ui' }}
       - uses: ./.github/actions/web
         with:
           version: ${{ needs.plan.outputs.version }}
+          mode: ${{ needs.plan.outputs.web }}
 
   package-cli:
     name: Package the headless CLI
     needs: plan
-    if: ${{ needs.plan.outputs.package == 'true' }}
+    if: ${{ needs.plan.outputs.cli == 'true' }}
     permissions:
       contents: read
       id-token: write
@@ -318,12 +295,13 @@ jobs:
       commit: ${{ github.sha }}
       version: ${{ needs.plan.outputs.version }}
       keep: ${{ needs.plan.outputs.release != '' }}
+      all-targets: ${{ needs.plan.outputs.cli_all == 'true' }}
 
   # The merge queue smoke-tests every shipped package on its native runner.
   package-linux:
     name: Package (Linux x64)
     needs: plan
-    if: ${{ needs.plan.outputs.package == 'true' && needs.plan.outputs.everywhere == 'true' }}
+    if: ${{ needs.plan.outputs.package_linux == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -350,7 +328,7 @@ jobs:
   package-windows:
     name: Package (Windows x64)
     needs: plan
-    if: ${{ needs.plan.outputs.package == 'true' && needs.plan.outputs.installer == 'true' }}
+    if: ${{ needs.plan.outputs.package_windows == 'true' }}
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
@@ -377,7 +355,7 @@ jobs:
   package-macos:
     name: Package (macOS Arm64)
     needs: plan
-    if: ${{ needs.plan.outputs.package == 'true' && needs.plan.outputs.everywhere == 'true' }}
+    if: ${{ needs.plan.outputs.package_macos == 'true' }}
     runs-on: macos-15
     timeout-minutes: 30
     permissions:
@@ -433,13 +411,27 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
         run: |
-          jq -e --arg event "$GITHUB_EVENT_NAME" --arg base "$GITHUB_BASE_REF" '
+          jq -e '
+            def flag: . == "true" or . == "false";
+            def result($enabled): if $enabled == "true" then "success" else "skipped" end;
             .plan.outputs as $plan |
-            (if $event == "merge_group" or $base == "main" then $plan.tests == "[]" else true end) and
-            (to_entries | all(.[];
-              (if $event == "merge_group" or $base == "main" or .key == "plan" or .key == "lint" or .key == "typecheck" then "success"
-               elif $plan.package != "true" then "skipped"
-               elif .key == "package-windows" and $plan.installer == "false" then "skipped"
-               elif $plan.everywhere != "true" and (.key == "test-macos" or .key == "package-linux" or .key == "package-macos") then "skipped"
-               else "success" end) == .value.result))
+            def expected:
+              if . == "plan" or . == "lint" then "success"
+              elif . == "typecheck" then result($plan.typecheck)
+              elif . == "test-linux" then result($plan.test_linux)
+              elif . == "test-windows" then result($plan.test_windows)
+              elif . == "test-macos" then result($plan.test_macos)
+              elif . == "web" then result($plan.web_job)
+              elif . == "package-cli" then result($plan.cli)
+              elif . == "package-linux" then result($plan.package_linux)
+              elif . == "package-windows" then result($plan.package_windows)
+              elif . == "package-macos" then result($plan.package_macos)
+              else "success" end;
+            ([$plan.lint_workflows, $plan.typecheck, $plan.test_linux, $plan.test_windows, $plan.test_macos,
+              $plan.web_job, $plan.cli, $plan.cli_all, $plan.package_linux, $plan.package_windows, $plan.package_macos]
+              | all(flag)) and
+            ($plan.web == "full" or $plan.web == "site") and
+            $plan.deploy == "none" and
+            (($plan.tests | try fromjson catch null) | type == "array" and all(type == "string")) and
+            (to_entries | all(.[]; .value.result == (.key | expected)))
           ' <<<"$RESULTS"

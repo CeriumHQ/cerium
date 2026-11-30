@@ -40,6 +40,23 @@ const subjectPattern = /^([a-z]+)(?:\([^)]*\))?(!)?: /;
 /** Commit types whose changes reach the installed app; docs, test, ci and chore commits don't. */
 const shippingTypes = new Set(["build", "feat", "fix", "perf", "refactor", "revert", "style"]);
 
+// The desktop and CLI ship these workspaces and shared packages. The root build files and dependency
+// patches can change what those artifacts contain; the website, relay, documentation, CI and release
+// tooling can't, apart from the installer scripts copied into each CLI release.
+const appTrees = ["apps/backend/", "apps/cli/", "apps/desktop/", "apps/ui/", "packages/", "patches/"];
+const appBuildFile =
+  /^(?:bun\.lock|bunfig\.toml|package\.json|tsconfig(?:\.[^./]+)?\.json|vite\.config\.ts|LICENSE|THIRD_PARTY_NOTICES\.md)$/;
+const testFile = /(?:^|\/)(?:test|tests)(?:\/|$)|\.(?:test|spec)\.[^/]+$/;
+const cliInstallers = new Set(["apps/site/public/install.sh", "apps/site/public/install.ps1"]);
+
+/** Whether changing one of these files can change the desktop app or CLI people install. */
+export const affectsApp = (files: readonly string[]): boolean =>
+  files.some(
+    (file) =>
+      cliInstallers.has(file) ||
+      (!testFile.test(file) && (appTrees.some((tree) => file.startsWith(tree)) || appBuildFile.test(file))),
+  );
+
 const unsignedNote = [
   "The Windows installer is unsigned for now, so Windows SmartScreen asks before running it (More info → Run anyway). Or run `cerium-host ui` to open Cerium locally in your browser without a desktop installer.",
   "On Linux, install the `.deb` (Ubuntu/Debian) or `.rpm` (Fedora/RHEL), or download the AppImage, make it executable (`chmod +x Cerium-*.AppImage`) and run it (needs `libfuse2` / `libfuse2t64` on Ubuntu 24.04+).",
@@ -256,8 +273,15 @@ const commitOf = (tag: string): string => git("rev-list", "-n", "1", tag);
 
 const range = (from: string | undefined, to: string): string => (from === undefined ? to : `${from}..${to}`);
 
-const subjects = (from: string | undefined, to: string): string[] =>
-  lines(git("log", "--format=%s", range(from, to)));
+const filesOf = (commit: string): string[] =>
+  lines(git("diff-tree", "--root", "--no-commit-id", "--no-renames", "--name-only", "-r", commit));
+
+/** The range's commit subjects, leaving out commits that can't change the installed app. */
+const appSubjects = (from: string | undefined, to: string): string[] =>
+  lines(git("log", "--format=%H%x00%s", range(from, to))).flatMap((line) => {
+    const [commit, subject = ""] = line.split("\0");
+    return commit !== undefined && affectsApp(filesOf(commit)) ? [subject] : [];
+  });
 
 const commitList = (from: string | undefined, to: string): string =>
   git("log", "--format=- %h %s", range(from, to));
@@ -265,7 +289,7 @@ const commitList = (from: string | undefined, to: string): string =>
 /** The next stable version at a commit, from the commits since the last stable it contains. */
 const nextStable = (commit: string) => {
   const lastStable = newest(tagsMergedInto(commit).filter((tag) => tag.version.nightly === undefined));
-  const bump = bumpFor(subjects(lastStable?.name, commit));
+  const bump = bumpFor(appSubjects(lastStable?.name, commit));
   const base = lastStable?.version ?? { major: 0, minor: 0, patch: 0 };
   return { lastStable, bump, version: bumpVersion(base, bump ?? "patch") };
 };
@@ -311,7 +335,7 @@ const planNightly = (build: number): Plan => {
       skip: `${later.name}, released from a later commit, already covers ${commit.slice(0, 7)}`,
     };
   }
-  if (bumpFor(subjects(previous, commit)) === undefined) {
+  if (bumpFor(appSubjects(previous, commit)) === undefined) {
     return { release, skip: `nothing that ships changed since ${previous ?? "the first commit"}` };
   }
   return { release };
