@@ -62,137 +62,264 @@
       <nav aria-label="Site">
         <a class="hide-narrow" href="/#thread">How it works</a>
         <a class="hide-narrow" href="/#harnesses">Harnesses</a>
-        <a class="hide-narrow" href="/guides/multi-agent-ade/">ADE overview</a>
-        <a href="/remote/">Remote</a>
+        <a class="hide-narrow" href="/guides/" aria-current="true">Guides</a>
+        <a class="hide-narrow" href="/remote/">Remote</a>
+        <a href="/downloads/">Download</a>
         <a class="hide-narrow" href="https://github.com/CeriumHQ/cerium">GitHub</a>
-        <a class="button button-solid" href="/downloads/">Download</a>
+        <a class="button button-solid" href="/app/">Open web app</a>
       </nav>
     </header>
 
-    <main class="policy wrap">
-      <aside class="policy-side">
-        <p class="policy-kicker">Guide</p>
-        <h1 class="display policy-title policy-title-guide">Claude Code + Codex in one thread</h1>
-        <p class="policy-date">Updated November 30, 2026</p>
-        <nav class="policy-toc" aria-label="On this page">
-          <a href="#delegation">Cross-harness delegation</a>
-          <a href="#review">Cross-lab diff review</a>
-          <a href="#failover">Mid-task rate-limit failover</a>
-          <a href="#subscriptions">Existing subscriptions, zero markup</a>
-          <a href="#try">Try it in ten seconds</a>
-        </nav>
-      </aside>
-
-      <article class="policy-body">
-        <p class="policy-lead">
-          Most multi-agent apps put Claude Code and Codex in separate tabs and leave you copying context
-          between them. Cerium connects your local coding harnesses over an injected local MCP bus so they
-          collaborate inside a single thread.
+    <main class="guide">
+      <header class="g-head wrap">
+        <a class="g-back" href="/guides/">
+          <svg class="arrow-back" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
+          <span>All guides</span>
+        </a>
+        <h1 class="display g-title">Claude Code and Codex in one thread</h1>
+        <p class="lede">
+          Most multi-agent tools split Claude Code and Codex into separate tabs and leave you copying context
+          between them. Cerium connects your local harnesses so they work together in one thread.
         </p>
+        <p class="meta">
+          <span class="meta-topic">Workflow</span>
+          <span>3 min read</span>
+        </p>
+      </header>
 
-        <figure class="guide-shot">
+      <figure class="g-hero wrap">
+        <div class="frame">
           <img
             src="/src/media/app/thread-cerium.webp"
             width="2880"
             height="1920"
+            fetchpriority="high"
+            data-shot="thread"
             alt="A Cerium thread where a Claude Code lead delegates tests to Codex, docs to OpenCode, and a read-only timing review to Cursor in one conversation."
           />
-        </figure>
-
-        <h2 id="delegation">Cross-harness delegation in one thread</h2>
-        <p>
-          In Cerium, one lead agent owns your task and splits work across whichever local harnesses you are
-          signed into. You can ask Claude Code to build a feature while spawning Codex for tests, OpenCode for
-          documentation, and Cursor for a read-only code review, all inside the same thread.
-        </p>
-        <ul>
-          <li>
-            <strong>Scoped permissions per helper:</strong> grant write access in an isolated git worktree to
-            one subagent while keeping a reviewer strictly read-only.
-          </li>
-          <li>
-            <strong>Live inspectable transcripts:</strong> every spawned agent's tool calls, commands, and
-            messages stream into the thread and stay stored in local SQLite.
-          </li>
-          <li>
-            <strong>No bespoke agent loop:</strong> Cerium drives each provider's real local CLI/SDK directly
-            and coordinates them through an injected MCP server.
-          </li>
-        </ul>
-
-        <h2 id="review">Cross-lab diff review before you commit</h2>
-        <p>
-          A model reviewing its own patch tends to miss the same edge cases it missed while writing it.
-          Cerium's Review action sends a finished diff to a model from a different lab, for example pointing
-          Codex at changes Claude Code just wrote.
-        </p>
-        <p>
-          Every finding quotes the exact diff lines and attaches straight to the patch. Click once to hand a
-          finding back to the lead agent to fix, or dismiss it and commit inline.
-        </p>
-
-        <figure class="guide-shot">
-          <img
-            src="/src/media/app/review-cerium.webp"
-            width="1478"
-            height="1089"
-            alt="Codex reviewing a patch written by Claude Code, quoting exact lines of src/queue.ts with one-click Send to agent and Dismiss controls."
-          />
-        </figure>
-
-        <h2 id="failover">Mid-task rate-limit failover without losing state</h2>
-        <p>
-          Hitting Anthropic's session cap halfway through a refactor normally means starting over in another
-          terminal and re-explaining the whole task. In Cerium, switching from Claude Code to Codex, Cursor,
-          OpenCode, GitHub Copilot, or Devin mid-thread carries over your conversation history, working-tree
-          edits, and active plan.
-        </p>
-
-        <h2 id="subscriptions">Your existing subscriptions, zero API markup</h2>
-        <p>
-          Cerium never reads your provider tokens or API keys and never proxies model traffic. Install the
-          CLIs you already pay for (<code>claude</code>, <code>codex</code>, <code>opencode</code>,
-          <code>copilot</code>, <code>devin</code>, and more), sign in with them normally, and Cerium
-          discovers them automatically on Windows, macOS, and Linux.
-        </p>
-
-        <h2 id="try">Try it locally in ten seconds</h2>
-        <p>
-          Launch the full workspace in your local browser with no account and no desktop installer using the
-          headless CLI:
-        </p>
-        <div class="guide-cmd">
-          <code>npx @ceriumhq/host ui</code>
-          <button
-            type="button"
-            class="copy-button"
-            data-copy="npx @ceriumhq/host ui"
-            aria-label="Copy npx command"
-          >
-            Copy
-          </button>
         </div>
-        <p>
-          Prefer a self-contained binary with Node 24 bundled (Linux &amp; macOS), or native desktop packages
-          for Windows 11, macOS, and Linux?
-        </p>
-        <div class="guide-cmd">
-          <code>curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh &amp;&amp; cerium-host ui</code>
-          <button
-            type="button"
-            class="copy-button"
-            data-copy="curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh && cerium-host ui"
-            aria-label="Copy curl install command"
-          >
-            Copy
-          </button>
-        </div>
-        <div class="guide-actions">
-          <a class="button button-solid" href="/downloads/">Download Cerium</a>
-          <a class="button button-glass" href="/guides/multi-agent-ade/">Read the full ADE overview</a>
-          <a class="button button-glass" href="https://github.com/CeriumHQ/cerium">View on GitHub</a>
-        </div>
-      </article>
+      </figure>
+
+      <div class="g-layout wrap">
+        <nav class="g-toc" aria-label="On this page" data-toc>
+          <p class="g-toc-label">On this page</p>
+          <ol>
+            <li><a href="#delegation">One lead, any harness</a></li>
+            <li><a href="#review">Rival-model review</a></li>
+            <li><a href="#failover">Switch mid-task</a></li>
+            <li><a href="#subscriptions">Your subscriptions</a></li>
+            <li><a href="#try">Try it locally</a></li>
+          </ol>
+        </nav>
+
+        <article class="g-body">
+          <section class="g-section" id="delegation" aria-labelledby="delegation-title">
+            <h2 class="subtitle" id="delegation-title">One lead, any harness</h2>
+            <p>
+              One lead agent owns your task and splits work across whichever local harnesses you're signed
+              into — build with Claude Code, test with Codex, update docs with OpenCode, or run a read-only
+              review with Cursor, all in the same thread.
+            </p>
+            <ul class="g-points">
+              <li>
+                <h3>Scoped permissions</h3>
+                <p>
+                  Give one helper write access in an isolated git worktree while a reviewer stays strictly
+                  read-only.
+                </p>
+              </li>
+              <li>
+                <h3>Live transcripts</h3>
+                <p>
+                  Every helper's tool calls, commands, and replies stream into the thread and stay stored
+                  locally.
+                </p>
+              </li>
+              <li>
+                <h3>Real native CLIs</h3>
+                <p>
+                  Cerium drives each provider's own CLI or SDK directly, coordinating them over a local MCP
+                  bus.
+                </p>
+              </li>
+            </ul>
+          </section>
+
+          <section class="g-section" id="review" aria-labelledby="review-title">
+            <h2 class="subtitle" id="review-title">Review diffs with another lab</h2>
+            <p>
+              A model reviewing its own patch tends to miss the same edge cases it missed writing it. Cerium's
+              Review action sends a finished diff to a model from a different lab — like pointing Codex at
+              changes Claude Code just wrote.
+            </p>
+            <p>
+              Each finding quotes the exact diff lines. Send it back to the lead agent in one click, or
+              dismiss it and commit.
+            </p>
+            <figure class="g-figure">
+              <div class="frame">
+                <img
+                  src="/src/media/app/review-cerium.webp"
+                  width="1478"
+                  height="1089"
+                  loading="lazy"
+                  data-shot="review"
+                  alt="Codex reviewing a patch written by Claude Code, quoting exact lines of src/queue.ts with one-click Send to agent and Dismiss controls."
+                />
+              </div>
+              <figcaption>
+                Codex reviewing Claude Code's patch — each finding quotes its lines and returns to the agent
+                in one click.
+              </figcaption>
+            </figure>
+          </section>
+
+          <section class="g-section" id="failover" aria-labelledby="failover-title">
+            <h2 class="subtitle" id="failover-title">Switch models mid-task</h2>
+            <p>
+              Hitting a usage cap halfway through a refactor shouldn't mean starting over in another terminal.
+              Switch from Claude Code to Codex, Cursor, OpenCode, Copilot, or Devin mid-thread and keep your
+              history, edits, and plan.
+            </p>
+            <div class="handoff pane" role="group" aria-label="Switching harnesses mid-thread">
+              <div class="handoff-route">
+                <div class="handoff-agent">
+                  <span class="tile tile-lg m-claude">
+                    <svg aria-hidden="true"><use href="/icons.svg#mark-claude" /></svg>
+                  </span>
+                  <span><b>Claude Code</b><small>Limit reached</small></span>
+                </div>
+                <span class="handoff-wire" aria-hidden="true"></span>
+                <div class="handoff-agent" data-on>
+                  <span class="tile tile-lg m-openai">
+                    <svg aria-hidden="true"><use href="/icons.svg#mark-openai" /></svg>
+                  </span>
+                  <span><b>Codex</b><small>Continues the thread</small></span>
+                </div>
+              </div>
+              <ul class="handoff-carry">
+                <li class="handoff-label">Carries over</li>
+                <li>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                  Conversation history
+                </li>
+                <li>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                  Working-tree edits
+                </li>
+                <li>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                  Active plan
+                </li>
+              </ul>
+            </div>
+          </section>
+
+          <section class="g-section" id="subscriptions" aria-labelledby="subscriptions-title">
+            <h2 class="subtitle" id="subscriptions-title">Your existing subscriptions</h2>
+            <p>
+              Cerium never reads your provider keys or proxies model traffic. Sign into the CLIs you already
+              pay for, and Cerium picks them up on Windows, macOS, and Linux.
+            </p>
+            <ul class="g-chips" aria-label="Detected CLIs">
+              <li>
+                <span class="tile m-claude"
+                  ><svg aria-hidden="true"><use href="/icons.svg#mark-claude" /></svg
+                ></span>
+                Claude Code <code>claude</code>
+              </li>
+              <li>
+                <span class="tile m-openai"
+                  ><svg aria-hidden="true"><use href="/icons.svg#mark-openai" /></svg
+                ></span>
+                Codex <code>codex</code>
+              </li>
+              <li>
+                <span class="tile m-opencode"
+                  ><svg aria-hidden="true"><use href="/icons.svg#mark-opencode" /></svg
+                ></span>
+                OpenCode <code>opencode</code>
+              </li>
+              <li>
+                <span class="tile m-copilot"
+                  ><svg aria-hidden="true"><use href="/icons.svg#mark-copilot" /></svg
+                ></span>
+                GitHub Copilot <code>copilot</code>
+              </li>
+              <li>
+                <span class="tile m-devin"
+                  ><svg aria-hidden="true"><use href="/icons.svg#mark-devin" /></svg
+                ></span>
+                Devin <code>devin</code>
+              </li>
+              <li>
+                <span class="tile m-cursor"
+                  ><svg aria-hidden="true"><use href="/icons.svg#mark-cursor" /></svg
+                ></span>
+                Cursor
+              </li>
+            </ul>
+          </section>
+
+          <section class="g-section" id="try" aria-labelledby="try-title">
+            <h2 class="subtitle" id="try-title">Try it locally</h2>
+            <p>Launch Cerium in your local browser with no account, or install the standalone CLI.</p>
+            <div class="g-run pane">
+              <div class="host-step">
+                <p class="host-label">Run directly · Node 24+</p>
+                <div class="host-cmd">
+                  <span class="host-line">
+                    <span class="host-prompt" aria-hidden="true">$</span>
+                    <code>npx @ceriumhq/host ui</code>
+                  </span>
+                  <button
+                    type="button"
+                    class="copy-button"
+                    data-copy="npx @ceriumhq/host ui"
+                    aria-label="Copy npx command"
+                  >
+                    Copy
+                  </button>
+                </div>
+              </div>
+              <div class="host-step">
+                <p class="host-label">Install · macOS &amp; Linux</p>
+                <div class="host-cmd">
+                  <span class="host-line">
+                    <span class="host-prompt" aria-hidden="true">$</span>
+                    <code
+                      >curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh &amp;&amp; cerium-host ui</code
+                    >
+                  </span>
+                  <button
+                    type="button"
+                    class="copy-button"
+                    data-copy="curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh && cerium-host ui"
+                    aria-label="Copy install command"
+                  >
+                    Copy
+                  </button>
+                </div>
+              </div>
+              <div class="g-run-foot">
+                <a class="button button-solid" href="/downloads/">
+                  <svg aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
+                  <span>Download Cerium</span>
+                </a>
+                <a class="quiet" href="/downloads/#headless">All install options</a>
+              </div>
+            </div>
+          </section>
+
+          <a class="g-next pane" href="/guides/multi-agent-ade/">
+            <span>
+              <small>Next guide</small>
+              <b>A local-first, open-source ADE</b>
+            </span>
+            <svg class="arrow-on" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
+          </a>
+        </article>
+      </div>
     </main>
 
     <footer class="foot">
@@ -221,9 +348,8 @@
           <div>
             <h2>Guides</h2>
             <ul>
-              <li>
-                <a href="/guides/claude-code-and-codex/" aria-current="page">Claude Code + Codex</a>
-              </li>
+              <li><a href="/guides/">All guides</a></li>
+              <li><a href="/guides/claude-code-and-codex/" aria-current="page">Claude Code + Codex</a></li>
               <li><a href="/guides/multi-agent-ade/">Multi-agent ADE</a></li>
             </ul>
           </div>

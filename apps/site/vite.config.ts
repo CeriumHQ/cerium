@@ -15,6 +15,7 @@ export default defineConfig({
         downloads: join(import.meta.dirname, "downloads", "index.html"),
         remote: join(import.meta.dirname, "remote", "index.html"),
         privacy: join(import.meta.dirname, "privacy", "index.html"),
+        guides: join(import.meta.dirname, "guides", "index.html"),
         guideClaudeCodex: join(import.meta.dirname, "guides", "claude-code-and-codex", "index.html"),
         guideAde: join(import.meta.dirname, "guides", "multi-agent-ade", "index.html"),
       },

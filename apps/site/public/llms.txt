@@ -5,6 +5,7 @@
 - Website: https://cerium.nonlooped.xyz/
 - Downloads: https://cerium.nonlooped.xyz/downloads/
 - Remote access: https://cerium.nonlooped.xyz/remote/
+- Guides: https://cerium.nonlooped.xyz/guides/
 - Guide: Run Claude Code and Codex together: https://cerium.nonlooped.xyz/guides/claude-code-and-codex/
 - Guide: Open-source multi-agent ADE: https://cerium.nonlooped.xyz/guides/multi-agent-ade/
 - Privacy: https://cerium.nonlooped.xyz/privacy/

@@ -1,88 +1,18 @@
-@import "./privacy.css";
+/* The guides: a catalog of them, and each one a reading page with its map of sections beside it.
+   The command boxes are the home page's own (sections.css). */
 
-.policy-kicker {
-  margin: 0;
-  color: var(--fg-tertiary);
-  font-size: 0.875rem;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
+@import "./base.css";
+@import "./page.css";
+@import "./sections.css";
 
-.policy-title-guide {
-  font-size: clamp(2.125rem, 1rem + 3.2vw, 3.5rem);
-  line-height: 1.04;
-}
-
-.guide-cmd {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin: 1.25rem 0;
-  padding: 0.9375rem 1.125rem;
-  border: 1px solid var(--line-subtle);
-  border-radius: 0.5rem;
-  background: var(--surface-sunken);
-}
-
-.guide-cmd pre,
-.guide-cmd code {
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
-  font-family: var(--font-mono);
-  font-size: 0.9rem;
-  line-height: 1.65;
+/* A section of the site the bar's link sits inside, as well as the page it names. */
+.bar nav a:not(.button)[aria-current="true"] {
   color: var(--fg-primary);
-  overflow-wrap: anywhere;
+  background: var(--surface-hover);
 }
 
-.guide-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 2rem;
-}
-
-.guide-actions a {
-  text-decoration: none;
-}
-
-.guide-shot {
-  margin: 2rem 0;
-  border-radius: 0.75rem;
-  overflow: hidden;
-  border: 1px solid var(--line-subtle);
-}
-
-.guide-shot img {
-  width: 100%;
-  height: auto;
-}
-
-.guide-table {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 1.5rem 0;
-  font-size: 0.9375rem;
-}
-
-.guide-table th,
-.guide-table td {
-  padding: 0.75rem 0.875rem;
-  text-align: left;
-  border-bottom: 1px solid var(--line-subtle);
-  vertical-align: top;
-}
-
-.guide-table th {
-  color: var(--fg-primary);
-  font-weight: 600;
-}
-
-.policy-body code {
+.guide code,
+.guides code {
   font-family: var(--font-mono);
   font-size: 0.88em;
   padding: 1px 0.3125rem;
@@ -90,4 +20,802 @@
   background: var(--surface-sunken);
   box-shadow: inset 0 0 0 1px var(--line-subtle);
   color: var(--fg-primary);
+  white-space: nowrap;
+}
+
+.guide .host-cmd code {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  white-space: normal;
+}
+
+/* An arrow pointing on, drawn from the down arrow. */
+.arrow-on {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  rotate: -90deg;
+}
+
+.arrow-back {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  rotate: 90deg;
+}
+
+/* A picture of the app: a window set on the glass. */
+.frame {
+  overflow: hidden;
+  border-radius: 0.875rem;
+  border: 1px solid var(--line-subtle);
+  background: var(--window);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.06),
+    var(--shadow-raised),
+    0 2.5rem 5rem -2.5rem oklch(0 0 0 / 0.75);
+  transition: background-color 700ms var(--ease-out);
+}
+
+.frame img {
+  width: 100%;
+  height: auto;
+}
+
+/* ── The catalog: the page's title, then one card per guide. ── */
+
+.guides-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 30rem), 1fr));
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The whole card is the link; its title carries the name. */
+.guide-card {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100%;
+  overflow: hidden;
+  transition:
+    border-color 200ms var(--ease-out),
+    background-color 700ms var(--ease-out),
+    translate 300ms var(--ease-out);
+}
+
+.guide-card:hover {
+  border-color: var(--line-strong);
+  translate: 0 -2px;
+}
+
+/* The app peeking up from the card's foot, its top-left corner in view, the theme's light behind it. */
+.guide-cover {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  padding: 2rem 0 0 2rem;
+  border-bottom: 1px solid var(--line-subtle);
+  background:
+    radial-gradient(90% 120% at 0% 0%, color-mix(in oklab, var(--accent) 16%, transparent), transparent 70%),
+    var(--surface-sunken);
+}
+
+.guide-cover img {
+  width: 150%;
+  max-width: none;
+  height: auto;
+  border-radius: 0.625rem 0 0 0;
+  border: 1px solid var(--line-subtle);
+  border-width: 1px 0 0 1px;
+  box-shadow: 0 1.5rem 3rem -1rem oklch(0 0 0 / 0.6);
+  transition: translate 400ms var(--ease-out);
+}
+
+/* A cover that frames the middle of its picture instead of the window's corner. */
+.guide-cover[data-crop="middle"] {
+  padding: 0;
+}
+
+.guide-cover[data-crop="middle"] img {
+  width: 140%;
+  margin: -8% 0 0 -34%;
+  border: 0;
+  border-radius: 0;
+}
+
+.guide-card:hover .guide-cover img {
+  translate: -0.375rem -0.375rem;
+}
+
+.guide-card-body {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  gap: 0.75rem;
+  padding: 1.5rem 1.625rem 1.625rem;
+}
+
+.guide-card h2 {
+  margin: 0;
+}
+
+.guide-card h2 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.guide-card p {
+  margin: 0;
+  color: var(--fg-secondary);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.guide-card-more {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-top: 0.5rem;
+  color: var(--fg-primary);
+  font-size: 0.875rem;
+  font-weight: 560;
+}
+
+.guide-card-more svg {
+  transition: translate 200ms var(--ease-out);
+}
+
+.guide-card:hover .guide-card-more svg {
+  translate: 0.1875rem 0;
+}
+
+/* What kind of guide, and how long: one quiet line, no badges. */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.625rem;
+  margin: 0;
+  color: var(--fg-tertiary);
+  font-size: 0.8125rem;
+}
+
+.meta > * + *::before {
+  content: "";
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin-right: 0.625rem;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: middle;
+}
+
+.meta-topic {
+  color: var(--fg-secondary);
+  font-weight: 520;
+}
+
+/* ── A guide: its head, the app, then the map of sections beside the reading column. ── */
+
+.g-head {
+  display: grid;
+  justify-items: start;
+  gap: 1.375rem;
+  padding-block: clamp(7.5rem, 17vh, 10rem) clamp(2.5rem, 6vh, 3.5rem);
+}
+
+.g-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--fg-tertiary);
+  font-size: 0.875rem;
+  transition: color 150ms;
+}
+
+.g-back:hover {
+  color: var(--fg-primary);
+}
+
+.g-title {
+  max-width: 18ch;
+  font-size: clamp(2.5rem, 0.75rem + 4.4vw, 4.75rem);
+  font-stretch: 112%;
+  line-height: 0.98;
+}
+
+.g-head .lede {
+  max-width: 56ch;
+}
+
+.g-hero {
+  margin-top: 0;
+  margin-bottom: clamp(3.5rem, 9vh, 6rem);
+}
+
+.g-layout {
+  display: grid;
+  grid-template-columns: 13.5rem minmax(0, 1fr);
+  gap: clamp(2.5rem, 6vw, 6rem);
+  padding-bottom: var(--band);
+}
+
+/* The map holds its place while the guide scrolls past, and marks the section in view (guide.ts). */
+.g-toc {
+  position: sticky;
+  top: 6.5rem;
+  align-self: start;
+  display: grid;
+  gap: 0.875rem;
+}
+
+.g-toc-label {
+  margin: 0;
+  color: var(--fg-tertiary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.g-toc ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-left: 1px solid var(--line-subtle);
+}
+
+.g-toc a {
+  display: block;
+  margin-left: -1px;
+  padding: 0.375rem 0 0.375rem 0.875rem;
+  border-left: 1px solid transparent;
+  color: var(--fg-tertiary);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  transition:
+    color 150ms,
+    border-color 150ms;
+}
+
+.g-toc a:hover {
+  color: var(--fg-primary);
+}
+
+.g-toc a[aria-current="true"] {
+  border-left-color: var(--fg-primary);
+  color: var(--fg-primary);
+}
+
+/* The reading column: text kept to a measure, pictures and boxes free to take the column. */
+.g-body {
+  display: grid;
+  gap: clamp(3.5rem, 8vh, 5rem);
+  min-width: 0;
+  color: var(--fg-secondary);
+  line-height: 1.7;
+}
+
+.g-section {
+  display: grid;
+  gap: 1.25rem;
+  scroll-margin-top: 6rem;
+}
+
+.g-section > p {
+  max-width: 64ch;
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.g-section h2 {
+  margin-bottom: 0.25rem;
+}
+
+.g-section .link {
+  color: var(--fg-primary);
+}
+
+.g-figure {
+  display: grid;
+  gap: 0.875rem;
+  margin: 0.75rem 0;
+}
+
+.g-figure figcaption {
+  max-width: 64ch;
+  color: var(--fg-tertiary);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+/* Points: each a short heading and its line, under a rule, in columns while there's room. */
+.g-points {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1.75rem clamp(1.5rem, 3vw, 2.25rem);
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.g-points li {
+  display: grid;
+  align-content: start;
+  gap: 0.375rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line-strong);
+}
+
+.g-points h3 {
+  margin: 0;
+  color: var(--fg-primary);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.g-points p {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+/* A picture beside its points. */
+.g-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 17rem);
+  gap: 2rem clamp(2rem, 4vw, 3.5rem);
+  align-items: start;
+  margin-top: 0.5rem;
+}
+
+.g-split .g-points {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  margin: 0;
+}
+
+.g-split .g-figure {
+  margin: 0;
+}
+
+/* A harness, by its mark and name, in a row of them. */
+.g-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.g-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3125rem 0.75rem 0.3125rem 0.3125rem;
+  border-radius: 0.625rem;
+  background: var(--surface-raised);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.06),
+    inset 0 0 0 1px var(--line-subtle);
+  color: var(--fg-primary);
+  font-size: 0.875rem;
+  font-weight: 520;
+}
+
+.g-chips code {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--fg-tertiary);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+/* Failover: one harness stops, another picks the thread up, and what goes with it. */
+.handoff {
+  display: grid;
+  gap: 1.25rem;
+  margin-top: 0.5rem;
+  padding: 1.5rem;
+}
+
+.handoff-route {
+  display: grid;
+  grid-template-columns: auto minmax(2rem, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+}
+
+.handoff-agent {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.handoff-agent b {
+  display: block;
+  color: var(--fg-primary);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.handoff-agent small {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--fg-tertiary);
+  font-size: 0.8125rem;
+}
+
+.handoff-agent small::before {
+  content: "";
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-radius: 50%;
+  background: var(--status-attention-text);
+}
+
+.handoff-agent[data-on] small::before {
+  background: var(--status-success-text);
+}
+
+.handoff-wire {
+  position: relative;
+  height: 1px;
+  background: linear-gradient(to right, var(--line-strong), var(--accent));
+}
+
+.handoff-wire::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  top: 50%;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-top: 1px solid var(--accent);
+  border-right: 1px solid var(--accent);
+  translate: 0 -50%;
+  rotate: 45deg;
+}
+
+.handoff-carry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin: 0;
+  padding: 1.125rem 0 0;
+  border-top: 1px solid var(--line-subtle);
+  list-style: none;
+  color: var(--fg-primary);
+  font-size: 0.875rem;
+}
+
+.handoff-carry li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.handoff-carry svg,
+.compare-col svg {
+  flex: none;
+  width: 0.9375rem;
+  height: 0.9375rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.handoff-carry svg {
+  color: var(--accent-text);
+}
+
+.handoff-label {
+  color: var(--fg-tertiary);
+}
+
+/* Side by side: the way it's usually done, and Cerium's. */
+.compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 0.5rem;
+  overflow: hidden;
+}
+
+.compare-col {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  padding: 1.5rem;
+}
+
+.compare-col + .compare-col {
+  border-left: 1px solid var(--line-subtle);
+  background: radial-gradient(
+    100% 80% at 100% 0%,
+    color-mix(in oklab, var(--accent) 10%, transparent),
+    transparent 70%
+  );
+}
+
+.compare-col h3 {
+  margin: 0;
+  color: var(--fg-primary);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.compare-col ul {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.compare-col li {
+  display: flex;
+  gap: 0.625rem;
+}
+
+.compare-col svg {
+  margin-top: 0.25rem;
+  color: var(--fg-tertiary);
+}
+
+.compare-col + .compare-col li {
+  color: var(--fg-primary);
+}
+
+.compare-col + .compare-col svg {
+  color: var(--accent-text);
+}
+
+/* A table of harnesses, each led by its mark. */
+.g-table-wrap {
+  margin-top: 0.5rem;
+  overflow-x: auto;
+}
+
+.g-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+
+.g-table th,
+.g-table td {
+  padding: 0.8125rem 1.25rem;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.g-table thead th {
+  padding-block: 0.875rem;
+  border-bottom: 1px solid var(--line-subtle);
+  color: var(--fg-tertiary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.g-table tbody tr + tr > * {
+  border-top: 1px solid var(--line-subtle);
+}
+
+.g-table tbody th {
+  color: var(--fg-primary);
+  font-weight: 560;
+}
+
+.g-table tbody th > span {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.g-table td {
+  color: var(--fg-secondary);
+}
+
+/* Where it runs: three panes, one per surface. */
+.surfaces {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.surface {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  gap: 0.5rem;
+  padding: 1.375rem;
+}
+
+.surface-marks {
+  display: flex;
+  gap: 0.625rem;
+  height: 1.125rem;
+  margin-bottom: 0.625rem;
+  color: var(--fg-tertiary);
+}
+
+.surface-marks svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.surface h3 {
+  margin: 0;
+  color: var(--fg-primary);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.surface p {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.surface .link {
+  color: var(--fg-primary);
+}
+
+/* Getting it running: the home page's install box, each way a step of its own. */
+.g-run {
+  margin-top: 0.5rem;
+  overflow: hidden;
+}
+
+.g-run-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 1rem 1.25rem;
+  border-top: 1px solid var(--line-subtle);
+}
+
+.g-run-foot .quiet {
+  margin-left: auto;
+  color: var(--fg-tertiary);
+  font-size: 0.8125rem;
+  transition: color 150ms;
+}
+
+.g-run-foot .quiet:hover {
+  color: var(--fg-primary);
+}
+
+/* The guide after this one, a single row at the foot of the reading column. */
+.g-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1.375rem 1.5rem;
+  transition:
+    border-color 200ms var(--ease-out),
+    background-color 700ms var(--ease-out);
+}
+
+.g-next:hover {
+  border-color: var(--line-strong);
+}
+
+.g-next span {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.g-next small {
+  color: var(--fg-tertiary);
+  font-size: 0.8125rem;
+}
+
+.g-next b {
+  color: var(--fg-primary);
+  font-family: var(--font-display);
+  font-size-adjust: none;
+  font-size: 1.25rem;
+  font-stretch: 110%;
+  font-weight: 440;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.g-next svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--fg-secondary);
+  transition: translate 200ms var(--ease-out);
+}
+
+.g-next:hover svg {
+  translate: 0.25rem 0;
+}
+
+/* ── Narrow: the map steps aside and everything takes one column. ── */
+
+@media (max-width: 1020px) {
+  .surfaces {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .g-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .g-toc {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .g-split,
+  .compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .g-split .g-figure {
+    max-width: 17rem;
+  }
+  .compare-col + .compare-col {
+    border-left: 0;
+    border-top: 1px solid var(--line-subtle);
+  }
+  .handoff {
+    padding: 1.125rem;
+  }
+  .handoff-route {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+  }
+  .handoff-wire {
+    width: 1px;
+    height: 1.5rem;
+    margin-left: 0.9375rem;
+    background: linear-gradient(to bottom, var(--line-strong), var(--accent));
+  }
+  .handoff-wire::after {
+    top: auto;
+    right: auto;
+    bottom: -1px;
+    left: 50%;
+    translate: -50% 0;
+    rotate: 135deg;
+  }
+  .guide-cover {
+    padding: 1.25rem 0 0 1.25rem;
+  }
+  .guide-card-body {
+    padding: 1.25rem;
+  }
+  .g-run-foot .button {
+    flex: 1 1 auto;
+  }
+  .g-run-foot .quiet {
+    margin-left: 0;
+  }
 }
