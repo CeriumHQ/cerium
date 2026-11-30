@@ -6,7 +6,7 @@
     <title>Remote access | Drive Cerium from your phone or any browser</title>
     <meta
       name="description"
-      content="Steer coding agents on your desktop or a headless server from your phone or any browser: answer questions, approve tool calls, review diffs, and run shell commands. Your host runs the agents and syncs thread history to your account."
+      content="Steer coding agents on your desktop or server from your phone or any browser — answer questions, approve edits, review diffs, and run commands."
     />
     <meta name="theme-color" content="#1b1a18" />
     <meta property="og:type" content="website" />
@@ -14,7 +14,7 @@
     <meta property="og:title" content="Remote access | Drive Cerium from your phone or any browser" />
     <meta
       property="og:description"
-      content="Answer agents, approve tool calls, review cross-lab diffs, and use a real terminal from your phone, with agents running on your own machine and thread history synced through the relay."
+      content="Steer coding agents on your desktop or server from your phone or any browser — answer questions, approve edits, review diffs, and run commands."
     />
     <meta property="og:site_name" content="Cerium" />
     <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
@@ -28,7 +28,7 @@
     <meta name="twitter:title" content="Remote access | Drive Cerium from your phone or any browser" />
     <meta
       name="twitter:description"
-      content="Answer agents, approve tool calls, review cross-lab diffs, and use a real terminal from your phone, with agents running on your own machine and thread history synced through the relay."
+      content="Steer coding agents on your desktop or server from your phone or any browser — answer questions, approve edits, review diffs, and run commands."
     />
     <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -62,14 +62,12 @@
       <!-- What it is, and the thing itself on a phone. -->
       <section class="r-hero wrap" aria-labelledby="hero-title">
         <div class="r-hero-copy">
-          <p class="r-kicker"><span class="r-live" aria-hidden="true"></span>Remote access</p>
           <h1 class="display r-hero-title" id="hero-title">
             <span>Steer your agents</span> <span>from your phone.</span>
           </h1>
           <p class="lede">
-            Open Cerium in any browser to drive the desktop app or a headless server. Answer questions,
-            approve tool calls, review diffs, and run shell commands. The agents use the repos and provider
-            logins on your host.
+            Answer questions, approve edits, review diffs, and run commands on your desktop or server from any
+            browser.
           </p>
           <div class="r-actions">
             <a class="button button-solid" href="/app/">
@@ -81,9 +79,7 @@
               <span>Set up a machine</span>
             </a>
           </div>
-          <p class="r-fact">
-            Installs as an app from Safari, Chrome, or Edge. Free and open source under Apache 2.0.
-          </p>
+          <p class="r-fact">Installable web app. Free and open source.</p>
         </div>
 
         <div class="r-hero-device">
@@ -152,139 +148,59 @@
         </div>
       </section>
 
-      <!-- Where the work happens, and what crosses the wire. -->
+      <!-- Where the work happens, and the two wires between. -->
       <section class="band" id="how" aria-labelledby="how-title">
         <div class="wrap">
           <div class="head">
-            <h2 class="title" id="how-title">Where your thread goes</h2>
+            <h2 class="title" id="how-title">How it connects</h2>
             <p class="lede">
-              Your host runs the agents. When you sign it in, the relay stores a copy of its conversations so
-              you can read them even while the host is offline.
+              Agents run on your hardware using your repos and provider logins. No open ports or VPN required.
             </p>
           </div>
 
-          <figure class="tunnel pane">
-            <ol class="tunnel-flow">
-              <li class="tunnel-node">
-                <span class="tunnel-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <rect x="2" y="3" width="20" height="14" rx="2" />
-                    <path d="M8 21h8M12 17v4" />
-                  </svg>
-                </span>
-                <p class="tunnel-tier">Your machine or server</p>
-                <h3 class="tunnel-name">Desktop app or <code>cerium-host</code></h3>
-                <ul class="tunnel-bits">
-                  <li>Repos and git worktrees</li>
-                  <li>Harnesses and their logins</li>
-                  <li>SQLite event log</li>
-                </ul>
-              </li>
-              <li class="tunnel-wire" aria-hidden="true"><span>dials out over TLS</span><i></i></li>
-              <li class="tunnel-node">
-                <span class="tunnel-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <path
-                      d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
-                    />
-                  </svg>
-                </span>
-                <p class="tunnel-tier">Relay</p>
-                <h3 class="tunnel-name">TLS to each device</h3>
-                <ul class="tunnel-bits">
-                  <li>Routes calls to the right machine</li>
-                  <li>Stores threads, drafts, and tasks</li>
-                  <li>Sends push alerts</li>
-                </ul>
-              </li>
-              <li class="tunnel-wire" aria-hidden="true"><span>HTTPS and WebSocket</span><i></i></li>
-              <li class="tunnel-node">
-                <span class="tunnel-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <rect x="5" y="2" width="14" height="20" rx="2.5" />
-                    <path d="M11 18h2" />
-                  </svg>
-                </span>
-                <p class="tunnel-tier">Phone or browser</p>
-                <h3 class="tunnel-name">The web app at <code>/app/</code></h3>
-                <ul class="tunnel-bits">
-                  <li>Live transcripts and approvals</li>
-                  <li>Diffs, review, and terminals</li>
-                  <li>Installable, with push alerts</li>
-                </ul>
-              </li>
-            </ol>
-            <figcaption class="tunnel-ledger">
-              <dl>
-                <div>
-                  <dt>What the relay can read</dt>
-                  <dd>
-                    Synced messages and tool results can include source code and diffs. Live file and terminal
-                    traffic also passes through the relay.
-                  </dd>
-                </div>
-                <div>
-                  <dt>No port to open</dt>
-                  <dd>The machine connects out to the relay. No static IP, VPN, or SSH tunnel.</dd>
-                </div>
-                <div>
-                  <dt>Model traffic goes direct</dt>
-                  <dd>Each harness talks to its own provider. Nothing is proxied or marked up.</dd>
-                </div>
-              </dl>
-            </figcaption>
-          </figure>
+          <ol class="route" aria-label="From your machine to your phone">
+            <li class="route-node">
+              <span class="route-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <rect x="2" y="3" width="20" height="14" rx="2" />
+                  <path d="M8 21h8M12 17v4" />
+                </svg>
+              </span>
+              <h3 class="route-name">Your machine</h3>
+              <p class="route-sub">Desktop app or CLI</p>
+              <p class="route-text">Runs agents on your repos and logins</p>
+            </li>
+            <li class="route-wire"><span>Outbound TLS</span><i aria-hidden="true"></i></li>
+            <li class="route-node route-relay">
+              <span class="route-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <path
+                    d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
+                  />
+                </svg>
+              </span>
+              <h3 class="route-name">Relay</h3>
+              <p class="route-text">Routes sessions, syncs history, sends alerts</p>
+            </li>
+            <li class="route-wire"><span>HTTPS &amp; WebSocket</span><i aria-hidden="true"></i></li>
+            <li class="route-node">
+              <span class="route-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24">
+                  <rect x="5" y="2" width="14" height="20" rx="2.5" />
+                  <path d="M11 18h2" />
+                </svg>
+              </span>
+              <h3 class="route-name">Phone or browser</h3>
+              <p class="route-sub"><a class="link" href="/app/">cerium.nonlooped.xyz/app</a></p>
+              <p class="route-text">Threads, approvals, diffs, and terminal</p>
+            </li>
+          </ol>
         </div>
       </section>
 
-      <!-- What the phone is actually good for, with the review as it looks there. -->
+      <!-- What the phone is good for, beside the review as it looks there. -->
       <section class="band" id="phone" aria-labelledby="phone-title">
         <div class="wrap r-split">
-          <div class="r-split-copy">
-            <div class="r-split-head">
-              <h2 class="title" id="phone-title">Built for a phone, not shrunk onto one</h2>
-              <p class="lede">The parts of the app you reach for away from the desk, reworked for touch.</p>
-            </div>
-            <ul class="caps">
-              <li>
-                <h3>Needs you, on the lock screen</h3>
-                <p>
-                  Your phone buzzes when an agent asks a question, hits an approval prompt, or finishes. While
-                  you're at the desktop it stays quiet; lock the screen or walk away and alerts move to your
-                  phone.
-                </p>
-              </li>
-              <li>
-                <h3>Replies that wait for signal</h3>
-                <p>
-                  Answer on a flight or in a dead zone. Messages queue on the phone and send in order the
-                  moment the connection is back.
-                </p>
-              </li>
-              <li>
-                <h3>Diffs and a shell sized for a thumb</h3>
-                <p>
-                  Diffs wrap to the screen, with hunk-to-hunk navigation and review findings inline. The
-                  terminal adds the keys a phone keyboard lacks:
-                </p>
-                <p
-                  class="keys"
-                  aria-label="Terminal key bar: escape, tab, control, control-C, and arrow keys"
-                >
-                  <kbd>esc</kbd><kbd>tab</kbd><kbd data-latched>ctrl</kbd><kbd>^C</kbd><kbd>←</kbd><kbd>↑</kbd
-                  ><kbd>↓</kbd><kbd>→</kbd>
-                </p>
-              </li>
-              <li>
-                <h3>Every machine from one tab</h3>
-                <p>
-                  Switch between your laptop, the Mac mini at home, and a Linux VPS without signing in again.
-                  Keep a machine awake while agents work, and apply host updates from wherever you are.
-                </p>
-              </li>
-            </ul>
-          </div>
-
           <figure class="r-review">
             <div class="phone phone-card">
               <div class="phone-screen">
@@ -300,10 +216,49 @@
               </div>
             </div>
             <figcaption>
-              Codex reviewing a patch Claude wrote. Each finding quotes its lines and goes back to the agent
-              in one tap.
+              Codex reviewing Claude's patch — tap any finding to send it straight back.
             </figcaption>
           </figure>
+
+          <div class="r-split-copy">
+            <div class="r-split-head">
+              <h2 class="title" id="phone-title">Built for a phone, not shrunk onto one</h2>
+              <p class="lede">Everything you need away from your desk, designed for touch.</p>
+            </div>
+            <ul class="caps">
+              <li>
+                <h3>Lock-screen alerts</h3>
+                <p>
+                  Buzzes when an agent asks a question, needs approval, or finishes — quiet while you're at
+                  your desk.
+                </p>
+              </li>
+              <li>
+                <h3>Offline queue</h3>
+                <p>
+                  Reply on a flight or in a dead zone. Messages send in order the moment you're back online.
+                </p>
+              </li>
+              <li>
+                <h3>Mobile diffs &amp; terminal</h3>
+                <p>
+                  Wrapped diffs with one-tap review actions, plus a terminal bar with the keys phone keyboards
+                  miss:
+                </p>
+                <p
+                  class="keys"
+                  aria-label="Terminal key bar: escape, tab, control, control-C, and arrow keys"
+                >
+                  <kbd>esc</kbd><kbd>tab</kbd><kbd data-latched>ctrl</kbd><kbd>^C</kbd><kbd>←</kbd><kbd>↑</kbd
+                  ><kbd>↓</kbd><kbd>→</kbd>
+                </p>
+              </li>
+              <li>
+                <h3>All your machines in one place</h3>
+                <p>Switch between your laptop, home box, and cloud servers without signing in again.</p>
+              </li>
+            </ul>
+          </div>
         </div>
       </section>
 
@@ -313,16 +268,14 @@
           <div class="head">
             <h2 class="title" id="setup-title">Set up a machine</h2>
             <p class="lede">
-              Anything that runs the desktop app or <code>cerium-host</code> can be driven remotely. Sign it
-              in once, then open the web app on your phone with the same account.
+              Sign in on your desktop or server, then open the web app with the same account.
             </p>
           </div>
 
           <div class="paths">
             <article class="path pane" aria-labelledby="path-desktop">
               <header class="path-head">
-                <p class="path-tag">Path A</p>
-                <h3 class="subtitle" id="path-desktop">From the desktop app</h3>
+                <h3 class="subtitle" id="path-desktop">Desktop app</h3>
                 <p class="path-marks" aria-label="Windows, macOS, and Linux">
                   <svg aria-hidden="true"><use href="/icons.svg#mark-windows" /></svg>
                   <svg aria-hidden="true"><use href="/icons.svg#mark-apple" /></svg>
@@ -331,42 +284,32 @@
               </header>
               <ol class="steps">
                 <li>
-                  <span><b>Install Cerium</b> on Windows, macOS, or Linux and open a project.</span>
+                  <h4>Install Cerium</h4>
+                  <p>Download for Windows, macOS, or Linux.</p>
                 </li>
                 <li>
-                  <span
-                    ><b>Sign in</b> from <kbd>Settings</kbd> → <kbd>Account</kbd>. The machine shows up in
-                    your account right away.</span
-                  >
+                  <h4>Sign in</h4>
+                  <p>Open <kbd>Settings</kbd> → <kbd>Account</kbd>.</p>
                 </li>
                 <li>
-                  <span
-                    ><b>Open <a class="link" href="/app/">cerium.nonlooped.xyz/app</a></b> on your phone and
-                    sign in with the same account.</span
-                  >
-                </li>
-                <li>
-                  <span
-                    ><b>Add to Home Screen</b> for push alerts and a full-screen app with no browser
-                    bars.</span
-                  >
+                  <h4>Open on your phone</h4>
+                  <p>
+                    Visit <a class="link" href="/app/">cerium.nonlooped.xyz/app</a> and add it to your Home
+                    Screen.
+                  </p>
                 </li>
               </ol>
               <footer class="path-foot">
                 <a class="button button-glass" href="/downloads/">
                   <svg aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
-                  <span>Download the desktop app</span>
+                  <span>Download Cerium</span>
                 </a>
               </footer>
             </article>
 
             <article class="path pane host-box" aria-labelledby="path-host" data-host-install>
               <header class="path-head">
-                <p class="path-tag">Path B</p>
-                <h3 class="subtitle" id="path-host">On a headless server</h3>
-                <p class="path-sub">A VPS, home server, or spare workstation that's always on.</p>
-              </header>
-              <div class="host-bar">
+                <h3 class="subtitle" id="path-host">Headless server</h3>
                 <div class="host-tabs" role="tablist" aria-label="Operating system" data-tabs="host">
                   <button
                     type="button"
@@ -377,9 +320,10 @@
                     aria-selected="true"
                     data-tab="unix"
                     data-host-prompt="$"
+                    data-host-note="x64 &amp; ARM64"
                     data-host-command="curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh"
                   >
-                    Linux &amp; macOS
+                    macOS &amp; Linux
                   </button>
                   <button
                     type="button"
@@ -391,122 +335,54 @@
                     tabindex="-1"
                     data-tab="windows"
                     data-host-prompt=">"
+                    data-host-note="PowerShell"
                     data-host-command="irm https://cerium.nonlooped.xyz/install.ps1 | iex"
                   >
                     Windows
                   </button>
                 </div>
-                <span class="host-runtime">x64 &amp; ARM64, Node 24 included</span>
-              </div>
-              <div class="host-step" id="host-install" role="tabpanel" aria-labelledby="tab-unix">
-                <p class="host-label">1. Install</p>
-                <div class="host-cmd">
-                  <span class="host-line">
-                    <span class="host-prompt" aria-hidden="true" data-host-prompt-out>$</span>
-                    <code data-host-cmd-out>curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh</code>
-                  </span>
-                  <button
-                    type="button"
-                    class="copy-button"
-                    data-copy="curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh"
-                    data-host-copy
-                    aria-label="Copy install command"
-                  >
-                    Copy
-                  </button>
-                </div>
-              </div>
-              <div class="host-step">
-                <p class="host-label">2. Sign in and start the background service</p>
-                <div class="host-cmd host-cmd-multi">
-                  <pre><code>cerium-host login
+              </header>
+              <ol class="steps">
+                <li id="host-install" role="tabpanel" aria-labelledby="tab-unix">
+                  <h4>Install <span class="step-note" data-host-note-out>x64 &amp; ARM64</span></h4>
+                  <div class="host-cmd">
+                    <span class="host-line">
+                      <span class="host-prompt" aria-hidden="true" data-host-prompt-out>$</span>
+                      <code data-host-cmd-out>curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh</code>
+                    </span>
+                    <button
+                      type="button"
+                      class="copy-button"
+                      data-copy="curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh"
+                      data-host-copy
+                      aria-label="Copy install command"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                </li>
+                <li>
+                  <h4>Sign in &amp; start service</h4>
+                  <div class="host-cmd host-cmd-multi">
+                    <pre><code>cerium-host login
 cerium-host service install</code></pre>
-                  <button
-                    type="button"
-                    class="copy-button"
-                    data-copy="cerium-host login&#10;cerium-host service install"
-                    aria-label="Copy sign-in and service commands"
-                  >
-                    Copy
-                  </button>
-                </div>
-                <p class="path-note">
-                  Over SSH, <code>login</code> prints a link and code to finish on another device. The service
-                  starts at boot as a systemd unit, LaunchAgent, or scheduled task.
-                </p>
-              </div>
-              <div class="host-step path-local">
-                <p class="host-label">No account? Use it on the machine itself</p>
-                <div class="host-cmd">
-                  <span class="host-line">
-                    <span class="host-prompt" aria-hidden="true">$</span>
-                    <code>cerium-host ui</code>
-                  </span>
-                  <button
-                    type="button"
-                    class="copy-button"
-                    data-copy="cerium-host ui"
-                    aria-label="Copy local browser command"
-                  >
-                    Copy
-                  </button>
-                </div>
-                <p class="path-note">
-                  Serves the full app on <code>127.0.0.1</code> in your own browser, signed out.
-                </p>
-              </div>
-              <footer class="host-foot">
-                <span class="host-note"
-                  >Verified with SHA-256. Pass <code>--nightly</code> for main builds.</span
-                >
-                <span class="host-links">
-                  <a class="link" href="/downloads/#headless">All install options</a>
-                  <a class="link" href="https://github.com/CeriumHQ/cerium/blob/main/apps/cli/README.md"
-                    >CLI docs</a
-                  >
-                </span>
+                    <button
+                      type="button"
+                      class="copy-button"
+                      data-copy="cerium-host login&#10;cerium-host service install"
+                      aria-label="Copy sign-in and service commands"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                </li>
+              </ol>
+              <footer class="path-foot path-links">
+                <a href="/downloads/#headless">All install options</a>
+                <a href="https://github.com/CeriumHQ/cerium/blob/main/apps/cli/README.md">CLI docs</a>
               </footer>
             </article>
           </div>
-        </div>
-      </section>
-
-      <!-- What signing in does and doesn't mean. -->
-      <section class="band r-close" aria-labelledby="close-title">
-        <div class="wrap r-close-inner">
-          <div class="r-close-copy">
-            <h2 class="title" id="close-title">Use Cerium with or without sync</h2>
-            <p class="lede">
-              Use Cerium locally without an account, or sign in to sync your threads and control the host from
-              another device.
-            </p>
-            <div class="r-actions">
-              <a class="button button-solid" href="/app/">
-                <svg aria-hidden="true"><use href="/icons.svg#mark-cerium" /></svg>
-                <span>Open web app</span>
-              </a>
-              <a class="button button-glass" href="/privacy/">Read the privacy policy</a>
-            </div>
-          </div>
-          <dl class="facts">
-            <div>
-              <dt>No telemetry</dt>
-              <dd>
-                No usage analytics, in the app or the web app. Scrubbed crash reports can be turned off.
-              </dd>
-            </div>
-            <div>
-              <dt>Direct to providers</dt>
-              <dd>Harnesses use their own logins and make model requests directly to their providers.</dd>
-            </div>
-            <div>
-              <dt>Open source</dt>
-              <dd>
-                The app, host, and relay are all
-                <a class="link" href="https://github.com/CeriumHQ/cerium">on GitHub</a> under Apache 2.0.
-              </dd>
-            </div>
-          </dl>
         </div>
       </section>
     </main>

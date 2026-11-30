@@ -74,12 +74,14 @@ if (hosts && hostBox) {
   const panel = hostBox.querySelector<HTMLElement>('[role="tabpanel"]');
   const promptOut = hostBox.querySelector<HTMLElement>("[data-host-prompt-out]");
   const cmdOut = hostBox.querySelector<HTMLElement>("[data-host-cmd-out]");
+  const noteOut = hostBox.querySelector<HTMLElement>("[data-host-note-out]");
   const copy = hostBox.querySelector<HTMLButtonElement>("[data-host-copy]");
   const select = bindTabs(hosts, (tab) => {
     const command = tab.dataset["hostCommand"] ?? "";
     panel?.setAttribute("aria-labelledby", tab.id);
     if (promptOut) promptOut.textContent = tab.dataset["hostPrompt"] ?? "$";
     if (cmdOut) cmdOut.textContent = command;
+    if (noteOut) noteOut.textContent = tab.dataset["hostNote"] ?? "";
     if (copy) {
       copy.dataset["copy"] = command;
       copy.textContent = "Copy";
