@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { defineConfig } from "vite-plus";
 
-// Cerium's website: the home page, /downloads/, /remote/, and /privacy/, static, built to dist/.
+// Cerium's website: the home page, /downloads/, /remote/, /guides/*, and /privacy/, static, built to dist/.
 // Its own port keeps it clear of the UI's dev server.
 export default defineConfig({
   build: {
@@ -15,6 +15,8 @@ export default defineConfig({
         downloads: join(import.meta.dirname, "downloads", "index.html"),
         remote: join(import.meta.dirname, "remote", "index.html"),
         privacy: join(import.meta.dirname, "privacy", "index.html"),
+        guideClaudeCodex: join(import.meta.dirname, "guides", "claude-code-and-codex", "index.html"),
+        guideAde: join(import.meta.dirname, "guides", "multi-agent-ade", "index.html"),
       },
     },
   },

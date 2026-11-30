@@ -1,0 +1,59 @@
+# Cerium
+
+> Open-source Agentic Development Environment (ADE) for Windows, macOS, Linux, local browsers, and phones. Run Claude Code, Codex, Cursor, OpenCode, Muse Code, Antigravity, GitHub Copilot, Grok Build, and Devin together inside one thread on the coding subscriptions you already pay for — with zero proxy and zero API markup.
+
+- Website: https://cerium.nonlooped.xyz/
+- Downloads: https://cerium.nonlooped.xyz/downloads/
+- Remote access: https://cerium.nonlooped.xyz/remote/
+- Guide — Run Claude Code and Codex together: https://cerium.nonlooped.xyz/guides/claude-code-and-codex/
+- Guide — Open-source multi-agent ADE: https://cerium.nonlooped.xyz/guides/multi-agent-ade/
+- Privacy: https://cerium.nonlooped.xyz/privacy/
+- Source code (Apache-2.0): https://github.com/CeriumHQ/cerium
+
+## What makes Cerium different
+
+- **Cross-harness delegation in one thread**: Instead of isolating agents in separate tabs, Cerium injects a local MCP bus so a lead agent (for example Claude Code) can delegate tests to Codex, docs to OpenCode, and read-only reviews to Cursor inside a single conversation, with scoped permissions and live inspectable transcripts.
+- **Cross-lab diff review**: Have a model from another lab review a patch before committing. Findings quote exact diff lines and return to the lead agent in one click.
+- **Mid-task rate-limit failover**: When a provider subscription hits its usage cap mid-refactor, switch harnesses in the same thread without losing conversation history, file edits, or plan.
+- **Interactive HTML artifacts**: Agents render live interactive charts, timelines, and simulators inline. Users adjust controls and send chosen values straight back into the thread.
+- **Automations and CI recovery**: Start threads on schedules, GitHub events, or failing CI checks — pulling failed logs, fixing the break in a fresh git worktree, and pushing the patch.
+- **Git worktrees, PRs, and turn checkpoints**: Durable git worktrees per thread, inline diff staging/commits, GitHub PR and issue workflows, and turn-level checkpoints that rewind conversation and files together.
+- **Terminals, inspectable browser preview, and computer use**: Per-thread terminals, an inspectable browser preview agents can drive, and opt-in cross-harness desktop computer use.
+- **One Hub across every harness**: Manage MCP servers, skills, and shared project instructions in one place, fork threads at any turn, ask private `/btw` side questions, dictate locally with on-device Whisper, and import existing sessions from eight local CLIs.
+- **Desktop app, local browser UI, and 24/7 phone control**: Install the desktop app on Windows 11, macOS (Apple silicon), or Linux (`.deb`, `.rpm`, AppImage), run `npx @cerium/host ui` or `cerium-host ui` in your local browser with no account, or run `cerium-host` as a background service and drive it from your phone.
+
+## Supported local harnesses
+
+Cerium auto-detects locally installed harnesses and never reads your provider tokens or API keys:
+
+- Claude Code (Claude Agent SDK)
+- Codex (`codex app-server`)
+- Cursor (`@cursor/sdk`)
+- OpenCode (`opencode serve`)
+- Muse Code (`muse serve`)
+- Antigravity (Antigravity CLI over ACP)
+- GitHub Copilot (Copilot CLI over JSON-RPC)
+- Grok Build (Grok Build CLI over ACP)
+- Devin (Devin CLI over ACP)
+
+## Quickstart
+
+Try Cerium locally in your browser with no desktop installer and no account:
+
+```sh
+npx @cerium/host ui
+```
+
+Or install the standalone self-contained CLI (bundles Node 24):
+
+```sh
+# Linux & macOS (x64, ARM64)
+curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh
+cerium-host ui
+```
+
+```powershell
+# Windows PowerShell (x64, ARM64)
+irm https://cerium.nonlooped.xyz/install.ps1 | iex
+cerium-host ui
+```

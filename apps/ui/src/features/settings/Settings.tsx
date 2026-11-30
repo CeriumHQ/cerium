@@ -1,5 +1,5 @@
 import { Button } from "@base-ui/react/button";
-import { ChevronRight } from "lucide-react";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ComponentType } from "react";
 
 import { shellBridge } from "../../backend/shell.ts";
@@ -174,6 +174,7 @@ const settingsIndex: ReadonlyArray<{ readonly name: string; readonly category: S
     ["general", "When a limit runs out"],
     ["general", "Send crash reports"],
     ["general", "Welcome tour"],
+    ["general", "GitHub"],
     ["general", "Chromium third-party notices"],
     ["appearance", "Theme"],
     ["appearance", "Light or dark mode"],
@@ -341,7 +342,7 @@ export function SettingsNav({ category, onSelect, active, compact = false }: Set
         />
       </div>
       {needle !== "" ? (
-        <div className="flex flex-col gap-px px-2">
+        <div className="flex flex-1 flex-col gap-px overflow-y-auto px-2">
           {hits.length === 0 ? (
             <p className="px-2 py-1.5 text-meta text-fg-tertiary">No settings match.</p>
           ) : (
@@ -368,7 +369,7 @@ export function SettingsNav({ category, onSelect, active, compact = false }: Set
       <nav
         ref={nav}
         aria-label="Settings"
-        className={`relative isolate flex-col gap-3.5 overflow-y-auto px-2 pb-4 ${needle === "" ? "flex" : "hidden"}`}
+        className={`relative isolate flex-1 flex-col gap-3.5 overflow-y-auto px-2 pb-4 ${needle === "" ? "flex" : "hidden"}`}
       >
         <SlidingHighlight within={nav} active={category} className="rounded-md bg-surface-selected" />
         {groups.map((group) =>
@@ -406,6 +407,17 @@ export function SettingsNav({ category, onSelect, active, compact = false }: Set
           ),
         )}
       </nav>
+      <div className="border-t border-line-subtle px-2 py-2">
+        <a
+          href="https://github.com/CeriumHQ/cerium"
+          target="_blank"
+          rel="noreferrer"
+          className="flex h-7.5 items-center gap-2.5 rounded-md px-2 text-meta text-fg-tertiary transition-colors duration-150 hover:bg-surface-hover hover:text-fg-primary"
+        >
+          <span className="min-w-0 flex-1 truncate">GitHub</span>
+          <ArrowUpRight size={13} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+        </a>
+      </div>
     </div>
   );
 }

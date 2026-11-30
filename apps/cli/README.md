@@ -4,7 +4,22 @@ Run Cerium in your browser on a workstation, home server or VPS. You can also li
 
 ## Install
 
-Install a self-contained build (includes Node 24) on Linux, macOS, or Windows:
+### Run directly with npx (Node 24.11+)
+
+```sh
+npx @cerium/host ui
+```
+
+Or install globally:
+
+```sh
+npm install -g @cerium/host
+cerium-host ui
+```
+
+### Standalone installer (bundles Node 24)
+
+Install a self-contained build on Linux, macOS, or Windows with no Node prerequisite:
 
 ```sh
 # Linux & macOS (x64, ARM64)

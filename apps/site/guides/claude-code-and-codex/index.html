@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en" data-palette="cerium" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Run Claude Code and Codex Together in One Thread — Cerium</title>
+    <meta
+      name="description"
+      content="Let Claude Code delegate tests to Codex, docs to OpenCode, and diff reviews to Cursor inside a single local thread—with cross-lab diff review, mid-task rate-limit failover, and zero API markup."
+    />
+    <meta name="theme-color" content="#1b1a18" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://cerium.nonlooped.xyz/guides/claude-code-and-codex/" />
+    <meta property="og:title" content="Run Claude Code and Codex Together in One Thread — Cerium" />
+    <meta
+      property="og:description"
+      content="Delegate across Claude Code, Codex, Cursor, OpenCode, and five more local harnesses inside one thread, review diffs with a rival model, and fail over when limits hit."
+    />
+    <meta property="og:site_name" content="Cerium" />
+    <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Run Claude Code and Codex Together in One Thread — Cerium" />
+    <meta
+      name="twitter:description"
+      content="Delegate across Claude Code, Codex, Cursor, OpenCode, and five more local harnesses inside one thread—on the subscriptions you already pay for."
+    />
+    <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href="https://cerium.nonlooped.xyz/guides/claude-code-and-codex/" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": "Run Claude Code and Codex Together in One Thread",
+        "description": "How Cerium connects Claude Code, Codex, Cursor, OpenCode, and five more local coding agents over an injected local MCP bus with cross-lab diff review and mid-task rate-limit failover.",
+        "url": "https://cerium.nonlooped.xyz/guides/claude-code-and-codex/",
+        "image": "https://cerium.nonlooped.xyz/og.jpg",
+        "dateModified": "2026-11-30",
+        "publisher": {
+          "@type": "Organization",
+          "name": "Cerium",
+          "url": "https://cerium.nonlooped.xyz/"
+        }
+      }
+    </script>
+    <script>
+      try {
+        const saved = localStorage.getItem("cerium-site:palette");
+        if (saved) document.documentElement.dataset.palette = saved;
+      } catch {}
+    </script>
+    <script type="module" src="/src/guide.ts"></script>
+  </head>
+  <body>
+    <header class="bar" data-bar>
+      <a class="brand" href="/" aria-label="Cerium home">
+        <svg aria-hidden="true"><use href="/icons.svg#mark-cerium" /></svg>
+        <span>cerium</span>
+      </a>
+      <nav aria-label="Site">
+        <a class="hide-narrow" href="/#thread">How it works</a>
+        <a class="hide-narrow" href="/#harnesses">Harnesses</a>
+        <a class="hide-narrow" href="/guides/multi-agent-ade/">ADE overview</a>
+        <a href="/remote/">Remote</a>
+        <a class="hide-narrow" href="https://github.com/CeriumHQ/cerium">GitHub</a>
+        <a class="button button-solid" href="/downloads/">Download</a>
+      </nav>
+    </header>
+
+    <main class="policy wrap">
+      <aside class="policy-side">
+        <p class="policy-kicker">Guide</p>
+        <h1 class="display policy-title policy-title-guide">Claude Code + Codex in one thread</h1>
+        <p class="policy-date">Updated November 30, 2026</p>
+        <nav class="policy-toc" aria-label="On this page">
+          <a href="#delegation">Cross-harness delegation</a>
+          <a href="#review">Cross-lab diff review</a>
+          <a href="#failover">Mid-task rate-limit failover</a>
+          <a href="#subscriptions">Existing subscriptions, zero markup</a>
+          <a href="#try">Try it in ten seconds</a>
+        </nav>
+      </aside>
+
+      <article class="policy-body">
+        <p class="policy-lead">
+          Most multi-agent apps put Claude Code and Codex in separate tabs and leave you copying context
+          between them. Cerium connects your local coding harnesses over an injected local MCP bus so they
+          collaborate inside a single thread.
+        </p>
+
+        <figure class="guide-shot">
+          <img
+            src="/src/media/app/thread-cerium.webp"
+            width="2880"
+            height="1920"
+            alt="A Cerium thread where a Claude Code lead delegates tests to Codex, docs to OpenCode, and a read-only timing review to Cursor in one conversation."
+          />
+        </figure>
+
+        <h2 id="delegation">Cross-harness delegation in one thread</h2>
+        <p>
+          In Cerium, one lead agent owns your task and splits work across whichever local harnesses you are
+          signed into. You can ask Claude Code to build a feature while spawning Codex for tests, OpenCode for
+          documentation, and Cursor for a read-only code review—all inside the same thread.
+        </p>
+        <ul>
+          <li>
+            <strong>Scoped permissions per helper:</strong> grant write access in an isolated git worktree to
+            one subagent while keeping a reviewer strictly read-only.
+          </li>
+          <li>
+            <strong>Live inspectable transcripts:</strong> every spawned agent's tool calls, commands, and
+            messages stream into the thread and stay stored in local SQLite.
+          </li>
+          <li>
+            <strong>No bespoke agent loop:</strong> Cerium drives each provider's real local CLI/SDK directly
+            and coordinates them through an injected MCP server.
+          </li>
+        </ul>
+
+        <h2 id="review">Cross-lab diff review before you commit</h2>
+        <p>
+          A model reviewing its own patch tends to miss the same edge cases it missed while writing it.
+          Cerium's Review action sends a finished diff to a model from a different lab—for example, pointing
+          Codex at changes Claude Code just wrote.
+        </p>
+        <p>
+          Every finding quotes the exact diff lines and attaches straight to the patch. Click once to hand a
+          finding back to the lead agent to fix, or dismiss it and commit inline.
+        </p>
+
+        <figure class="guide-shot">
+          <img
+            src="/src/media/app/review-cerium.webp"
+            width="1478"
+            height="1089"
+            alt="Codex reviewing a patch written by Claude Code, quoting exact lines of src/queue.ts with one-click Send to agent and Dismiss controls."
+          />
+        </figure>
+
+        <h2 id="failover">Mid-task rate-limit failover without losing state</h2>
+        <p>
+          Hitting Anthropic's session cap halfway through a refactor normally means starting over in another
+          terminal and re-explaining the whole task. In Cerium, switching from Claude Code to Codex, Cursor,
+          OpenCode, GitHub Copilot, or Devin mid-thread carries over your conversation history, working-tree
+          edits, and active plan.
+        </p>
+
+        <h2 id="subscriptions">Your existing subscriptions, zero API markup</h2>
+        <p>
+          Cerium never reads your provider tokens or API keys and never proxies model traffic. Install the
+          CLIs you already pay for (<code>claude</code>, <code>codex</code>, <code>opencode</code>,
+          <code>copilot</code>, <code>devin</code>, and more), sign in with them normally, and Cerium
+          discovers them automatically on Windows, macOS, and Linux.
+        </p>
+
+        <h2 id="try">Try it locally in ten seconds</h2>
+        <p>
+          Launch the full workspace in your local browser with no account and no desktop installer using the
+          headless CLI:
+        </p>
+        <div class="guide-cmd">
+          <code>npx @cerium/host ui</code>
+          <button
+            type="button"
+            class="copy-button"
+            data-copy="npx @cerium/host ui"
+            aria-label="Copy npx command"
+          >
+            Copy
+          </button>
+        </div>
+        <p>
+          Prefer a self-contained binary with Node 24 bundled (Linux &amp; macOS), or native desktop packages
+          for Windows 11, macOS, and Linux?
+        </p>
+        <div class="guide-cmd">
+          <code>curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh &amp;&amp; cerium-host ui</code>
+          <button
+            type="button"
+            class="copy-button"
+            data-copy="curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh && cerium-host ui"
+            aria-label="Copy curl install command"
+          >
+            Copy
+          </button>
+        </div>
+        <div class="guide-actions">
+          <a class="button button-solid" href="/downloads/">Download Cerium</a>
+          <a class="button button-glass" href="/guides/multi-agent-ade/">Read the full ADE overview</a>
+          <a class="button button-glass" href="https://github.com/CeriumHQ/cerium">View on GitHub</a>
+        </div>
+      </article>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot-inner">
+        <div class="foot-about">
+          <a class="brand" href="/" aria-label="Cerium home">
+            <svg aria-hidden="true"><use href="/icons.svg#mark-cerium" /></svg>
+            <span>cerium</span>
+          </a>
+          <p>
+            Cerium is an independent project, not affiliated with or endorsed by Anthropic, OpenAI, Meta,
+            Anysphere, Anomaly, Google, GitHub, xAI, or Cognition.
+          </p>
+        </div>
+        <nav class="foot-links" aria-label="Footer">
+          <div>
+            <h2>Product</h2>
+            <ul>
+              <li><a href="/downloads/">Downloads</a></li>
+              <li><a href="/downloads/#headless">Browser UI &amp; CLI</a></li>
+              <li><a href="/remote/">Remote access</a></li>
+              <li><a href="/app/">Open web app</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/CHANGELOG.md">Changelog</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Guides</h2>
+            <ul>
+              <li>
+                <a href="/guides/claude-code-and-codex/" aria-current="page">Claude Code + Codex</a>
+              </li>
+              <li><a href="/guides/multi-agent-ade/">Multi-agent ADE</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Source</h2>
+            <ul>
+              <li><a href="https://github.com/CeriumHQ/cerium">GitHub</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/LICENSE">Apache 2.0 license</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/SECURITY.md">Security</a></li>
+              <li><a href="/privacy/">Privacy</a></li>
+            </ul>
+          </div>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

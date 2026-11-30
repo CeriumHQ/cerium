@@ -2,8 +2,34 @@
   "name": "@cerium/host",
   "version": "0.0.0",
   "private": false,
-  "description": "Run a Cerium host without the desktop app",
+  "description": "Local browser UI and headless host CLI for Cerium — run Claude Code, Codex, Cursor, OpenCode, Copilot, Devin, and more in one thread",
+  "keywords": [
+    "acp",
+    "ade",
+    "agent-orchestrator",
+    "agentic-development-environment",
+    "ai-agents",
+    "cerium",
+    "claude-code",
+    "codex",
+    "coding-agents",
+    "cursor",
+    "devin",
+    "github-copilot",
+    "mcp",
+    "multi-agent",
+    "opencode"
+  ],
+  "homepage": "https://cerium.nonlooped.xyz",
+  "bugs": {
+    "url": "https://github.com/CeriumHQ/cerium/issues"
+  },
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CeriumHQ/cerium.git",
+    "directory": "apps/cli"
+  },
   "bin": {
     "cerium-host": "./bin/cerium-host.mjs"
   },
@@ -17,7 +43,8 @@
   ],
   "type": "module",
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
     "build": "vp pack && node scripts/resources.ts",

@@ -1,7 +1,27 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://cerium.nonlooped.xyz/</loc></url>
-  <url><loc>https://cerium.nonlooped.xyz/downloads/</loc></url>
-  <url><loc>https://cerium.nonlooped.xyz/remote/</loc></url>
-  <url><loc>https://cerium.nonlooped.xyz/privacy/</loc></url>
+  <url>
+    <loc>https://cerium.nonlooped.xyz/</loc>
+    <lastmod>2026-11-30</lastmod>
+  </url>
+  <url>
+    <loc>https://cerium.nonlooped.xyz/downloads/</loc>
+    <lastmod>2026-11-30</lastmod>
+  </url>
+  <url>
+    <loc>https://cerium.nonlooped.xyz/remote/</loc>
+    <lastmod>2026-11-30</lastmod>
+  </url>
+  <url>
+    <loc>https://cerium.nonlooped.xyz/guides/claude-code-and-codex/</loc>
+    <lastmod>2026-11-30</lastmod>
+  </url>
+  <url>
+    <loc>https://cerium.nonlooped.xyz/guides/multi-agent-ade/</loc>
+    <lastmod>2026-11-30</lastmod>
+  </url>
+  <url>
+    <loc>https://cerium.nonlooped.xyz/privacy/</loc>
+    <lastmod>2026-11-30</lastmod>
+  </url>
 </urlset>

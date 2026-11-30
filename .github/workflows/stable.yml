@@ -343,45 +343,28 @@ jobs:
   npm:
     name: Publish @cerium/host to npm
     needs: [plan, promote, publish]
-    if: ${{ !cancelled() && (needs.promote.outputs.published == 'true' || needs.publish.outputs.published == 'true') }}
+    if: >-
+      ${{ !cancelled() && !github.event.repository.private && !github.event.repository.fork &&
+      (needs.promote.outputs.published == 'true' || needs.publish.outputs.published == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+      id-token: write
     steps:
-      - id: credentials
-        env:
-          CONFIGURED: ${{ secrets.NPM_TOKEN != '' }}
-        run: |
-          echo "configured=$CONFIGURED" >> "$GITHUB_OUTPUT"
-          if [[ "$CONFIGURED" != true ]]; then
-            echo "::notice::NPM_TOKEN is unset. Skipping publication of @cerium/host."
-          fi
-      - if: steps.credentials.outputs.configured == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.commit }}
           persist-credentials: false
-      - if: steps.credentials.outputs.configured == 'true'
-        uses: ./.github/actions/setup
+      - uses: ./.github/actions/setup
         with:
           filter: "cerium @cerium/ui @cerium/host"
       - name: Stage the public npm package
-        if: steps.credentials.outputs.configured == 'true'
         env:
           CERIUM_VERSION: ${{ needs.plan.outputs.version }}
         run: |
           bun run --cwd apps/ui build:local
           CERIUM_CLI_UI_DIR="$GITHUB_WORKSPACE/apps/ui/dist-local" bun run --cwd apps/cli build:npm
-      - name: Publish the stable version
-        if: steps.credentials.outputs.configured == 'true'
+      - name: Publish with npm Trusted Publishing and provenance
         working-directory: apps/cli/out/npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        # The maintainer configures token authentication for this registry.
-        run: | # zizmor: ignore[use-trusted-publishing]
-          # npm expands the environment variable only when reading this job-local config.
-          export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/cerium-host.npmrc"
-          # shellcheck disable=SC2016
-          printf '%s\n' '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
-          npm publish --access public --ignore-scripts --registry https://registry.npmjs.org
+        run: npm publish --provenance --access public --ignore-scripts --registry https://registry.npmjs.org

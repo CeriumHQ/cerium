@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en" data-palette="cerium" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Open-Source Agentic Development Environment (ADE) for Windows, macOS &amp; Linux — Cerium</title>
+    <meta
+      name="description"
+      content="Cerium is a free, Apache-2.0 Agentic Development Environment (ADE) and local-first GUI for Claude Code, Codex, Cursor, OpenCode, GitHub Copilot, Devin, and three more local coding harnesses."
+    />
+    <meta name="theme-color" content="#1b1a18" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://cerium.nonlooped.xyz/guides/multi-agent-ade/" />
+    <meta
+      property="og:title"
+      content="Open-Source Agentic Development Environment (ADE) for Windows, macOS &amp; Linux — Cerium"
+    />
+    <meta
+      property="og:description"
+      content="Local-first desktop app, browser UI, and 24/7 remote host for orchestrating nine coding agent harnesses with git worktrees, checkpoints, interactive artifacts, and CI recovery."
+    />
+    <meta property="og:site_name" content="Cerium" />
+    <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Open-Source Agentic Development Environment (ADE) — Cerium" />
+    <meta
+      name="twitter:description"
+      content="Free, Apache-2.0 desktop and browser GUI for running Claude Code, Codex, Cursor, OpenCode, GitHub Copilot, Devin, and more together."
+    />
+    <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href="https://cerium.nonlooped.xyz/guides/multi-agent-ade/" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": "Open-Source Agentic Development Environment (ADE) for Windows, macOS & Linux",
+        "description": "Architecture and capabilities of Cerium, an Apache-2.0 local-first Agentic Development Environment supporting nine coding harnesses across desktop, browser, and mobile.",
+        "url": "https://cerium.nonlooped.xyz/guides/multi-agent-ade/",
+        "image": "https://cerium.nonlooped.xyz/og.jpg",
+        "dateModified": "2026-11-30",
+        "publisher": {
+          "@type": "Organization",
+          "name": "Cerium",
+          "url": "https://cerium.nonlooped.xyz/"
+        }
+      }
+    </script>
+    <script>
+      try {
+        const saved = localStorage.getItem("cerium-site:palette");
+        if (saved) document.documentElement.dataset.palette = saved;
+      } catch {}
+    </script>
+    <script type="module" src="/src/guide.ts"></script>
+  </head>
+  <body>
+    <header class="bar" data-bar>
+      <a class="brand" href="/" aria-label="Cerium home">
+        <svg aria-hidden="true"><use href="/icons.svg#mark-cerium" /></svg>
+        <span>cerium</span>
+      </a>
+      <nav aria-label="Site">
+        <a class="hide-narrow" href="/#thread">How it works</a>
+        <a class="hide-narrow" href="/#harnesses">Harnesses</a>
+        <a class="hide-narrow" href="/guides/claude-code-and-codex/">Claude + Codex</a>
+        <a href="/remote/">Remote</a>
+        <a class="hide-narrow" href="https://github.com/CeriumHQ/cerium">GitHub</a>
+        <a class="button button-solid" href="/downloads/">Download</a>
+      </nav>
+    </header>
+
+    <main class="policy wrap">
+      <aside class="policy-side">
+        <p class="policy-kicker">Architecture</p>
+        <h1 class="display policy-title policy-title-guide">A local-first open-source ADE</h1>
+        <p class="policy-date">Updated November 30, 2026</p>
+        <nav class="policy-toc" aria-label="On this page">
+          <a href="#what-is-ade">Beyond tabbed terminals</a>
+          <a href="#harnesses">Nine harnesses, one Hub</a>
+          <a href="#workspace">Worktrees, checkpoints &amp; CI</a>
+          <a href="#everywhere">Desktop, browser &amp; phone</a>
+          <a href="#install">Install options</a>
+        </nav>
+      </aside>
+
+      <article class="policy-body">
+        <p class="policy-lead">
+          An Agentic Development Environment (ADE) treats coding agents—not keystrokes—as the unit of work.
+          Cerium gives you one local-first workspace on Windows 11, macOS, and Linux where nine different
+          coding harnesses share a single event log, MCP bus, diff reviewer, and remote control plane.
+        </p>
+
+        <h2 id="what-is-ade">Beyond tabbed terminal wrappers</h2>
+        <p>
+          Running five CLI agents in split panes solves window placement, not coordination. Every tab still
+          lives in its own silo with separate MCP configs, separate skills, separate git state, and no way to
+          hand work between providers.
+        </p>
+        <p>
+          Cerium normalizes every harness stream into a single append-only local SQLite log and injects a
+          local MCP coordination bus into each session. That unlocks workflows a terminal multiplexer cannot
+          offer: cross-harness delegation in one thread, rival-model diff reviews, mid-task failover, and live
+          interactive HTML artifacts.
+        </p>
+
+        <h2 id="harnesses">Nine harnesses, one Hub</h2>
+        <p>
+          Install whichever CLIs you already use and sign in directly—Cerium auto-detects them and manages MCP
+          servers, skills, and project instructions from one Hub screen.
+        </p>
+        <table class="guide-table">
+          <thead>
+            <tr>
+              <th scope="col">Harness</th>
+              <th scope="col">Transport</th>
+              <th scope="col">Auth</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Claude Code</td>
+              <td>Claude Agent SDK</td>
+              <td><code>claude</code> login</td>
+            </tr>
+            <tr>
+              <td>Codex</td>
+              <td><code>codex app-server</code></td>
+              <td><code>codex login</code></td>
+            </tr>
+            <tr>
+              <td>Cursor</td>
+              <td><code>@cursor/sdk</code></td>
+              <td>Cursor sign-in</td>
+            </tr>
+            <tr>
+              <td>OpenCode</td>
+              <td><code>opencode serve</code></td>
+              <td><code>opencode auth login</code></td>
+            </tr>
+            <tr>
+              <td>Muse Code</td>
+              <td><code>muse serve</code></td>
+              <td><code>muse login</code></td>
+            </tr>
+            <tr>
+              <td>Antigravity</td>
+              <td>ACP (<code>agy acp</code>)</td>
+              <td><code>agy acp --login</code></td>
+            </tr>
+            <tr>
+              <td>GitHub Copilot</td>
+              <td>JSON-RPC</td>
+              <td><code>copilot login</code></td>
+            </tr>
+            <tr>
+              <td>Grok Build</td>
+              <td>ACP</td>
+              <td><code>grok login</code></td>
+            </tr>
+            <tr>
+              <td>Devin</td>
+              <td>ACP (<code>devin acp</code>)</td>
+              <td><code>devin auth login</code></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h2 id="workspace">Worktrees, checkpoints, artifacts &amp; CI recovery</h2>
+        <ul>
+          <li>
+            <strong>Isolated git worktrees:</strong> run parallel threads on the same repo without stashing or
+            trampling uncommitted edits, with inline staging, commits, and PR workflows.
+          </li>
+          <li>
+            <strong>Turn-level checkpoints:</strong> rewind both the conversation and working-tree files
+            together in one click when an agent heads down the wrong path.
+          </li>
+          <li>
+            <strong>Interactive artifacts:</strong> agents draw live HTML charts, timelines, and simulators
+            inline so you can test parameters instead of reading walls of prose.
+          </li>
+          <li>
+            <strong>Automations &amp; CI recovery:</strong> trigger fresh worktree threads on schedules,
+            GitHub events, or failing CI checks—pulling logs, fixing the break, and pushing the patch.
+          </li>
+          <li>
+            <strong>Terminals, browser preview &amp; computer use:</strong> per-thread shells, an inspectable
+            browser preview agents can drive, and opt-in cross-harness desktop computer use.
+          </li>
+        </ul>
+
+        <h2 id="everywhere">Desktop app, local browser UI, or 24/7 headless server</h2>
+        <p>
+          The exact same backend runs inside the native desktop window (Windows 11, Apple silicon macOS, and
+          Linux <code>.deb</code> / <code>.rpm</code> / AppImage) and inside the standalone
+          <code>cerium-host</code> CLI. Open Cerium locally in your browser with zero sign-in via
+          <code>cerium-host ui</code>, or run it 24/7 on a Mac mini, workstation, or VPS and steer it from
+          your <a href="/remote/">phone or any web browser</a> with push alerts, offline queueing, mobile diff
+          review, and a touch terminal.
+        </p>
+
+        <h2 id="install">Install Cerium</h2>
+        <div class="guide-cmd">
+          <code>npx @cerium/host ui</code>
+          <button
+            type="button"
+            class="copy-button"
+            data-copy="npx @cerium/host ui"
+            aria-label="Copy npx command"
+          >
+            Copy
+          </button>
+        </div>
+        <div class="guide-actions">
+          <a class="button button-solid" href="/downloads/">Desktop &amp; CLI downloads</a>
+          <a class="button button-glass" href="/guides/claude-code-and-codex/">Claude Code + Codex guide</a>
+          <a class="button button-glass" href="https://github.com/CeriumHQ/cerium"
+            >Apache-2.0 source on GitHub</a
+          >
+        </div>
+      </article>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot-inner">
+        <div class="foot-about">
+          <a class="brand" href="/" aria-label="Cerium home">
+            <svg aria-hidden="true"><use href="/icons.svg#mark-cerium" /></svg>
+            <span>cerium</span>
+          </a>
+          <p>
+            Cerium is an independent project, not affiliated with or endorsed by Anthropic, OpenAI, Meta,
+            Anysphere, Anomaly, Google, GitHub, xAI, or Cognition.
+          </p>
+        </div>
+        <nav class="foot-links" aria-label="Footer">
+          <div>
+            <h2>Product</h2>
+            <ul>
+              <li><a href="/downloads/">Downloads</a></li>
+              <li><a href="/downloads/#headless">Browser UI &amp; CLI</a></li>
+              <li><a href="/remote/">Remote access</a></li>
+              <li><a href="/app/">Open web app</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/CHANGELOG.md">Changelog</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Guides</h2>
+            <ul>
+              <li><a href="/guides/claude-code-and-codex/">Claude Code + Codex</a></li>
+              <li><a href="/guides/multi-agent-ade/" aria-current="page">Multi-agent ADE</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Source</h2>
+            <ul>
+              <li><a href="https://github.com/CeriumHQ/cerium">GitHub</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/LICENSE">Apache 2.0 license</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/SECURITY.md">Security</a></li>
+              <li><a href="/privacy/">Privacy</a></li>
+            </ul>
+          </div>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -50,9 +50,11 @@ import {
   SettingsSwitch,
 } from "./parts.tsx";
 import { editorAtom } from "./preferences.ts";
-import { RowButton } from "./ToolRow.tsx";
+import { RowButton, RowLink } from "./ToolRow.tsx";
 import { DEFAULT_LIMIT_POLICY, limitLabel, limitPolicies } from "./limitPolicy.ts";
 import { useSetting } from "./useSetting.ts";
+
+const GITHUB_URL = "https://github.com/CeriumHQ/cerium";
 
 // The desktop's own pages: how this computer starts Cerium and keeps its threads, dictation, updates
 // and Discord.
@@ -121,7 +123,7 @@ export function GeneralSettings() {
         </SettingsSection>
       ) : null}
       <CrashReportsSection />
-      {openChromiumNotices ? <ChromiumNoticesSection open={openChromiumNotices} /> : null}
+      <AboutSection openChromiumNotices={openChromiumNotices} />
     </SettingsPage>
   );
 }
@@ -142,29 +144,46 @@ function WebGeneralSettings({ connected }: { readonly connected: boolean }) {
       ) : (
         <SettingsNote>Connect to a computer to change its settings.</SettingsNote>
       )}
+      <AboutSection />
     </SettingsPage>
   );
 }
 
-function ChromiumNoticesSection({ open }: { readonly open: () => Promise<void> }) {
+function AboutSection({
+  openChromiumNotices,
+}: {
+  readonly openChromiumNotices?: (() => Promise<void>) | undefined;
+}) {
   const [error, setError] = useState(false);
   return (
     <SettingsSection title="About">
       <SettingsList>
         <SettingsRow
-          label="Chromium third-party notices"
-          error={error ? "Couldn't open the bundled notices." : undefined}
+          label="GitHub"
+          hint="Source code, releases, and issue tracker."
           control={() => (
-            <RowButton
-              onClick={() => {
-                setError(false);
-                void open().catch(() => setError(true));
-              }}
-            >
-              View notices
-            </RowButton>
+            <RowLink href={GITHUB_URL}>
+              CeriumHQ/cerium
+              <ArrowUpRight size={12} strokeWidth={2} aria-hidden="true" />
+            </RowLink>
           )}
         />
+        {openChromiumNotices ? (
+          <SettingsRow
+            label="Chromium third-party notices"
+            error={error ? "Couldn't open the bundled notices." : undefined}
+            control={() => (
+              <RowButton
+                onClick={() => {
+                  setError(false);
+                  void openChromiumNotices().catch(() => setError(true));
+                }}
+              >
+                View notices
+              </RowButton>
+            )}
+          />
+        ) : null}
       </SettingsList>
     </SettingsSection>
   );

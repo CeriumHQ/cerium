@@ -3,18 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Cerium — One thread. Every coding agent.</title>
+    <title>Cerium — Open-Source Agentic Development Environment (ADE)</title>
     <meta
       name="description"
-      content="Let Claude Code delegate to Codex, Cursor, OpenCode, and five more local harnesses inside one thread—with mid-task failover, cross-lab diff review, interactive artifacts, and zero API markup."
+      content="Open-source Agentic Development Environment (ADE) and local-first GUI for Claude Code, Codex, Cursor, OpenCode, GitHub Copilot, Devin, and three more local harnesses—collaborating inside one thread with cross-lab diff review, mid-task failover, and zero API markup."
     />
     <meta name="theme-color" content="#1b1a18" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://cerium.nonlooped.xyz/" />
-    <meta property="og:title" content="Cerium — One thread. Every coding agent." />
+    <meta property="og:title" content="Cerium — Open-Source Agentic Development Environment (ADE)" />
     <meta
       property="og:description"
-      content="Cross-harness delegation, mid-task rate-limit failover, cross-lab diff review, and interactive artifacts—running locally on the coding subscriptions you already pay for."
+      content="Run Claude Code, Codex, Cursor, OpenCode, Copilot, Devin, and more inside one thread—with cross-lab diff review, rate-limit failover, interactive artifacts, and mobile control on your existing subscriptions."
     />
     <meta property="og:site_name" content="Cerium" />
     <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
@@ -25,10 +25,10 @@
       content="Cerium's glass mark splitting one white beam into nine, one for each coding agent: Claude Code, Antigravity, Codex, Grok Build, Devin, Muse Code, GitHub Copilot, Cursor, and OpenCode."
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Cerium — One thread. Every coding agent." />
+    <meta name="twitter:title" content="Cerium — Open-Source Agentic Development Environment (ADE)" />
     <meta
       name="twitter:description"
-      content="Cross-harness delegation, mid-task rate-limit failover, cross-lab diff review, and interactive artifacts—running locally on the coding subscriptions you already pay for."
+      content="Run Claude Code, Codex, Cursor, OpenCode, Copilot, Devin, and more inside one thread—with cross-lab diff review, rate-limit failover, interactive artifacts, and zero API markup."
     />
     <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -36,19 +36,39 @@
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
-        "name": "Cerium",
-        "url": "https://cerium.nonlooped.xyz/",
-        "image": "https://cerium.nonlooped.xyz/og.jpg",
-        "description": "Local-first desktop app, browser UI, and headless host CLI where Claude Code, Codex, Cursor, OpenCode, Muse Code, Antigravity, GitHub Copilot, Grok Build, and Devin collaborate inside one thread on your existing subscriptions.",
-        "applicationCategory": "DeveloperApplication",
-        "operatingSystem": "Windows 11, macOS, Linux",
-        "license": "https://www.apache.org/licenses/LICENSE-2.0",
-        "isAccessibleForFree": true,
-        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-        "downloadUrl": "https://cerium.nonlooped.xyz/downloads/",
-        "codeRepository": "https://github.com/CeriumHQ/cerium",
-        "sameAs": ["https://github.com/CeriumHQ/cerium"]
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "Cerium",
+            "url": "https://cerium.nonlooped.xyz/"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "Cerium",
+            "alternateName": "Cerium ADE",
+            "url": "https://cerium.nonlooped.xyz/",
+            "image": "https://cerium.nonlooped.xyz/og.jpg",
+            "description": "Open-source Agentic Development Environment (ADE): local-first desktop app, browser UI, and headless host CLI where Claude Code, Codex, Cursor, OpenCode, Muse Code, Antigravity, GitHub Copilot, Grok Build, and Devin collaborate inside one thread on your existing subscriptions.",
+            "applicationCategory": "DeveloperApplication",
+            "applicationSubCategory": "Agentic Development Environment",
+            "operatingSystem": "Windows 11, macOS, Linux",
+            "license": "https://www.apache.org/licenses/LICENSE-2.0",
+            "isAccessibleForFree": true,
+            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+            "downloadUrl": "https://cerium.nonlooped.xyz/downloads/",
+            "codeRepository": "https://github.com/CeriumHQ/cerium",
+            "featureList": [
+              "Cross-harness delegation in one thread over an injected local MCP bus",
+              "Cross-lab diff review before committing",
+              "Mid-task rate-limit failover across coding harnesses",
+              "Interactive HTML artifacts rendered inline",
+              "Automations and automatic CI failure recovery",
+              "Isolated git worktrees and turn-level checkpoints",
+              "Local browser UI via cerium-host ui and 24/7 phone control"
+            ],
+            "sameAs": ["https://github.com/CeriumHQ/cerium"]
+          }
+        ]
       }
     </script>
     <script>
@@ -475,8 +495,9 @@
               <div>
                 <dt>Local browser mode</dt>
                 <dd>
-                  <code>cerium-host ui</code> opens Cerium on <code>127.0.0.1</code> with no sign-in and no
-                  Electron download. Attaches straight to an existing local daemon if one is running.
+                  <code>npx @cerium/host ui</code> or <code>cerium-host ui</code> opens Cerium on
+                  <code>127.0.0.1</code> with no sign-in and no Electron download. Attaches straight to an
+                  existing local daemon if one is running.
                 </dd>
               </div>
               <div>
@@ -887,16 +908,18 @@ cerium-host service install</code></pre>
             </ul>
           </div>
           <div>
+            <h2>Guides</h2>
+            <ul>
+              <li><a href="/guides/claude-code-and-codex/">Claude Code + Codex</a></li>
+              <li><a href="/guides/multi-agent-ade/">Multi-agent ADE</a></li>
+            </ul>
+          </div>
+          <div>
             <h2>Source</h2>
             <ul>
               <li><a href="https://github.com/CeriumHQ/cerium">GitHub</a></li>
               <li><a href="https://github.com/CeriumHQ/cerium/blob/main/LICENSE">Apache 2.0 license</a></li>
               <li><a href="https://github.com/CeriumHQ/cerium/blob/main/SECURITY.md">Security</a></li>
-            </ul>
-          </div>
-          <div>
-            <h2>Legal</h2>
-            <ul>
               <li><a href="/privacy/">Privacy</a></li>
             </ul>
           </div>

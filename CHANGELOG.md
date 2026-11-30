@@ -8,6 +8,13 @@ All notable changes to Cerium are recorded here. The format follows
 
 ### Added
 
+- Added an in-app GitHub repository link in Settings (under **General → About** and the Settings sidebar footer).
+- Added `/llms.txt`, two guide pages (`/guides/claude-code-and-codex/` and `/guides/multi-agent-ade/`), updated SEO metadata and `sitemap.xml`, and switched `@cerium/host` npm release publishing to OIDC Trusted Publishing with provenance.
+
+## [0.21.0] - 2026-11-30
+
+### Added
+
 - Add an existing folder or clone a repository on the selected remote computer from the project picker, or use `cerium-host project add` and `cerium-host project clone`.
 - Threads created on another computer can now be archived, restored, and deleted from any signed-in device even while that computer is offline; actions update the cloud copy immediately and sync down to the owning computer when it reconnects.
 - New work threads can start with **No project**, running from the selected computer's home directory.
