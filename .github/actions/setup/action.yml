@@ -32,7 +32,11 @@ runs:
         }
 
     # Bun is the package manager only; the version comes from package.json's packageManager field.
+    # Its cache stores Bun relative to the checkout, so a Windows runner whose checkout is on D: restores
+    # Bun under D:\Users instead of C:\Users and the action fails. Windows downloads Bun instead.
     - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        no-cache: ${{ runner.os == 'Windows' }}
 
     # Code runs on Node 24, the Node that Electron bundles in production.
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
