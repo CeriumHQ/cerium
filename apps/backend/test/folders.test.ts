@@ -32,6 +32,7 @@ describe("folderNameProblem", () => {
 describe("browseFolders", () => {
   it.effect("lists folders only, by name, marking repositories, links and hidden ones", () =>
     Effect.gen(function* () {
+      const api = process.platform === "win32" ? win32 : posix;
       const root = yield* Effect.promise(async () => realpath(await mkdtemp(join(tmpdir(), "folders-"))));
       yield* Effect.addFinalizer(() => Effect.promise(() => rm(root, { recursive: true, force: true })));
       yield* Effect.promise(async () => {
@@ -39,26 +40,30 @@ describe("browseFolders", () => {
         await mkdir(join(root, "b2", ".git"), { recursive: true });
         await mkdir(join(root, ".cache"));
         await writeFile(join(root, "notes.txt"), "");
-        await symlink(join(root, "b10"), join(root, "linked"));
+        await symlink(
+          join(root, "b10"),
+          join(root, "linked"),
+          process.platform === "win32" ? "junction" : "dir",
+        );
       });
-      const listing = yield* browseFolders(root, posix, root);
+      const listing = yield* browseFolders(root, api, root);
       assert.strictEqual(listing.path, root);
       assert.strictEqual(listing.home, root);
-      assert.strictEqual(listing.parent, posix.dirname(root));
-      assert.deepStrictEqual(listing.roots, ["/"]);
+      assert.strictEqual(listing.parent, api.dirname(root));
+      assert.strictEqual(listing.roots.includes(api.parse(root).root.toUpperCase()), true);
       assert.deepStrictEqual(listing.folders, [
         { name: ".cache", hidden: true },
         { name: "b2", repository: true },
         { name: "b10" },
         { name: "linked", link: true },
       ]);
-      const missing = yield* Effect.exit(browseFolders(join(root, "nope"), posix, root));
+      const missing = yield* Effect.exit(browseFolders(join(root, "nope"), api, root));
       assert.strictEqual(Exit.isFailure(missing), true);
-      const file = yield* Effect.exit(browseFolders(join(root, "notes.txt"), posix, root));
+      const file = yield* Effect.exit(browseFolders(join(root, "notes.txt"), api, root));
       assert.strictEqual(Exit.isFailure(file), true);
-      const made = yield* createFolder(root, " fresh ", posix);
+      const made = yield* createFolder(root, " fresh ", api);
       assert.strictEqual(made.path, join(root, "fresh"));
-      const again = yield* Effect.exit(createFolder(root, "fresh", posix));
+      const again = yield* Effect.exit(createFolder(root, "fresh", api));
       assert.strictEqual(Exit.isFailure(again), true);
     }).pipe(Effect.scoped),
   );
