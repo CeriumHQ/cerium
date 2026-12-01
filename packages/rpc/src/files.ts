@@ -37,6 +37,37 @@ export const FileListing = Schema.Struct({
 });
 export type FileListing = typeof FileListing.Type;
 
+/** A folder inside the one `BrowseFolders` lists. */
+export const BrowsedFolder = Schema.Struct({
+  /** Its name alone, not its path. */
+  name: Schema.NonEmptyString,
+  /** Its name starts with a dot: file managers hide it unless asked. */
+  hidden: Schema.optionalKey(Schema.Boolean),
+  /** It holds a git repository. */
+  repository: Schema.optionalKey(Schema.Boolean),
+  /** A symbolic link, or a junction, to a folder. */
+  link: Schema.optionalKey(Schema.Boolean),
+});
+export type BrowsedFolder = typeof BrowsedFolder.Type;
+
+/** One folder of the host's disk as the folder browser shows it: the folders inside it, by name. */
+export const FolderBrowse = Schema.Struct({
+  /** The folder listed, absolute and resolved. */
+  path: Schema.NonEmptyString,
+  /** The folder holding it; absent at the top of a drive or of the disk. */
+  parent: Schema.optionalKey(Schema.NonEmptyString),
+  /** The backend user's home folder. */
+  home: Schema.NonEmptyString,
+  /** Where the disk begins: `/`, or each drive Windows has. */
+  roots: Schema.Array(Schema.NonEmptyString),
+  /** What separates a path's parts on the host. */
+  separator: Schema.Literals(["/", "\\"]),
+  folders: Schema.Array(BrowsedFolder),
+  /** There were more folders than are listed. */
+  truncated: Schema.optionalKey(Schema.Boolean),
+});
+export type FolderBrowse = typeof FolderBrowse.Type;
+
 /** A file git reports as changed. */
 export const FileChange = Schema.Struct({
   /** A folder that is new as a whole ends with `/`: everything in it is untracked. */

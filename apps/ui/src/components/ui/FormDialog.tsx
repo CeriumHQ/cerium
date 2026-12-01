@@ -1,7 +1,7 @@
 import { Checkbox } from "@base-ui/react/checkbox";
 import { Dialog } from "@base-ui/react/dialog";
 import { Check } from "lucide-react";
-import type { ButtonHTMLAttributes, ComponentProps, ReactNode, SelectHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, ComponentProps, ReactNode, RefObject, SelectHTMLAttributes } from "react";
 import { buttonClass, type ButtonTone } from "./Button.tsx";
 import { checkMarkClass } from "./Checkbox.tsx";
 
@@ -90,6 +90,7 @@ export function FormDialog({
   aside,
   onSubmit,
   onClosed,
+  initialFocus,
   wide = false,
 }: {
   readonly open: boolean;
@@ -106,6 +107,8 @@ export function FormDialog({
   readonly onSubmit?: () => void;
   /** Runs once it has finished closing, for a caller that mounts it only while it's wanted. */
   readonly onClosed?: () => void;
+  /** The field that takes focus on opening, when it isn't the first one. */
+  readonly initialFocus?: RefObject<HTMLElement | null>;
 }) {
   return (
     <Dialog.Root
@@ -115,7 +118,10 @@ export function FormDialog({
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdropClass} />
-        <Dialog.Popup className={dialogPopupClass(wide ? "lg" : "md")}>
+        <Dialog.Popup
+          className={dialogPopupClass(wide ? "lg" : "md")}
+          {...(initialFocus ? { initialFocus } : {})}
+        >
           <form
             className="flex flex-col gap-4"
             onSubmit={(event) => {

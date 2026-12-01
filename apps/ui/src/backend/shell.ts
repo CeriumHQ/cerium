@@ -70,7 +70,6 @@ export interface ShellBridge {
   readonly setCrashReports?: (enabled: boolean) => Promise<CrashReportsState>;
   /** Hands the shell a failure to report, which it scrubs and sends as the user allows. */
   readonly reportCrash?: (report: UiCrashReport) => void;
-  readonly pickFolder?: () => Promise<string | undefined>;
   /** Where a pasted or dropped file lives on disk; undefined for one that only exists in memory. */
   readonly pathForFile?: (file: File) => string | undefined;
   /** Shows a file or folder (absolute path) in the system's file manager. */
@@ -330,7 +329,6 @@ export const shellBridge = (): ShellBridge | undefined => {
   const bridge = window.cerium;
   if (bridge === undefined || drivenMachine() === undefined) return bridge;
   const {
-    pickFolder: _pick,
     pathForFile: _path,
     revealPath: _reveal,
     openPath: _open,

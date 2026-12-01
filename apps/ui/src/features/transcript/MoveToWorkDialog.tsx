@@ -24,11 +24,12 @@ import {
 import { useState } from "react";
 
 import { settingsAtom } from "../../backend/atoms.ts";
-import { shellBridge } from "../../backend/shell.ts";
+import { folderBrowserAtom } from "../../backend/projects.ts";
 import { Button, buttonClass } from "../../components/ui/Button.tsx";
 import { dialogBackdropClass, dialogPopupClass, dialogTitleClass } from "../../components/ui/FormDialog.tsx";
 import { SelectItem, SelectPopup, SelectRoot, SelectTrigger } from "../../components/ui/Select.tsx";
 import { accessOptions, effortFor, modelKey, pickModel, speedFor, useModels } from "../composer/models.ts";
+import { FolderPickerDialog } from "../composer/FolderPickerDialog.tsx";
 import { ModelPicker } from "../composer/ModelPicker.tsx";
 import { pathTail } from "../git/workspace.ts";
 import { accessAtom, effortAtom, modelAtom, speedAtom, workplaceAtom } from "../settings/preferences.ts";
@@ -124,12 +125,8 @@ export function MoveToWorkDialog({
   const accessOption = accessOptions.find((option) => option.value === access);
 
   const folders = [...new Set([folder, ...actions.projects].filter((each) => each !== ""))];
-  const canBrowse = shellBridge()?.pickFolder !== undefined;
-
-  const browse = async () => {
-    const picked = await shellBridge()?.pickFolder?.();
-    if (picked) setFolder(picked);
-  };
+  const canBrowse = useAtomValue(folderBrowserAtom);
+  const [browsing, setBrowsing] = useState(false);
 
   const reset = () => {
     setFailure(undefined);
@@ -240,11 +237,18 @@ export function MoveToWorkDialog({
                 <span className="text-meta text-fg-tertiary">No saved projects yet.</span>
               )}
               {canBrowse ? (
-                <Button onClick={() => void browse()} className="shrink-0">
+                <Button onClick={() => setBrowsing(true)} className="shrink-0">
                   <FolderOpen size={13} strokeWidth={1.75} />
                   Browse…
                 </Button>
               ) : null}
+              <FolderPickerDialog
+                open={browsing}
+                onOpenChange={setBrowsing}
+                current={folder || undefined}
+                title="Choose a project folder"
+                onPick={setFolder}
+              />
             </div>
           </div>
 

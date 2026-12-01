@@ -55,6 +55,7 @@ import { runDesktopUpdate, watchDesktopUpdates } from "./desktopUpdates.ts";
 import { Drafts } from "./drafts.ts";
 import { EffortRouter } from "./effortRouter.ts";
 import { fileDiffOf, Files, resolveInside, type FilesError } from "./files.ts";
+import { browseFolders, createFolder, type FolderError } from "./folders.ts";
 import { Git } from "./git.ts";
 import { parseCheckouts } from "./checkouts.ts";
 import { SourceControl } from "./sourceControl.ts";
@@ -85,6 +86,7 @@ const refuse = (
     | WorkspaceError
     | ProjectError
     | FilesError
+    | FolderError
     | HistoryError
     | RepositoryError
     | GitError
@@ -565,6 +567,8 @@ export const Handlers = MachineRpcs.toLayer(
       ListProjects: () => projects.list.pipe(Effect.mapError(refuse)),
       SaveProject: ({ path }) => projects.save(path).pipe(Effect.mapError(refuse)),
       RemoveProject: ({ path }) => projects.remove(path).pipe(Effect.mapError(refuse)),
+      BrowseFolders: ({ path }) => browseFolders(path).pipe(Effect.mapError(refuse)),
+      CreateFolder: ({ parent, name }) => createFolder(parent, name).pipe(Effect.mapError(refuse)),
       ProjectScripts: ({ project }) => scripts.resolve(project).pipe(Effect.mapError(refuse)),
       SetProjectScripts: ({ path, setup, run, teardown, actions }) =>
         Effect.gen(function* () {

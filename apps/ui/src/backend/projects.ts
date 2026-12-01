@@ -1,6 +1,8 @@
+import { BROWSE_FOLDERS_RPC_VERSION } from "@cerium/rpc";
 import { Effect } from "effect";
 import { Atom } from "effect/reactivity";
 
+import { drivenRpcVersionAtom } from "./atoms.ts";
 import { Backend, connectionEpochAtom } from "./client.ts";
 
 // The folders the composer offers to work in, and what the inbox shows about a work thread's
@@ -52,3 +54,21 @@ export const projectIconAtom = Atom.family((cwd: string) =>
     })
     .pipe(Atom.setIdleTTL("10 minutes")),
 );
+
+/**
+ * The folders inside a folder of the driven machine's disk, for the folder browser; `""` is the home
+ * folder. Kept briefly, so going back up shows at once.
+ */
+export const browseFoldersAtom = Atom.family((path: string) =>
+  Backend.runtime
+    .atom((get) => {
+      get(connectionEpochAtom);
+      return Backend.use((client) => client("BrowseFolders", path === "" ? {} : { path }));
+    })
+    .pipe(Atom.setIdleTTL("30 seconds")),
+);
+
+export const createFolder = Backend.mutation("CreateFolder");
+
+/** Whether the driven machine's backend has the folder browser; one that doesn't takes a typed path. */
+export const folderBrowserAtom = Atom.make((get) => get(drivenRpcVersionAtom) >= BROWSE_FOLDERS_RPC_VERSION);

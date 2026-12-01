@@ -71,7 +71,15 @@ import { Rpc, RpcGroup, RpcMessage } from "effect/rpc";
 import { RemoteUpdates, UpdateCommand } from "./updates.ts";
 import { BrowserHostRpcs } from "./browser.ts";
 import { CeriumError } from "./error.ts";
-import { FileBytes, FileDiff, FileListing, FilePreview, FileStatuses, FilesChanged } from "./files.ts";
+import {
+  FileBytes,
+  FileDiff,
+  FileListing,
+  FilePreview,
+  FileStatuses,
+  FilesChanged,
+  FolderBrowse,
+} from "./files.ts";
 import { GitRpcs } from "./git.ts";
 import { GitBranchRpcs } from "./gitBranches.ts";
 import { AutomationRpcs } from "./automations.ts";
@@ -122,7 +130,9 @@ export const OPTIONAL_PROJECT_RPC_VERSION = 60;
 export const IMAGE_CHUNKS_RPC_VERSION = 61;
 /** `SubmitSignInCode`, and `SigningIn`'s `handoff`: finishing a manual sign-in from the UI or CLI. */
 export const SIGN_IN_CODE_RPC_VERSION = 62;
-export const RPC_VERSION = SIGN_IN_CODE_RPC_VERSION;
+/** `BrowseFolders` and `CreateFolder`: the folder browser that chooses a project on the host. */
+export const BROWSE_FOLDERS_RPC_VERSION = 63;
+export const RPC_VERSION = BROWSE_FOLDERS_RPC_VERSION;
 export const SCOPED_EVENTS_RPC_VERSION = 50;
 
 /** Status readers send the provider ids their schema can decode. */
@@ -742,6 +752,21 @@ export const MachineRpcs = RpcGroup.make(
   Rpc.make("SaveProject", {
     payload: { path: Schema.NonEmptyString },
     success: ProjectInfo,
+    error: CeriumError,
+  }),
+  /**
+   * The folders inside `path` on the host, for choosing a project there; the home folder when `path` is
+   * absent or empty. `~` stands for home. Since `BROWSE_FOLDERS_RPC_VERSION`.
+   */
+  Rpc.make("BrowseFolders", {
+    payload: { path: Schema.optionalKey(Schema.String) },
+    success: FolderBrowse,
+    error: CeriumError,
+  }),
+  /** Makes a folder named `name` inside `parent`, resolving with its path. Since `BROWSE_FOLDERS_RPC_VERSION`. */
+  Rpc.make("CreateFolder", {
+    payload: { parent: Schema.NonEmptyString, name: Schema.NonEmptyString },
+    success: Schema.Struct({ path: Schema.NonEmptyString }),
     error: CeriumError,
   }),
   /** Forgets a project; threads that ran in it keep their folder. */

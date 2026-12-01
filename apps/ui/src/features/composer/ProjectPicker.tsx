@@ -9,6 +9,7 @@ import { machineAtom } from "../../backend/machine.ts";
 import { removeProject, savedProjectsAtom, saveProject } from "../../backend/projects.ts";
 import { ScrollArea } from "../../components/ui/ScrollArea.tsx";
 import { Tooltip } from "../../components/ui/Tooltip.tsx";
+import { parentOf } from "./folderPaths.ts";
 import { ProjectDialog } from "./ProjectDialog.tsx";
 import { ProjectBadge } from "../threads/ProjectBadge.tsx";
 import { projectName, projectPlace, rankProjects } from "./projectList.ts";
@@ -122,6 +123,10 @@ export function ProjectPicker({
         <ProjectDialog
           kind={dialog.kind}
           machine={machine?.name}
+          start={(() => {
+            const latest = projects.find((project) => project.missing !== true)?.path;
+            return latest === undefined ? undefined : parentOf(latest);
+          })()}
           onClose={closeDialog}
           onSaved={(path) => {
             closeDialog();

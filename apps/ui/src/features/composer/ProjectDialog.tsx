@@ -1,21 +1,25 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { folderBrowserAtom } from "../../backend/projects.ts";
 import { openProject } from "../../backend/repositories.ts";
-import { shellBridge } from "../../backend/shell.ts";
 import { DialogButton, DialogField, DialogInput, FormDialog } from "../../components/ui/FormDialog.tsx";
 import { messageOf } from "../viewer/previews.tsx";
+import { FolderBrowser } from "./FolderBrowser.tsx";
 
 /** The destination is always a path on the host executing the RPC. */
 export function ProjectDialog({
   kind,
   machine,
+  start,
   onClose,
   onSaved,
 }: {
   readonly kind: "add" | "clone";
   readonly machine: string | undefined;
+  /** Where the folder browser opens: beside the project used last, or home. */
+  readonly start?: string | undefined;
   readonly onClose: () => void;
   readonly onSaved: (path: string) => void;
 }) {
@@ -24,12 +28,15 @@ export function ProjectDialog({
   const [folder, setFolder] = useState("");
   const [request, setRequest] = useState<ReturnType<typeof openProject>>();
   const [error, setError] = useState<string>();
-  const browse = shellBridge()?.pickFolder;
+  const [browsed, setBrowsed] = useState<string>();
+  const search = useRef<HTMLInputElement>(null);
+  const browsing = useAtomValue(folderBrowserAtom);
   const host = machine ?? "this host";
-  const valid = folder.trim() !== "" && (!cloning || url.trim() !== "");
+  const target = browsing ? (browsed ?? "") : folder.trim();
+  const valid = target !== "" && (!cloning || url.trim() !== "");
   const submit = () => {
     setError(undefined);
-    if (valid) setRequest(openProject(folder, cloning ? url.trim() : undefined));
+    if (valid) setRequest(openProject(target, cloning ? url.trim() : undefined));
   };
 
   return (
@@ -42,14 +49,18 @@ export function ProjectDialog({
       description={
         cloning
           ? `Git creates a folder named after the repository inside the destination on ${host}.`
-          : `Enter the full path of an existing folder on ${host}.`
+          : browsing
+            ? `Choose a folder on ${host}. Open a folder to look inside it.`
+            : `Enter the full path of an existing folder on ${host}.`
       }
+      wide={browsing}
+      {...(browsing && !cloning ? { initialFocus: search } : {})}
       onSubmit={() => {
         if (!request) submit();
       }}
       actions={
         <DialogButton type="submit" tone="primary" disabled={!valid || request !== undefined}>
-          {cloning ? "Clone" : "Add folder"}
+          {cloning ? "Clone here" : "Add folder"}
         </DialogButton>
       }
     >
@@ -63,29 +74,28 @@ export function ProjectDialog({
           />
         </DialogField>
       ) : null}
-      <div className="flex items-end gap-2">
-        <div className="min-w-0 flex-1">
-          <DialogField label={cloning ? "Destination folder" : "Folder path"}>
-            <DialogInput
-              disabled={request !== undefined}
-              value={folder}
-              onChange={(event) => setFolder(event.currentTarget.value)}
-              placeholder="Absolute folder path"
-            />
-          </DialogField>
-        </div>
-        {browse ? (
-          <DialogButton
+      {browsing ? (
+        <div className="flex flex-col gap-1.5">
+          {cloning ? (
+            <span className="text-meta text-fg-secondary max-md:text-[13px]">Destination folder</span>
+          ) : null}
+          <FolderBrowser
+            start={start}
             disabled={request !== undefined}
-            onClick={async () => {
-              const picked = await browse();
-              if (picked !== undefined) setFolder(picked);
-            }}
-          >
-            Browse…
-          </DialogButton>
-        ) : null}
-      </div>
+            searchRef={search}
+            onChange={setBrowsed}
+          />
+        </div>
+      ) : (
+        <DialogField label={cloning ? "Destination folder" : "Folder path"}>
+          <DialogInput
+            disabled={request !== undefined}
+            value={folder}
+            onChange={(event) => setFolder(event.currentTarget.value)}
+            placeholder="Absolute folder path"
+          />
+        </DialogField>
+      )}
       {request ? (
         <ProjectResult
           request={request}

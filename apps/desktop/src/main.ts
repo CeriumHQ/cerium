@@ -2,7 +2,6 @@ import { NOTIFICATION_KINDS, type NotificationKind } from "@cerium/protocol";
 import {
   app,
   BrowserWindow,
-  dialog,
   ipcMain,
   Menu,
   nativeTheme,
@@ -738,14 +737,6 @@ ipcMain.handle("cerium:open-chromium-notices", async () => {
     : join(dirname(process.execPath), mac ? "../../.." : ".");
   const error = await shell.openPath(join(folder, "LICENSES.chromium.html"));
   if (error) throw new Error(error);
-});
-
-/** The folder a work thread runs in, chosen with the native dialog. */
-ipcMain.handle("cerium:pick-folder", async (event) => {
-  const owner = BrowserWindow.fromWebContents(event.sender);
-  const options = { properties: ["openDirectory" as const, "createDirectory" as const] };
-  const result = owner ? await dialog.showOpenDialog(owner, options) : await dialog.showOpenDialog(options);
-  return result.canceled ? undefined : result.filePaths[0];
 });
 
 /** Shows a file the transcript names in the file manager; only absolute paths, and nothing is opened. */
