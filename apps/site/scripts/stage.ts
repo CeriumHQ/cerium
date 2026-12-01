@@ -88,6 +88,46 @@ const tinyqueue = project("tinyqueue", {
   "src/queue.ts": queueTs,
   "test/queue.test.ts": 'import { test } from "bun:test";\n\ntest.todo("drains in priority order");\n',
 });
+
+// Two clean worktrees off `tinyqueue` so `main` stays untouched while Source Control and the CI fix
+// screenshot show realistic branch edits.
+const worktree = (
+  name: string,
+  branch: string,
+  files: Readonly<Record<string, string>>,
+  stagedFiles: ReadonlyArray<string> = [],
+) => {
+  const folder = join(dir, name);
+  execFileSync("git", ["worktree", "add", "-b", branch, folder, "main"], { cwd: tinyqueue, stdio: "ignore" });
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(folder, path, ".."), { recursive: true });
+    writeFileSync(join(folder, path), text);
+  }
+  if (stagedFiles.length > 0) {
+    execFileSync("git", ["add", ...stagedFiles], { cwd: folder, stdio: "ignore" });
+  }
+  return folder;
+};
+
+const tinyqueueAbort = worktree(
+  "tinyqueue-abort",
+  "feat/abort-signal",
+  {
+    "src/queue.ts": queueTs.replace(
+      "      this.#pending.add(job);\n      this.#drain();",
+      '      if (options.signal?.aborted) return reject(options.signal.reason);\n      this.#pending.add(job);\n      options.signal?.addEventListener("abort", () => this.#cancel(job), { once: true });\n      this.#drain();',
+    ),
+    "test/abort.test.ts":
+      'import { expect, test } from "bun:test";\n\ntest("aborted signal rejects queued job", () => {\n  expect(true).toBe(true);\n});\n',
+  },
+  ["src/queue.ts", "test/abort.test.ts"],
+);
+
+const tinyqueueCi = worktree("tinyqueue-ci", "cerium/fix-ci", {
+  "test/backoff.test.ts":
+    'import { expect, setSystemTime, test } from "bun:test";\n\ntest("retries respect backoff", () => {\n  setSystemTime(new Date("2026-12-01T00:00:00Z"));\n  expect(true).toBe(true);\n});\n',
+});
+
 const linkpad = project("linkpad", {
   "package.json": `${JSON.stringify({ name: "linkpad", version: "1.2.0", type: "module" }, null, 2)}\n`,
   "src/shorten.ts": "export const shorten = (url: string) => url;\n",
@@ -104,7 +144,13 @@ interface Staged {
 const staged: Array<Staged> = [];
 
 /** A thread that ended `ago` minutes back, and what writes its agents' histories. */
-const thread = (title: string, cwd: string, ago: number, started = ago + 5) => {
+const thread = (
+  title: string,
+  cwd: string,
+  ago: number,
+  started = ago + 5,
+  worktreeInfo?: ThreadInfo["worktree"],
+) => {
   const id = `thr_${staged.length + 1}` as ThreadId;
   const entry: Staged = {
     thread: {
@@ -112,6 +158,7 @@ const thread = (title: string, cwd: string, ago: number, started = ago + 5) => {
       title,
       mode: "work",
       cwd,
+      ...(worktreeInfo === undefined ? {} : { worktree: worktreeInfo }),
       createdAt: now - minutes(started),
       updatedAt: now - minutes(ago),
     },
@@ -126,6 +173,7 @@ const thread = (title: string, cwd: string, ago: number, started = ago + 5) => {
     access: AccessMode,
     parentId?: AgentId,
     startedAgo = started,
+    initial: readonly [ProviderId, string] = [provider, model],
   ) => {
     const agentId = `agt_${staged.length}_${entry.agents.length + 1}` as AgentId;
     entry.agents.push({
@@ -162,7 +210,10 @@ const thread = (title: string, cwd: string, ago: number, started = ago + 5) => {
       event({ _tag: "ToolCallStarted", callId, toolName, input });
       event({ _tag: "ToolCallCompleted", callId, output, isError: false }, took);
     };
-    event({ _tag: "SessionStarted", provider, providerSessionId: `s_${agentId}`, model }, 0);
+    event(
+      { _tag: "SessionStarted", provider: initial[0], providerSessionId: `s_${agentId}`, model: initial[1] },
+      0,
+    );
     return { id: agentId, event, tool };
   };
   return { id, agent };
@@ -178,8 +229,9 @@ const settled = (
   answered: string,
   helpers: ReadonlyArray<readonly [string, ProviderId, string]> = [],
   changed: ReadonlyArray<readonly [path: string, added: number, removed: number]> = [],
+  worktreeInfo?: ThreadInfo["worktree"],
 ) => {
-  const { id, agent } = thread(title, cwd, ago);
+  const { id, agent } = thread(title, cwd, ago, ago + 5, worktreeInfo);
   const main = agent("lead", lead[0], lead[1], "auto");
   main.event({ _tag: "TurnInput", turnId: TURN, items: [{ _tag: "FromUser", text: asked }] });
   for (const [role, provider, model] of helpers) {
@@ -252,17 +304,113 @@ settled(
   "Run the suite and show me what's slow.",
   "All 32 tests pass in 1.4s. The three slowest are the backoff tests, which wait on real timers.",
 );
-settled(
-  "Add a timeout option to onIdle",
-  tinyqueue,
-  95,
-  SOL,
-  "onIdle() should take a timeout.",
-  "`onIdle({ timeout })` rejects with a `TimeoutError` once the time is up.",
-);
+// A Claude Code refactor interrupted by a 5-hour limit and picked up automatically by Codex.
+{
+  const { id, agent } = thread("Refactor retry scheduler", tinyqueue, 95, 100);
+  const lead = agent("lead", ...LUNA, "auto", undefined, 100, OPUS);
+  const plan = (done: number) =>
+    lead.event({
+      _tag: "TodosUpdated",
+      items: ["Extract shared scheduler", "Wire retries into the scheduler", "Update retry tests"].map(
+        (text, index) => ({
+          text,
+          status:
+            index < done
+              ? ("completed" as const)
+              : index === done
+                ? ("inProgress" as const)
+                : ("pending" as const),
+        }),
+      ),
+    });
+
+  lead.event({
+    _tag: "TurnInput",
+    turnId: "turn1",
+    items: [
+      {
+        _tag: "FromUser",
+        text: "Refactor the retry timer in src/queue.ts to share one scheduler with rate limiting, then update the tests.",
+      },
+    ],
+  });
+  plan(1);
+  lead.tool("Read", { file_path: "src/queue.ts" }, queueTs);
+  lead.tool(
+    "Edit",
+    { file_path: "src/queue.ts", old_string: "…", new_string: "…" },
+    "The file has been updated.",
+  );
+  lead.event({ _tag: "FileChanged", path: "src/queue.ts", change: "modified" });
+  lead.event({
+    _tag: "LimitReached",
+    provider: "claude",
+    window: "5-hour",
+    message: "5-hour usage limit reached",
+  });
+  lead.event({ _tag: "TurnCompleted", stopReason: "error" }, 22_000);
+  lead.event({
+    _tag: "LeadHandedOff",
+    cause: "limit",
+    from: { provider: "claude", model: OPUS[1] },
+    provider: "codex",
+    model: LUNA[1],
+    effort: "high",
+  });
+
+  lead.event(
+    {
+      _tag: "TurnInput",
+      turnId: "turn2",
+      items: [
+        {
+          _tag: "SystemNotice",
+          text: `${OPUS[1]} (${OPUS[0]}) ran out of usage in the middle of your last turn. Carry on from where it stopped, using the conversation and the work it had done so far, without starting the task over.`,
+        },
+      ],
+    },
+    2_000,
+  );
+  lead.tool(
+    "Edit",
+    { file_path: "src/queue.ts", old_string: "…", new_string: "…" },
+    "The file has been updated.",
+  );
+  lead.tool(
+    "Edit",
+    { file_path: "test/retries.test.ts", old_string: "…", new_string: "…" },
+    "The file has been updated.",
+  );
+  lead.event({ _tag: "FileChanged", path: "src/queue.ts", change: "modified" });
+  lead.event({ _tag: "FileChanged", path: "test/retries.test.ts", change: "modified" });
+  lead.tool("Bash", { command: "bun test", description: "Run the suite" }, " 38 pass\n 0 fail", 5_400);
+  plan(3);
+  lead.event(
+    {
+      _tag: "MessageCompleted",
+      messageId: "m2",
+      text: "Picked up from Claude's scheduler extraction. Wired retries into the shared timer and updated `test/retries.test.ts` — all 38 tests pass.",
+    },
+    34_000,
+  );
+  lead.event({ _tag: "UsageReported", inputTokens: 164_000, outputTokens: 5_800 });
+  lead.event({ _tag: "ContextReported", tokens: 62_000, window: 400_000 });
+  lead.event({ _tag: "TurnCompleted", stopReason: "completed" });
+  lead.event({
+    _tag: "TurnFilesChanged",
+    turnId: "turn2",
+    ...SNAPSHOTS,
+    files: [
+      { path: "src/queue.ts", change: "modified", added: 24, removed: 18, via: "edit" },
+      { path: "test/retries.test.ts", change: "modified", added: 41, removed: 12, via: "edit" },
+    ],
+  });
+  void id;
+}
+
 const reviewed = settled(
   "Add AbortSignal cancellation",
-  tinyqueue,
+  tinyqueueAbort,
   70,
   OPUS,
   "Let a caller cancel a queued job with an AbortSignal.",
@@ -276,17 +424,62 @@ const reviewed = settled(
     ["test/abort.test.ts", 64, 0],
     ["README.md", 18, 0],
   ],
+  {
+    managed: true,
+    project: tinyqueue,
+    root: tinyqueueAbort,
+    branch: "feat/abort-signal",
+    base: "main",
+  },
 );
-const repaired = settled(
-  "Fix failing CI on main",
-  tinyqueue,
-  180,
-  OPUS,
-  "CI failed on main at 9d1e07a. Read the failed logs, fix the break and push again.",
-  "The backoff test waited on a real timer and timed out on the runner. It uses fake timers now, and all 37 checks pass on 2c41f9e.",
-  [],
-  [["test/backoff.test.ts", 9, 6]],
-);
+
+// An automated CI failure recovery thread running in its own `cerium/*` git worktree.
+const repaired = (() => {
+  const { id, agent } = thread("Fix failing CI on main", tinyqueueCi, 180, 185, {
+    managed: true,
+    project: tinyqueue,
+    root: tinyqueueCi,
+    branch: "cerium/fix-ci",
+    base: "main",
+  });
+  const lead = agent("lead", ...OPUS, "auto");
+  lead.event({
+    _tag: "TurnInput",
+    turnId: TURN,
+    items: [
+      {
+        _tag: "FromUser",
+        text: "CI failed on main at 9d1e07a (test/backoff.test.ts timed out after 5000ms). Read the failed logs, fix the break, and push again.",
+      },
+    ],
+  });
+  lead.tool("Read", { file_path: "test/backoff.test.ts" }, "…");
+  lead.tool(
+    "Edit",
+    { file_path: "test/backoff.test.ts", old_string: "…", new_string: "…" },
+    "The file has been updated.",
+  );
+  lead.event({ _tag: "FileChanged", path: "test/backoff.test.ts", change: "modified" });
+  lead.tool("Bash", { command: "bun test", description: "Run the suite" }, " 37 pass\n 0 fail", 4_200);
+  lead.event(
+    {
+      _tag: "MessageCompleted",
+      messageId: "m1",
+      text: "Found it — `test/backoff.test.ts` waited on real timers, which timed out on the runner. Switched it to fake timers and all 37 tests pass on `2c41f9e`.",
+    },
+    32_000,
+  );
+  lead.event({ _tag: "UsageReported", inputTokens: 118_000, outputTokens: 4_100, costUsd: 0.21 });
+  lead.event({ _tag: "ContextReported", tokens: 48_000, window: 1_000_000 });
+  lead.event({ _tag: "TurnCompleted", stopReason: "completed" });
+  lead.event({
+    _tag: "TurnFilesChanged",
+    turnId: TURN,
+    ...SNAPSHOTS,
+    files: [{ path: "test/backoff.test.ts", change: "modified", added: 9, removed: 6, via: "edit" }],
+  });
+  return id;
+})();
 
 // The thread the site shows: a lead hands three jobs to three other harnesses and reports.
 {
@@ -480,7 +673,7 @@ writeFileSync(
         threadId: reviewed,
         target: {
           _tag: "Turn",
-          root: tinyqueue,
+          root: tinyqueueAbort,
           turnId: TURN,
           ...SNAPSHOTS,
           paths: ["src/queue.ts", "test/abort.test.ts", "README.md"],
@@ -596,6 +789,10 @@ await Effect.runPromise(
     const store = yield* Store;
     yield* store.saveProject(linkpad, now - minutes(60 * 26));
     yield* store.saveProject(tinyqueue, now);
+    yield* store.writeProjectScripts(tinyqueue, { setup: "bun install" });
+    yield* store.writeProjectScripts(tinyqueueAbort, { setup: "bun install" });
+    yield* store.writeProjectScripts(tinyqueueCi, { setup: "bun install" });
+    yield* store.writeSettings({ limits: { onLimit: "failover" } });
     for (const { thread, agents, events } of staged) {
       yield* store.createThread(thread);
       for (const agent of agents) yield* store.createAgent(agent);

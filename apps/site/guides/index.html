@@ -6,7 +6,7 @@
     <title>Guides | Cerium</title>
     <meta
       name="description"
-      content="Practical guides to running coding agents together in Cerium — cross-harness delegation, rate-limit failover, Codex diff review, automated CI recovery in git worktrees, and local-first architecture."
+      content="Short, visual guides to using Claude Code, Codex, and other coding agents together in Cerium."
     />
     <meta name="theme-color" content="#1b1a18" />
     <meta property="og:type" content="website" />
@@ -14,7 +14,7 @@
     <meta property="og:title" content="Guides | Cerium" />
     <meta
       property="og:description"
-      content="Practical guides to running coding agents together in Cerium — cross-harness delegation, rate-limit failover, Codex diff review, automated CI recovery in git worktrees, and local-first architecture."
+      content="Short, visual guides to using Claude Code, Codex, and other coding agents together in Cerium."
     />
     <meta property="og:site_name" content="Cerium" />
     <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
@@ -24,7 +24,7 @@
     <meta name="twitter:title" content="Guides | Cerium" />
     <meta
       name="twitter:description"
-      content="Practical guides to running coding agents together in Cerium — cross-harness delegation, rate-limit failover, Codex diff review, automated CI recovery in git worktrees, and local-first architecture."
+      content="Short, visual guides to using Claude Code, Codex, and other coding agents together in Cerium."
     />
     <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -48,25 +48,25 @@
               "@type": "ListItem",
               "position": 2,
               "url": "https://cerium.nonlooped.xyz/guides/multi-agent-ade/",
-              "name": "A local-first, open-source ADE"
+              "name": "One workspace for all your coding agents"
             },
             {
               "@type": "ListItem",
               "position": 3,
               "url": "https://cerium.nonlooped.xyz/guides/claude-code-to-codex-rate-limit/",
-              "name": "How to continue a Claude Code refactor in Codex when you hit a rate limit"
+              "name": "Keep going in Codex when Claude Code hits a limit"
             },
             {
               "@type": "ListItem",
               "position": 4,
               "url": "https://cerium.nonlooped.xyz/guides/codex-review-claude-code-diffs/",
-              "name": "How to have Codex review Claude Code diffs before committing"
+              "name": "Have Codex review Claude Code's changes before you commit"
             },
             {
               "@type": "ListItem",
               "position": 5,
               "url": "https://cerium.nonlooped.xyz/guides/fix-failing-github-actions-ci-worktree/",
-              "name": "How to automatically fix failing GitHub Actions CI in a fresh git worktree"
+              "name": "Auto-fix failing GitHub Actions in a clean worktree"
             }
           ]
         },
@@ -106,7 +106,7 @@
     <main class="guides page wrap">
       <section class="page-head" aria-labelledby="guides-title">
         <h1 class="display page-title" id="guides-title">Guides</h1>
-        <p class="lede">How to run coding agents together in Cerium — from workflows to architecture.</p>
+        <p class="lede">Quick walkthroughs for running your coding agents together in Cerium.</p>
       </section>
 
       <ul class="guides-list" aria-label="All guides">
@@ -122,14 +122,11 @@
               />
             </div>
             <div class="guide-card-body">
-              <p class="meta"><span class="meta-topic">Workflow</span><span>3 min read</span></p>
+              <p class="meta"><span class="meta-topic">Workflow</span><span>2 min read</span></p>
               <h2 class="subtitle">
                 <a href="/guides/claude-code-and-codex/">Claude Code and Codex in one thread</a>
               </h2>
-              <p>
-                Delegate across harnesses in one thread, review diffs with a rival model, and switch mid-task
-                when rate limits hit.
-              </p>
+              <p>Ask one lead agent to split tests, docs, and reviews across the CLIs you already pay for.</p>
               <span class="guide-card-more" aria-hidden="true">
                 Read guide
                 <svg class="arrow-on"><use href="/icons.svg#arrow-down" /></svg>
@@ -143,11 +140,13 @@
               <img src="/src/media/app/home-cerium.webp" width="2880" height="1920" alt="" data-shot="home" />
             </div>
             <div class="guide-card-body">
-              <p class="meta"><span class="meta-topic">Overview</span><span>3 min read</span></p>
-              <h2 class="subtitle"><a href="/guides/multi-agent-ade/">A local-first, open-source ADE</a></h2>
+              <p class="meta"><span class="meta-topic">Overview</span><span>2 min read</span></p>
+              <h2 class="subtitle">
+                <a href="/guides/multi-agent-ade/">One workspace for all your coding agents</a>
+              </h2>
               <p>
-                How nine coding harnesses share one event log, MCP bus, and diff reviewer across desktop,
-                browser, and phone.
+                Why Cerium puts nine local coding agents into one shared timeline across desktop, browser, and
+                phone.
               </p>
               <span class="guide-card-more" aria-hidden="true">
                 Read guide
@@ -158,35 +157,25 @@
         </li>
         <li>
           <article class="guide-card pane">
-            <div class="guide-cover" data-cover="handoff" aria-hidden="true">
-              <div class="handoff-cover">
-                <div class="handoff-route">
-                  <div class="handoff-agent">
-                    <span class="tile tile-lg m-claude">
-                      <svg aria-hidden="true"><use href="/icons.svg#mark-claude" /></svg>
-                    </span>
-                    <span><b>Claude Code</b><small>Limit reached</small></span>
-                  </div>
-                  <span class="handoff-wire" aria-hidden="true"></span>
-                  <div class="handoff-agent" data-on>
-                    <span class="tile tile-lg m-openai">
-                      <svg aria-hidden="true"><use href="/icons.svg#mark-openai" /></svg>
-                    </span>
-                    <span><b>Codex</b><small>Continues</small></span>
-                  </div>
-                </div>
-              </div>
+            <div class="guide-cover" data-crop="transcript" aria-hidden="true">
+              <img
+                src="/src/media/app/failover-cerium.webp"
+                width="2880"
+                height="1920"
+                loading="lazy"
+                alt=""
+                data-shot="failover"
+              />
             </div>
             <div class="guide-card-body">
-              <p class="meta"><span class="meta-topic">How-to</span><span>4 min read</span></p>
+              <p class="meta"><span class="meta-topic">How-to</span><span>2 min read</span></p>
               <h2 class="subtitle">
                 <a href="/guides/claude-code-to-codex-rate-limit/">
-                  How to continue a Claude Code refactor in Codex when you hit a rate limit
+                  Keep going in Codex when Claude Code hits a limit
                 </a>
               </h2>
               <p>
-                Fail over automatically or hand off mid-thread at 5% left while keeping your turns, edits,
-                plan, and subagents.
+                Pick up a mid-refactor thread on another harness automatically or in one click, edits intact.
               </p>
               <span class="guide-card-more" aria-hidden="true">
                 Read guide
@@ -208,15 +197,14 @@
               />
             </div>
             <div class="guide-card-body">
-              <p class="meta"><span class="meta-topic">How-to</span><span>3 min read</span></p>
+              <p class="meta"><span class="meta-topic">How-to</span><span>2 min read</span></p>
               <h2 class="subtitle">
                 <a href="/guides/codex-review-claude-code-diffs/">
-                  How to have Codex review Claude Code diffs before committing
+                  Have Codex review Claude Code's changes before you commit
                 </a>
               </h2>
               <p>
-                Catch blind spots with a read-only Codex audit in Source Control, turn cards, or the PR dialog
-                before you commit.
+                Catch blind spots with a fresh pair of eyes and send line-quoted fixes right back to Claude.
               </p>
               <span class="guide-card-more" aria-hidden="true">
                 Read guide
@@ -238,15 +226,15 @@
               />
             </div>
             <div class="guide-card-body">
-              <p class="meta"><span class="meta-topic">How-to</span><span>4 min read</span></p>
+              <p class="meta"><span class="meta-topic">How-to</span><span>2 min read</span></p>
               <h2 class="subtitle">
                 <a href="/guides/fix-failing-github-actions-ci-worktree/">
-                  How to automatically fix failing GitHub Actions CI in a fresh git worktree
+                  Auto-fix failing GitHub Actions in a clean worktree
                 </a>
               </h2>
               <p>
-                Watch pushes via gh and spawn an isolated cerium/* worktree with failed check logs and setup
-                scripts ready.
+                Turn failed checks into an isolated worktree thread with the logs attached, without touching
+                your branch.
               </p>
               <span class="guide-card-more" aria-hidden="true">
                 Read guide

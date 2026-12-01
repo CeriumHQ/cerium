@@ -3,28 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Continue a Claude Code Refactor in Codex | Cerium</title>
+    <title>Keep Going in Codex When Claude Code Hits a Limit | Cerium</title>
     <meta
       name="description"
-      content="Switch a mid-refactor thread from Claude Code to Codex automatically on a rate limit or proactively at 5% remaining, carrying over recent turns, edits, plan, and subagents."
+      content="Switch a mid-refactor thread from Claude Code to Codex automatically when a limit hits or early at 5% left, keeping your edits, recent turns, and plan."
     />
     <meta name="theme-color" content="#1b1a18" />
     <meta property="og:type" content="article" />
     <meta property="og:url" content="https://cerium.nonlooped.xyz/guides/claude-code-to-codex-rate-limit/" />
-    <meta property="og:title" content="Continue a Claude Code Refactor in Codex | Cerium" />
+    <meta property="og:title" content="Keep Going in Codex When Claude Code Hits a Limit | Cerium" />
     <meta
       property="og:description"
-      content="Keep conversation turns, working-tree edits, todo plan, and running subagents when handing a Claude Code refactor over to Codex after hitting a rate limit."
+      content="Automatically fail over or switch manually from Claude Code to Codex without losing your conversation, edits, plan, or running subagents."
     />
     <meta property="og:site_name" content="Cerium" />
     <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Continue a Claude Code Refactor in Codex | Cerium" />
+    <meta name="twitter:title" content="Keep Going in Codex When Claude Code Hits a Limit | Cerium" />
     <meta
       name="twitter:description"
-      content="Automatically fail over or manually hand off a Claude Code refactor to Codex without losing your thread history, edits, or plan."
+      content="Continue a Claude Code refactor in Codex without losing your thread, changed files, or plan."
     />
     <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -33,8 +33,8 @@
       {
         "@context": "https://schema.org",
         "@type": "TechArticle",
-        "headline": "How to continue a Claude Code refactor in Codex when you hit a rate limit",
-        "description": "Configure automatic rate-limit failover or one-click handoff in Cerium so Codex picks up a Claude Code refactor with conversation context, changed files, plan, and running subagents intact.",
+        "headline": "Keep going in Codex when Claude Code hits a limit",
+        "description": "Set Cerium to switch harnesses automatically on a usage cap or hand off manually at 5% left while keeping your edits, plan, and subagents.",
         "url": "https://cerium.nonlooped.xyz/guides/claude-code-to-codex-rate-limit/",
         "image": "https://cerium.nonlooped.xyz/og.jpg",
         "dateModified": "2026-12-01",
@@ -70,287 +70,157 @@
       </nav>
     </header>
 
-    <main class="guide" data-kind="howto">
-      <header class="g-head wrap">
+    <main class="guide">
+      <header class="g-head">
         <a class="g-back" href="/guides/">
           <svg class="arrow-back" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
           <span>All guides</span>
         </a>
-        <h1 class="display g-title">
-          How to continue a Claude Code refactor in Codex when you hit a rate limit
-        </h1>
-        <p class="lede">
-          Configure automatic failover or hand a thread across manually so Codex picks up right where Claude
-          Code stopped — keeping your conversation, working-tree edits, plan, and subagents in one thread.
-        </p>
         <p class="meta">
           <span class="meta-topic">How-to</span>
-          <span>4 min read</span>
+          <span>2 min read</span>
+        </p>
+        <h1 class="display g-title">Keep going in Codex when Claude Code hits a limit</h1>
+        <p class="lede">
+          Hitting a 5-hour cap mid-refactor shouldn't send you back to square one. Let Cerium hand the thread
+          to Codex automatically, or switch before you hit zero.
         </p>
       </header>
 
-      <div class="g-hero wrap">
-        <div
-          class="handoff pane"
-          role="group"
-          aria-label="Mid-thread rate-limit handoff from Claude Code to Codex"
-        >
-          <div class="handoff-route">
-            <div class="handoff-agent">
-              <span class="tile tile-lg m-claude">
-                <svg aria-hidden="true"><use href="/icons.svg#mark-claude" /></svg>
-              </span>
-              <span><b>Claude Code</b><small>Limit reached</small></span>
-            </div>
-            <span class="handoff-wire" aria-hidden="true"></span>
-            <div class="handoff-agent" data-on>
-              <span class="tile tile-lg m-openai">
-                <svg aria-hidden="true"><use href="/icons.svg#mark-openai" /></svg>
-              </span>
-              <span><b>Codex</b><small>Continues the refactor</small></span>
+      <figure class="g-hero">
+        <div class="frame">
+          <img
+            src="/src/media/app/failover-cerium.webp"
+            width="2880"
+            height="1920"
+            fetchpriority="high"
+            data-shot="failover"
+            alt="A Cerium thread where Claude Code hits its 5-hour limit mid-refactor and Codex GPT-6 Luna picks up automatically in the same thread."
+          />
+        </div>
+        <figcaption>
+          Claude Code runs out halfway through the refactor; Codex picks up the notice, reads the work on
+          disk, and finishes the remaining edits in the same thread.
+        </figcaption>
+      </figure>
+
+      <div class="g-article">
+        <section class="g-section" aria-labelledby="auto-title">
+          <h2 class="subtitle" id="auto-title">Turn on automatic failover</h2>
+          <p>
+            By default, Cerium pauses when a limit runs out and resumes the same session once it resets. Once
+            both <code>claude</code> and <code>codex</code> are signed in on your machine and Codex is on
+            <strong>Settings → Roster</strong>, switch that policy so Codex takes over right away:
+          </p>
+          <ol class="g-steps">
+            <li>
+              <h3>Set the default in Settings → General</h3>
+              <p>
+                Under <strong>Usage limits</strong>, change <strong>When a limit runs out</strong> to
+                <strong>Switch harness</strong>. Cerium picks the next available model from another harness in
+                roster order and never bounces back to an exhausted provider.
+              </p>
+            </li>
+            <li>
+              <h3>Or change it for a single thread</h3>
+              <p>
+                Open the model menu in the composer and set <strong>When usage runs out</strong> to
+                <strong>Switch</strong> (or <strong>Wait</strong> / <strong>Stop</strong>) just for that
+                conversation.
+              </p>
+            </li>
+          </ol>
+        </section>
+
+        <figure class="g-media">
+          <div class="g-stage g-stage--compact">
+            <div class="frame">
+              <img
+                src="/src/media/app/limits-cerium.webp"
+                width="1184"
+                height="116"
+                loading="lazy"
+                data-shot="limits"
+                alt="Cerium Settings showing When a limit runs out set to Switch harness."
+              />
             </div>
           </div>
-          <ul class="handoff-carry">
-            <li class="handoff-label">Carries over</li>
+          <figcaption>
+            Settings → General → Usage limits: pick Switch harness to move interrupted turns automatically.
+          </figcaption>
+        </figure>
+
+        <section class="g-section" aria-labelledby="manual-title">
+          <h2 class="subtitle" id="manual-title">Switch early before you hit zero</h2>
+          <p>
+            You don't have to wait for an interrupted turn. When Claude Code drops to 5% left on a meter, a
+            pill appears above the composer showing what remains, when it resets, and a
+            <strong>Continue on Codex</strong> button.
+          </p>
+          <p>
+            You can also switch manually at any turn: click the active model in the composer (or type
+            <code>/</code>), choose a Codex model, review what carries across, and confirm. If a turn is
+            already running, Cerium wraps it up cleanly before handing over.
+          </p>
+        </section>
+
+        <section class="g-section" aria-labelledby="carry-title">
+          <h2 class="subtitle" id="carry-title">What moves over, and what stays behind</h2>
+          <p>
+            Providers don't share private session state, so Cerium writes a short handoff brief into the new
+            Codex session alongside your live folder or worktree:
+          </p>
+          <ul class="g-points">
             <li>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-              Recent turns &amp; summary
+              <h3>Carries over to Codex</h3>
+              <ul>
+                <li>Your recent turns verbatim plus a summary of older ones</li>
+                <li>Tool calls from the cut-off turn so finished edits aren't redone</li>
+                <li>All changed files on disk in the same folder or git worktree</li>
+                <li>Your active plan, checkpoints, and any running subagents</li>
+              </ul>
             </li>
             <li>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-              Working-tree edits
-            </li>
-            <li>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-              Active plan
-            </li>
-            <li>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-              Running subagents
+              <h3>Stays behind</h3>
+              <ul>
+                <li>Claude Code's private internal session memory</li>
+                <li>Raw tool outputs from earlier turns (Codex re-reads files on disk)</li>
+                <li>Open approval prompts from the interrupted turn</li>
+              </ul>
             </li>
           </ul>
-        </div>
-      </div>
+          <p>
+            Once Codex finishes the work, you can run a
+            <a class="link" href="/guides/codex-review-claude-code-diffs/">cross-lab diff review</a> before
+            committing.
+          </p>
+        </section>
 
-      <div class="g-layout wrap">
-        <nav class="g-toc" aria-label="On this page" data-toc>
-          <p class="g-toc-label">On this page</p>
-          <ol>
-            <li><a href="#prerequisites">Prerequisites</a></li>
-            <li><a href="#auto-failover">Enable automatic failover</a></li>
-            <li><a href="#manual-switch">Switch before hitting zero</a></li>
-            <li><a href="#what-carries-over">What carries over</a></li>
-            <li><a href="#try">Try it locally</a></li>
-          </ol>
-        </nav>
-
-        <article class="g-body">
-          <section class="g-section" id="prerequisites" aria-labelledby="prerequisites-title">
-            <h2 class="subtitle" id="prerequisites-title">Prerequisites</h2>
-            <p>
-              Cerium coordinates the CLIs installed on your machine directly, with zero proxy and zero API
-              markup. Make sure both harnesses are signed in locally and available to threads:
-            </p>
-            <ul class="g-points">
-              <li>
-                <h3>Claude Code &amp; Codex signed in</h3>
-                <p>
-                  Sign into <code>claude</code> and <code>codex</code> (<code>codex login</code>) on your
-                  machine; check connection status anytime in <kbd>Settings</kbd> → <kbd>Harnesses</kbd>.
-                </p>
-              </li>
-              <li>
-                <h3>Codex enabled on your roster</h3>
-                <p>
-                  Confirm at least one Codex model appears in <kbd>Settings</kbd> → <kbd>Roster</kbd>.
-                  Failover chooses its next harness in roster order.
-                </p>
-              </li>
-            </ul>
-          </section>
-
-          <section class="g-section" id="auto-failover" aria-labelledby="auto-failover-title">
-            <h2 class="subtitle" id="auto-failover-title">Enable automatic rate-limit failover</h2>
-            <p>
-              By default, threads follow the <kbd>Wait and resume</kbd> policy: when a usage limit hits
-              mid-turn, Cerium pauses and resumes the same session once the limit resets (even across app
-              restarts). Switch that policy to <kbd>Switch harness</kbd> so Codex takes over immediately.
-            </p>
-            <ol class="g-steps">
-              <li>
-                <h3>Choose Switch harness globally or per thread</h3>
-                <p>
-                  Open <kbd>Settings</kbd> → <kbd>General</kbd> → <kbd>When a limit runs out</kbd> and select
-                  <kbd>Switch harness</kbd>. To override a single thread instead, open the model menu in the
-                  composer and set <kbd>When usage runs out</kbd> to <kbd>Switch</kbd> (alongside
-                  <kbd>Wait</kbd> and <kbd>Stop</kbd>).
-                </p>
-              </li>
-              <li>
-                <h3>Verify your roster order</h3>
-                <p>
-                  In <kbd>Settings</kbd> → <kbd>Roster</kbd>, order your preferred fallback models. When
-                  Claude Code hits a cap mid-turn, Cerium picks the first roster model from another installed
-                  harness that has not run out yet, keeping your current reasoning effort where the target
-                  model supports it.
-                </p>
-              </li>
-              <li>
-                <h3>Let the refactor continue automatically</h3>
-                <p>
-                  Cerium remembers every harness that hit a limit since the last completed turn so it never
-                  bounces back to an exhausted provider. Codex receives a handoff brief telling it where
-                  Claude Code was cut off and continues in the same folder or worktree. If every harness on
-                  your roster runs out, Cerium falls back to waiting for a reset.
-                </p>
-              </li>
-            </ol>
-          </section>
-
-          <section class="g-section" id="manual-switch" aria-labelledby="manual-switch-title">
-            <h2 class="subtitle" id="manual-switch-title">Switch proactively before you hit zero</h2>
-            <p>
-              You do not have to wait for an interrupted turn to move a refactor onto Codex. Cerium surfaces
-              live meter warnings and lets you hand off a thread at any turn.
-            </p>
-            <ul class="g-points">
-              <li>
-                <h3>One-click low-limit banner</h3>
-                <p>
-                  Cerium reads local usage meters (also visible in <kbd>Settings</kbd> → <kbd>Limits</kbd>).
-                  When Claude Code drops to 5% or less remaining, a pill appears above the composer showing
-                  what is left, when it resets, and a <kbd>Continue on Codex</kbd> button targeting a healthy
-                  harness.
-                </p>
-              </li>
-              <li>
-                <h3>Manual handoff from the model chip</h3>
-                <p>
-                  Click the active model chip in the composer (or type <code>/</code> to switch models) and
-                  pick any Codex model. Review what moves across in the
-                  <kbd>Continue on &lt;model&gt;?</kbd> confirmation dialog and click
-                  <kbd>Continue on Codex</kbd> — if a turn is mid-flight, Cerium stops it cleanly first.
-                </p>
-              </li>
-            </ul>
-          </section>
-
-          <section class="g-section" id="what-carries-over" aria-labelledby="what-carries-over-title">
-            <h2 class="subtitle" id="what-carries-over-title">What carries over vs. what stays behind</h2>
-            <p>
-              Providers do not share binary session state. When moving from Claude Code to Codex, Cerium
-              writes a structured handoff brief into the new Codex session alongside your live workspace.
-            </p>
-            <div class="compare pane">
-              <div class="compare-col">
-                <h3>Stays behind</h3>
-                <ul>
-                  <li>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10" /></svg>
-                    Claude Code's private session memory
-                  </li>
-                  <li>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10" /></svg>
-                    Raw tool outputs from earlier turns (Codex is instructed to re-read files on disk)
-                  </li>
-                  <li>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10" /></svg>
-                    Open approval requests from the interrupted turn
-                  </li>
-                </ul>
-              </div>
-              <div class="compare-col">
-                <h3>Carries over to Codex</h3>
-                <ul>
-                  <li>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                    Recent turns word for word (at least the last 2 turns) plus a condensed summary of older
-                    turns
-                  </li>
-                  <li>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                    Ordered tool calls from the cut-off turn so Codex avoids redoing finished edits
-                  </li>
-                  <li>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                    Changed file paths and all working-tree edits in the same folder or git worktree
-                  </li>
-                  <li>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                    Active todo plan and any running subagents, which keep working and report to Codex
-                  </li>
-                </ul>
-              </div>
+        <footer class="g-end">
+          <div class="g-cta pane">
+            <div class="g-cta-copy">
+              <h2 class="subtitle">Try it in Cerium</h2>
+              <p>Free, open source, and works with the coding CLIs already on your machine.</p>
             </div>
-            <aside class="g-callout" aria-labelledby="checkpoint-callout">
-              <h3 id="checkpoint-callout">Checkpoints and cross-lab review stay ready</h3>
-              <p>
-                Turn-level checkpoints stay intact across the handoff, so you can still rewind files and
-                conversation together. Once Codex finishes the refactor, run a
-                <a class="link" href="/guides/codex-review-claude-code-diffs/">cross-lab diff review</a>
-                before committing.
-              </p>
-            </aside>
-          </section>
-
-          <section class="g-section" id="try" aria-labelledby="try-title">
-            <h2 class="subtitle" id="try-title">Try it locally</h2>
-            <p>Launch Cerium in your local browser with no account, or install the standalone CLI.</p>
-            <div class="g-run pane">
-              <div class="host-step">
-                <p class="host-label">Run directly · Node 24+</p>
-                <div class="host-cmd">
-                  <span class="host-line">
-                    <span class="host-prompt" aria-hidden="true">$</span>
-                    <code>npx @ceriumhq/host ui</code>
-                  </span>
-                  <button
-                    type="button"
-                    class="copy-button"
-                    data-copy="npx @ceriumhq/host ui"
-                    aria-label="Copy npx command"
-                  >
-                    Copy
-                  </button>
-                </div>
-              </div>
-              <div class="host-step">
-                <p class="host-label">Install · macOS &amp; Linux</p>
-                <div class="host-cmd">
-                  <span class="host-line">
-                    <span class="host-prompt" aria-hidden="true">$</span>
-                    <code
-                      >curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh &amp;&amp; cerium-host ui</code
-                    >
-                  </span>
-                  <button
-                    type="button"
-                    class="copy-button"
-                    data-copy="curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh && cerium-host ui"
-                    aria-label="Copy install command"
-                  >
-                    Copy
-                  </button>
-                </div>
-              </div>
-              <div class="g-run-foot">
-                <a class="button button-solid" href="/downloads/">
-                  <svg aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
-                  <span>Download Cerium</span>
-                </a>
-                <a class="quiet" href="/downloads/#headless">All install options</a>
-              </div>
+            <div class="g-cta-actions">
+              <a class="button button-solid" href="/downloads/" data-download>
+                <svg aria-hidden="true" data-system-mark><use href="/icons.svg#arrow-down" /></svg>
+                <span data-download-label>Download Cerium</span>
+              </a>
+              <a class="button button-glass" href="/downloads/#headless">
+                <svg aria-hidden="true"><use href="/icons.svg#mark-terminal" /></svg>
+                <span>Run in browser</span>
+              </a>
             </div>
-          </section>
-
+          </div>
           <a class="g-next pane" href="/guides/codex-review-claude-code-diffs/">
             <span>
               <small>Next guide</small>
-              <b>How to have Codex review Claude Code diffs before committing</b>
+              <b>Have Codex review Claude Code's changes before you commit</b>
             </span>
             <svg class="arrow-on" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
           </a>
-        </article>
+        </footer>
       </div>
     </main>
 

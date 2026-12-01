@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Auto-Fix Failing GitHub Actions CI in a Worktree | Cerium</title>
+    <title>Auto-Fix Failing GitHub Actions in a Clean Worktree | Cerium</title>
     <meta
       name="description"
-      content="Automatically recover from failing GitHub Actions checks in a fresh git worktree: Cerium pulls failed check logs, runs project setup, fixes the break, and optionally triggers a cross-lab review."
+      content="Have Cerium watch your pushes with gh, open a fresh git worktree when GitHub Actions fails, attach the failing step logs, and fix the break cleanly."
     />
     <meta name="theme-color" content="#1b1a18" />
     <meta property="og:type" content="article" />
@@ -14,20 +14,20 @@
       property="og:url"
       content="https://cerium.nonlooped.xyz/guides/fix-failing-github-actions-ci-worktree/"
     />
-    <meta property="og:title" content="Auto-Fix Failing GitHub Actions CI in a Worktree | Cerium" />
+    <meta property="og:title" content="Auto-Fix Failing GitHub Actions in a Clean Worktree | Cerium" />
     <meta
       property="og:description"
-      content="Set up Cerium's When CI fails automation so every failing GitHub Actions run spawns a fresh cerium/* git worktree with failed check logs and project setup ready."
+      content="Turn failing GitHub Actions checks into an isolated worktree thread with failing logs and project setup ready."
     />
     <meta property="og:site_name" content="Cerium" />
     <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Auto-Fix Failing GitHub Actions CI in a Worktree | Cerium" />
+    <meta name="twitter:title" content="Auto-Fix Failing GitHub Actions in a Clean Worktree | Cerium" />
     <meta
       name="twitter:description"
-      content="Turn failing GitHub Actions checks into isolated worktree fixes with failed logs, setup scripts, and built-in loop protection."
+      content="Automatically recover from failing GitHub Actions checks in a fresh cerium/* git worktree."
     />
     <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -39,8 +39,8 @@
       {
         "@context": "https://schema.org",
         "@type": "TechArticle",
-        "headline": "How to automatically fix failing GitHub Actions CI in a fresh git worktree",
-        "description": "Configure Cerium's CI failure automation to watch pushes via gh, isolate fixes in a fresh cerium/* git worktree, copy .env files, run project setup, and prevent recursive loops.",
+        "headline": "Auto-fix failing GitHub Actions in a clean worktree",
+        "description": "Configure a When CI fails automation in Cerium to watch pushes via gh, isolate fixes in a fresh cerium/* git worktree, and verify patches without touching your main checkout.",
         "url": "https://cerium.nonlooped.xyz/guides/fix-failing-github-actions-ci-worktree/",
         "image": "https://cerium.nonlooped.xyz/og.jpg",
         "dateModified": "2026-12-01",
@@ -76,286 +76,158 @@
       </nav>
     </header>
 
-    <main class="guide" data-kind="howto">
-      <header class="g-head wrap">
+    <main class="guide">
+      <header class="g-head">
         <a class="g-back" href="/guides/">
           <svg class="arrow-back" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
           <span>All guides</span>
         </a>
-        <h1 class="display g-title">
-          How to automatically fix failing GitHub Actions CI in a fresh git worktree
-        </h1>
-        <p class="lede">
-          Pair Cerium's push tracking with a <kbd>When CI fails</kbd> automation so failed GitHub Actions
-          checks automatically open a clean worktree thread with the failing step logs ready to fix.
-        </p>
         <p class="meta">
           <span class="meta-topic">How-to</span>
-          <span>4 min read</span>
+          <span>2 min read</span>
+        </p>
+        <h1 class="display g-title">Auto-fix failing GitHub Actions in a clean worktree</h1>
+        <p class="lede">
+          Instead of breaking stride to dig through red Actions logs, let Cerium catch failing pushes and open
+          a clean worktree thread with the logs already attached.
         </p>
       </header>
 
-      <div class="g-hero wrap">
-        <div class="g-pipeline pane" role="region" aria-label="Automated CI recovery loop in four stages">
-          <div class="g-pipe-step">
-            <span class="g-pipe-num">01 · Push via Cerium</span>
-            <h2>Run git push &amp; hooks</h2>
-            <p>
-              Agent pushes with Cerium's <code>push</code> tool; Cerium watches GitHub Actions via
-              <code>gh</code>.
-            </p>
-          </div>
-          <span class="g-pipe-wire" aria-hidden="true"></span>
-          <div class="g-pipe-step">
-            <span class="g-pipe-num">02 · CI fails</span>
-            <h2>Capture logs &amp; commit</h2>
-            <p>Cerium pulls each failed check's name, failing step, log tail, and Actions run URL.</p>
-          </div>
-          <span class="g-pipe-wire" aria-hidden="true"></span>
-          <div class="g-pipe-step">
-            <span class="g-pipe-num">03 · Fresh git worktree</span>
-            <h2>Isolate the environment</h2>
-            <p>
-              Starts a new <code>cerium/*</code> branch, copies <code>.env*</code>, and runs project setup.
-            </p>
-          </div>
-          <span class="g-pipe-wire" aria-hidden="true"></span>
-          <div class="g-pipe-step">
-            <span class="g-pipe-num">04 · Fix &amp; review</span>
-            <h2>Patch &amp; verify diff</h2>
-            <p>Lead fixes the failure; optional cross-lab review checks the patch before you ship.</p>
-          </div>
+      <figure class="g-hero">
+        <div class="frame">
+          <img
+            src="/src/media/app/ci-fix-cerium.webp"
+            width="2880"
+            height="1920"
+            fetchpriority="high"
+            data-shot="ci-fix"
+            alt="A Cerium CI recovery thread running in its own cerium/fix-ci git worktree, finding and fixing a flaky backoff test."
+          />
         </div>
-      </div>
+        <figcaption>
+          A CI recovery thread running in its own <code>cerium/fix-ci</code> worktree. The failed logs came in
+          with the prompt, and the fix never touched <code>main</code>.
+        </figcaption>
+      </figure>
 
-      <div class="g-layout wrap">
-        <nav class="g-toc" aria-label="On this page" data-toc>
-          <p class="g-toc-label">On this page</p>
-          <ol>
-            <li><a href="#prerequisites">Prerequisites</a></li>
-            <li><a href="#setup">Create the CI automation</a></li>
-            <li><a href="#how-it-runs">When GitHub Actions fails</a></li>
-            <li><a href="#try">Try it locally</a></li>
-          </ol>
-        </nav>
-
-        <article class="g-body">
-          <section class="g-section" id="prerequisites" aria-labelledby="prerequisites-title">
-            <h2 class="subtitle" id="prerequisites-title">Prerequisites</h2>
+      <div class="g-article">
+        <section class="g-pair" aria-labelledby="setup-title">
+          <div class="g-pair-copy">
+            <h2 class="subtitle" id="setup-title">Set up the automation once</h2>
             <p>
-              Before enabling automatic CI recovery, make sure Cerium can read GitHub Actions checks and
-              prepare new git worktrees cleanly:
+              Make sure <code>gh</code> is signed in and your project's setup command (like
+              <code>bun install</code>) is confirmed in <strong>Settings → Git &amp; GitHub</strong> so new
+              worktrees install dependencies on their own.
             </p>
-            <ul class="g-points">
+            <ol class="g-steps">
               <li>
-                <h3>GitHub CLI signed in</h3>
+                <h3>Create a CI automation</h3>
                 <p>
-                  Authenticate <code>gh</code> locally (<code>gh auth login</code> or <kbd>Settings</kbd> →
-                  <kbd>Git &amp; GitHub</kbd>) in a repository with GitHub Actions workflows.
+                  Open <strong>Automations</strong> in the left rail, add a rule, and set
+                  <strong>When</strong> to <strong>When CI fails</strong>.
                 </p>
               </li>
               <li>
-                <h3>Confirmed project setup command</h3>
+                <h3>Give each run a fresh worktree</h3>
                 <p>
-                  Set your <code>setup</code> script (such as <code>bun install</code> or <code>npm ci</code>)
-                  in <kbd>Settings</kbd> → <kbd>Git &amp; GitHub</kbd> so new worktrees install dependencies
-                  automatically. Cerium never runs an unconfirmed guess.
+                  Pick your repository under <strong>Where</strong> and select
+                  <strong>New worktree each run</strong>.
                 </p>
               </li>
               <li>
-                <h3>Gitignored files via <code>.worktreeinclude</code></h3>
+                <h3>Write a short prompt</h3>
                 <p>
-                  Cerium copies <code>.env</code> and <code>.env.*</code> into every fresh worktree by
-                  default. Add a <code>.worktreeinclude</code> file (in gitignore syntax) at your repo root
-                  for any other ignored files your test suite expects.
+                  Tell the agent to reproduce the break from the attached logs, run your local checks, and
+                  push the fix once green.
                 </p>
               </li>
-            </ul>
-          </section>
-
-          <section class="g-section" id="setup" aria-labelledby="setup-title">
-            <h2 class="subtitle" id="setup-title">Create the CI recovery automation</h2>
-            <p>
-              Set up one automation per repository so every failed push starts cleanly without interrupting
-              whatever branch you are working on locally.
-            </p>
-            <div class="g-split">
-              <ol class="g-steps">
-                <li>
-                  <h3>Open Automations</h3>
-                  <p>
-                    Click <kbd>Automations</kbd> in the left rail (or press <kbd>Ctrl</kbd> <kbd>Shift</kbd>
-                    <kbd>5</kbd>) and create a new automation named <code>Fix failing CI</code>.
-                  </p>
-                </li>
-                <li>
-                  <h3>Set When to CI failure</h3>
-                  <p>Under <kbd>When</kbd>, choose <kbd>When CI fails</kbd>.</p>
-                </li>
-                <li>
-                  <h3>Target a fresh git worktree</h3>
-                  <p>
-                    Under <kbd>Where</kbd>, select your repository and set the workspace menu to
-                    <kbd>New worktree each run</kbd>.
-                  </p>
-                </li>
-                <li>
-                  <h3>Pick agent, access, and limits</h3>
-                  <p>
-                    Choose your lead model, access mode (<kbd>Auto</kbd> runs tools safely while asking before
-                    pushing), and limit policy (<kbd>As in Settings</kbd>, <kbd>Switch harness</kbd>, or
-                    <kbd>Wait and resume</kbd>).
-                  </p>
-                </li>
-                <li>
-                  <h3>Enable Cross-lab review when done</h3>
-                  <p>
-                    Toggle on <kbd>Cross-lab review when done</kbd> if you want a model from another lab to
-                    audit the fix once complete — see
-                    <a class="link" href="/guides/codex-review-claude-code-diffs/">Codex diff review</a>.
-                  </p>
-                </li>
-              </ol>
-
-              <figure class="g-figure">
-                <div class="frame">
-                  <img
-                    src="/src/media/app/automation-cerium.webp"
-                    width="880"
-                    height="1444"
-                    loading="lazy"
-                    data-shot="automation"
-                    alt="Cerium Automations panel configured to Fix failing CI when CI fails, using a New worktree each run on Opus 5.5 with Cross-lab review when done enabled."
-                  />
-                </div>
-                <figcaption>
-                  Fix failing CI automation configured with a fresh worktree per run and cross-lab review.
-                </figcaption>
-              </figure>
+              <li>
+                <h3>Optionally add cross-lab review</h3>
+                <p>
+                  Toggle <strong>Cross-lab review when done</strong> so a second model checks the patch before
+                  it lands (see
+                  <a class="link" href="/guides/codex-review-claude-code-diffs/">Codex diff review</a>).
+                </p>
+              </li>
+            </ol>
+          </div>
+          <figure class="g-pair-media">
+            <div class="frame">
+              <img
+                src="/src/media/app/automation-cerium.webp"
+                width="880"
+                height="1444"
+                loading="lazy"
+                data-shot="automation"
+                alt="Cerium Automations panel showing Fix failing CI set to When CI fails in a New worktree each run with Cross-lab review when done enabled."
+              />
             </div>
+            <figcaption>
+              Everything lives on one panel, including a Run now button to replay your last failed build while
+              tuning your prompt.
+            </figcaption>
+          </figure>
+        </section>
 
-            <div class="g-prompt pane">
-              <div class="host-step">
-                <p class="host-label">Recommended automation prompt</p>
-                <div class="host-cmd host-cmd-multi">
-                  <pre><code>CI failed on a pushed commit. Read the failed check logs attached below, reproduce the failure locally in this worktree, fix the root cause, run the relevant test/lint checks, and push the fix commit once green.</code></pre>
-                  <button
-                    type="button"
-                    class="copy-button"
-                    data-copy="CI failed on a pushed commit. Read the failed check logs attached below, reproduce the failure locally in this worktree, fix the root cause, run the relevant test/lint checks, and push the fix commit once green."
-                    aria-label="Copy automation prompt"
-                  >
-                    Copy
-                  </button>
-                </div>
-              </div>
+        <section class="g-section" aria-labelledby="runs-title">
+          <h2 class="subtitle" id="runs-title">What happens when a build breaks</h2>
+          <p>
+            Whenever an agent pushes through Cerium, Cerium runs your real <code>git push</code> (hooks and
+            all) and watches GitHub Actions via <code>gh</code> for up to six hours. If any check fails, it
+            creates a fresh <code>cerium/*</code> worktree, copies your <code>.env*</code> files (plus
+            anything listed in <code>.worktreeinclude</code>), and hands the agent the failing check names,
+            step logs, and run URL.
+          </p>
+          <ul class="g-points">
+            <li>
+              <h3>Your checkout stays clean</h3>
+              <p>
+                Fixes run on an isolated <code>cerium/*</code> branch in a separate folder, never stashing or
+                interrupting whatever you're editing.
+              </p>
+            </li>
+            <li>
+              <h3>No infinite loops</h3>
+              <p>
+                If a fix commit fails CI again, the new logs go straight back to that same thread instead of
+                spawning another run.
+              </p>
+            </li>
+            <li>
+              <h3>Works while you're away</h3>
+              <p>
+                Runs while Cerium is open, minimized to the tray, or on a 24/7 server you can check from your
+                phone with <a class="link" href="/remote/">remote access</a>.
+              </p>
+            </li>
+          </ul>
+        </section>
+
+        <footer class="g-end">
+          <div class="g-cta pane">
+            <div class="g-cta-copy">
+              <h2 class="subtitle">Try it in Cerium</h2>
+              <p>Free, open source, and works with the coding CLIs already on your machine.</p>
             </div>
-          </section>
-
-          <section class="g-section" id="how-it-runs" aria-labelledby="how-it-runs-title">
-            <h2 class="subtitle" id="how-it-runs-title">What happens when GitHub Actions fails</h2>
-            <p>
-              Whenever an agent pushes through Cerium's <code>push</code> tool, Cerium executes your real
-              <code>git push</code> (including pre-push hooks, never force-pushing) and polls GitHub Actions
-              via <code>gh</code> for up to six hours, persisting watch state across restarts.
-            </p>
-            <p>
-              If any check fails, Cerium creates a thread titled
-              <code>Fix failing CI · &lt;branch&gt; &lt;sha&gt;</code> in a fresh <code>cerium/*</code> git
-              worktree and automatically appends the repository, branch, commit SHA, pushed commit subjects,
-              failed check names, failing step names, log tails, and Actions run URLs beneath your prompt.
-            </p>
-            <ul class="g-points">
-              <li>
-                <h3>Main checkout stays untouched</h3>
-                <p>
-                  Every recovery run works in an isolated worktree folder and <code>cerium/*</code> branch,
-                  never dirtying or stashing your active checkout.
-                </p>
-              </li>
-              <li>
-                <h3>Built-in loop guard</h3>
-                <p>
-                  If a recovery thread pushes a fix and that commit fails CI too, the new logs return to the
-                  same thread rather than triggering an infinite chain of automations.
-                </p>
-              </li>
-              <li>
-                <h3>Replay anytime with Run now</h3>
-                <p>
-                  Click <kbd>Run now</kbd> (even while paused) to replay the project's most recent recorded CI
-                  failure into a fresh worktree and test changes to your prompt.
-                </p>
-              </li>
-              <li>
-                <h3>Unattended 24/7 recovery</h3>
-                <p>
-                  Automations run while Cerium is open or minimized to the system tray — or continuously on a
-                  Mac mini or Linux server via <code>cerium-host service install</code> with
-                  <a class="link" href="/remote/">remote phone control</a>.
-                </p>
-              </li>
-            </ul>
-          </section>
-
-          <section class="g-section" id="try" aria-labelledby="try-title">
-            <h2 class="subtitle" id="try-title">Try it locally</h2>
-            <p>Launch Cerium in your local browser with no account, or install the standalone CLI.</p>
-            <div class="g-run pane">
-              <div class="host-step">
-                <p class="host-label">Run directly · Node 24+</p>
-                <div class="host-cmd">
-                  <span class="host-line">
-                    <span class="host-prompt" aria-hidden="true">$</span>
-                    <code>npx @ceriumhq/host ui</code>
-                  </span>
-                  <button
-                    type="button"
-                    class="copy-button"
-                    data-copy="npx @ceriumhq/host ui"
-                    aria-label="Copy npx command"
-                  >
-                    Copy
-                  </button>
-                </div>
-              </div>
-              <div class="host-step">
-                <p class="host-label">Install · macOS &amp; Linux</p>
-                <div class="host-cmd">
-                  <span class="host-line">
-                    <span class="host-prompt" aria-hidden="true">$</span>
-                    <code
-                      >curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh &amp;&amp; cerium-host ui</code
-                    >
-                  </span>
-                  <button
-                    type="button"
-                    class="copy-button"
-                    data-copy="curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh && cerium-host ui"
-                    aria-label="Copy install command"
-                  >
-                    Copy
-                  </button>
-                </div>
-              </div>
-              <div class="g-run-foot">
-                <a class="button button-solid" href="/downloads/">
-                  <svg aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
-                  <span>Download Cerium</span>
-                </a>
-                <a class="quiet" href="/downloads/#headless">All install options</a>
-              </div>
+            <div class="g-cta-actions">
+              <a class="button button-solid" href="/downloads/" data-download>
+                <svg aria-hidden="true" data-system-mark><use href="/icons.svg#arrow-down" /></svg>
+                <span data-download-label>Download Cerium</span>
+              </a>
+              <a class="button button-glass" href="/downloads/#headless">
+                <svg aria-hidden="true"><use href="/icons.svg#mark-terminal" /></svg>
+                <span>Run in browser</span>
+              </a>
             </div>
-          </section>
-
+          </div>
           <a class="g-next pane" href="/guides/multi-agent-ade/">
             <span>
               <small>Next guide</small>
-              <b>A local-first, open-source ADE</b>
+              <b>One workspace for all your coding agents</b>
             </span>
             <svg class="arrow-on" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
           </a>
-        </article>
+        </footer>
       </div>
     </main>
 

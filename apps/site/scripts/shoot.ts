@@ -21,10 +21,17 @@ if (target === undefined) {
 const dir = resolve(target);
 const out = join(import.meta.dirname, "..", "src", "media", "app");
 const capture = join(import.meta.dirname, "capture.ts");
+const ui = process.env["CERIUM_UI"];
+const only = process.env["CERIUM_SHOTS"]
+  ?.split(",")
+  .map((name) => name.trim())
+  .filter((name) => name.length > 0);
 // The moment the staged work ended, so every picture reads "now" and "1h" as the first did.
 const clock = readFileSync(join(dir, "staged-at"), "utf8").trim();
 
 const THREAD = "click=Add rate limiting to jobs";
+const FAILOVER = "click=Refactor retry scheduler";
+const CI_FIX = "click=Fix failing CI on main";
 const REVIEWED = "click=Add AbortSignal cancellation";
 /** The pointer leaves what it clicked for an empty part of the sidebar, so nothing is drawn hovered. */
 const REST = ["hover=@190,780", "sleep=1200"];
@@ -32,39 +39,78 @@ const REST = ["hover=@190,780", "sleep=1200"];
 const crop = (selector: string, name: string) => JSON.stringify({ action: "shot", selector, value: name });
 /** A turn's changed files with the review under them. */
 const REVIEW = 'section:has(> section[aria-label^="Review by"])';
+const SOURCE_CONTROL = 'aside:has(button[aria-label="Review"])';
+const LIMITS = 'section:has(button[aria-label="When a limit runs out"]) > div:last-child';
 
 const DESKTOP = "1440x960";
 const PHONE = "412x892";
 
+const include = (name: string) => only === undefined || only.includes(name);
+
 const shots = (
   palette: string,
-): ReadonlyArray<readonly [size: string, scale: number, ...steps: Array<string>]> => [
-  [
-    DESKTOP,
-    2,
-    `shot=home-${palette}`,
-    THREAD,
-    ...REST,
-    `shot=thread-${palette}`,
-    REVIEWED,
-    ...REST,
-    crop(REVIEW, `review-${palette}`),
-  ],
-  // A shorter window, so the automation's panel ends where what it holds does.
-  [
-    "1440x770",
-    2,
-    "click=Automations",
-    "sleep=1200",
-    "click=Fix failing CI",
-    "hover=@500,600",
-    "sleep=1200",
-    crop("main aside", `automation-${palette}`),
-  ],
-  [PHONE, 3, `shot=home-${palette}-phone`, THREAD, "sleep=1500", `shot=thread-${palette}-phone`],
-  // A taller phone, so the whole review shows below the thread's header.
-  ["412x1200", 3, REVIEWED, "sleep=1500", crop(REVIEW, `review-${palette}-phone`)],
-];
+): ReadonlyArray<readonly [size: string, scale: number, ...steps: Array<string>]> => {
+  const plan: Array<readonly [size: string, scale: number, ...steps: Array<string>]> = [];
+  const mainSteps: Array<string> = [];
+  if (include("home")) mainSteps.push(`shot=home-${palette}`);
+  if (include("thread")) mainSteps.push(THREAD, ...REST, `shot=thread-${palette}`);
+  if (include("failover")) mainSteps.push(FAILOVER, ...REST, `shot=failover-${palette}`);
+  if (include("ci-fix")) mainSteps.push(CI_FIX, ...REST, `shot=ci-fix-${palette}`);
+  if (include("review")) mainSteps.push(REVIEWED, ...REST, crop(REVIEW, `review-${palette}`));
+  if (mainSteps.length > 0) plan.push([DESKTOP, 2, ...mainSteps]);
+
+  if (include("source-control")) {
+    plan.push([
+      "1440x430",
+      2,
+      REVIEWED,
+      "sleep=600",
+      "click=Panels",
+      "sleep=400",
+      "click=Source control",
+      "sleep=1200",
+      ...REST,
+      crop(SOURCE_CONTROL, `source-control-${palette}`),
+    ]);
+  }
+  if (include("limits")) {
+    plan.push([
+      DESKTOP,
+      2,
+      "click=Settings",
+      "sleep=900",
+      "click=General",
+      "sleep=1200",
+      "hover=@500,720",
+      "sleep=400",
+      crop(LIMITS, `limits-${palette}`),
+    ]);
+  }
+  if (include("automation")) {
+    // A shorter window, so the automation's panel ends where what it holds does.
+    plan.push([
+      "1440x770",
+      2,
+      "click=Automations",
+      "sleep=1200",
+      "click=Fix failing CI",
+      "hover=@500,600",
+      "sleep=1200",
+      crop("main aside", `automation-${palette}`),
+    ]);
+  }
+  if (include("home-phone") || include("thread-phone")) {
+    const phoneSteps: Array<string> = [];
+    if (include("home-phone")) phoneSteps.push(`shot=home-${palette}-phone`);
+    if (include("thread-phone")) phoneSteps.push(THREAD, "sleep=1500", `shot=thread-${palette}-phone`);
+    plan.push([PHONE, 3, ...phoneSteps]);
+  }
+  if (include("review-phone")) {
+    // A taller phone, so the whole review shows below the thread's header.
+    plan.push(["412x1200", 3, REVIEWED, "sleep=1500", crop(REVIEW, `review-${palette}-phone`)]);
+  }
+  return plan;
+};
 
 for (const palette of named.length > 0 ? named : palettes) {
   for (const [size, scale, ...steps] of shots(palette)) {
@@ -73,6 +119,7 @@ for (const palette of named.length > 0 ? named : palettes) {
       [
         capture,
         `--connection=${join(dir, "connection.json")}`,
+        ...(ui === undefined ? [] : [`--ui=${ui}`]),
         `--out=${out}`,
         `--size=${size}`,
         `--scale=${scale}`,

@@ -3,28 +3,28 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Local-First Open-Source Multi-Agent ADE | Cerium</title>
+    <title>One Workspace for All Your Coding Agents | Cerium ADE</title>
     <meta
       name="description"
-      content="Cerium is a free, Apache-2.0 Agentic Development Environment (ADE) and local-first GUI for Claude Code, Codex, Cursor, OpenCode, GitHub Copilot, Devin, and three more local coding harnesses."
+      content="Cerium is an open-source, local-first Agentic Development Environment (ADE) that brings Claude Code, Codex, Cursor, OpenCode, and five more harnesses into one workspace."
     />
     <meta name="theme-color" content="#1b1a18" />
     <meta property="og:type" content="article" />
     <meta property="og:url" content="https://cerium.nonlooped.xyz/guides/multi-agent-ade/" />
-    <meta property="og:title" content="Local-First Open-Source Multi-Agent ADE | Cerium" />
+    <meta property="og:title" content="One Workspace for All Your Coding Agents | Cerium ADE" />
     <meta
       property="og:description"
-      content="Local-first desktop app, browser UI, and 24/7 remote host for orchestrating nine coding agent harnesses with git worktrees, checkpoints, interactive artifacts, and CI recovery."
+      content="Local-first desktop app, browser UI, and remote host where nine coding agent harnesses share threads, MCP tools, worktrees, and diff reviews."
     />
     <meta property="og:site_name" content="Cerium" />
     <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Local-First Open-Source Multi-Agent ADE | Cerium" />
+    <meta name="twitter:title" content="One Workspace for All Your Coding Agents | Cerium ADE" />
     <meta
       name="twitter:description"
-      content="Free, Apache-2.0 desktop and browser GUI for running Claude Code, Codex, Cursor, OpenCode, GitHub Copilot, Devin, and more together."
+      content="Run Claude Code, Codex, Cursor, OpenCode, GitHub Copilot, Devin, and more inside one workspace across desktop, browser, and phone."
     />
     <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -33,11 +33,11 @@
       {
         "@context": "https://schema.org",
         "@type": "TechArticle",
-        "headline": "Open-Source Agentic Development Environment (ADE) for Windows, macOS & Linux",
-        "description": "Architecture and capabilities of Cerium, an Apache-2.0 local-first Agentic Development Environment supporting nine coding harnesses across desktop, browser, and mobile.",
+        "headline": "One workspace for all your coding agents",
+        "description": "How Cerium brings nine local coding agent harnesses into one open-source, local-first workspace across desktop, browser, and phone.",
         "url": "https://cerium.nonlooped.xyz/guides/multi-agent-ade/",
         "image": "https://cerium.nonlooped.xyz/og.jpg",
-        "dateModified": "2026-11-30",
+        "dateModified": "2026-12-01",
         "publisher": {
           "@type": "Organization",
           "name": "Cerium",
@@ -71,23 +71,24 @@
     </header>
 
     <main class="guide">
-      <header class="g-head wrap">
+      <header class="g-head">
         <a class="g-back" href="/guides/">
           <svg class="arrow-back" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
           <span>All guides</span>
         </a>
-        <h1 class="display g-title">A local-first, open-source ADE</h1>
-        <p class="lede">
-          An Agentic Development Environment treats agents, not keystrokes, as the unit of work. Cerium brings
-          nine local coding harnesses into one workspace with shared threads, reviews, and remote control.
-        </p>
         <p class="meta">
           <span class="meta-topic">Overview</span>
-          <span>3 min read</span>
+          <span>2 min read</span>
+        </p>
+        <h1 class="display g-title">One workspace for all your coding agents</h1>
+        <p class="lede">
+          When most of your work happens through agents, split terminal panes stop scaling. Cerium is an
+          open-source Agentic Development Environment built around threads, worktrees, and cross-harness
+          teamwork.
         </p>
       </header>
 
-      <figure class="g-hero wrap">
+      <figure class="g-hero">
         <div class="frame">
           <img
             src="/src/media/app/home-cerium.webp"
@@ -95,321 +96,149 @@
             height="1920"
             fetchpriority="high"
             data-shot="home"
-            alt="Cerium as it opens: its threads across projects on the left, each marked with the harnesses that worked on it, and a new thread asking what to work on."
+            alt="Cerium showing project threads on the left with harness badges and a new thread composer ready to pick any model."
           />
         </div>
+        <figcaption>
+          Every project's threads live in one sidebar, each showing which harnesses worked on it and what
+          branch it sits on.
+        </figcaption>
       </figure>
 
-      <div class="g-layout wrap">
-        <nav class="g-toc" aria-label="On this page" data-toc>
-          <p class="g-toc-label">On this page</p>
-          <ol>
-            <li><a href="#what-is-ade">Beyond tabbed terminals</a></li>
-            <li><a href="#harnesses">Nine harnesses, one Hub</a></li>
-            <li><a href="#workspace">Built for parallel work</a></li>
-            <li><a href="#everywhere">Desktop, browser &amp; phone</a></li>
-            <li><a href="#install">Get started</a></li>
-          </ol>
-        </nav>
+      <div class="g-article">
+        <section class="g-section" aria-labelledby="why-title">
+          <h2 class="subtitle" id="why-title">Why not just split panes?</h2>
+          <p>
+            Opening five CLI agents side by side arranges your windows, not their work. Each pane keeps its
+            own MCP config, its own skills folder, and no easy way to hand context from one provider to
+            another.
+          </p>
+          <p>
+            Cerium leaves each harness's native CLI in charge of talking to its provider, while connecting
+            them over one local event log and MCP bus. That means a lead on Claude Code can ask Codex to write
+            tests, get a second opinion on a diff, or pick up where another model hit a quota limit.
+          </p>
+        </section>
 
-        <article class="g-body">
-          <section class="g-section" id="what-is-ade" aria-labelledby="what-is-ade-title">
-            <h2 class="subtitle" id="what-is-ade-title">Beyond tabbed terminals</h2>
-            <p>
-              Running five CLI agents in split panes solves window layout, not coordination. Each tab stays
-              isolated with its own MCP config, skills, and git state — with no way to hand work between
-              providers.
-            </p>
-            <p>
-              Cerium records every harness into one local event log and connects sessions over a local MCP
-              bus.
-            </p>
-            <div class="compare pane">
-              <div class="compare-col">
-                <h3>Tabbed terminals</h3>
-                <ul>
-                  <li>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10" /></svg>
-                    Separate MCP configs and skills per tool
-                  </li>
-                  <li>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10" /></svg>
-                    Context copied by hand between tabs
-                  </li>
-                  <li>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10" /></svg>
-                    A rate limit means starting over
-                  </li>
-                  <li>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10" /></svg>
-                    Agents review their own patches
-                  </li>
-                </ul>
-              </div>
-              <div class="compare-col">
-                <h3>Cerium</h3>
-                <ul>
-                  <li>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                    One Hub for MCP servers, skills, and instructions
-                  </li>
-                  <li>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                    Cross-harness delegation in one thread
-                  </li>
-                  <li>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                    Mid-task failover that keeps your state
-                  </li>
-                  <li>
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                    Diff review by a model from another lab
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </section>
+        <section class="g-section" aria-labelledby="harnesses-title">
+          <h2 class="subtitle" id="harnesses-title">Nine harnesses, one setup</h2>
+          <p>
+            Cerium picks up the CLIs you already sign into (Claude Code, Codex, Cursor, OpenCode, Muse Code,
+            Antigravity, GitHub Copilot, Grok Build, and Devin) and lets you manage shared MCP servers,
+            skills, and project instructions from one Hub. See the
+            <a class="link" href="/#harnesses">full harness list</a>.
+          </p>
+        </section>
 
-          <section class="g-section" id="harnesses" aria-labelledby="harnesses-title">
-            <h2 class="subtitle" id="harnesses-title">Nine harnesses, one Hub</h2>
-            <p>
-              Sign into the CLIs you already use. Cerium detects them automatically and manages MCP servers,
-              skills, and project instructions from one Hub.
-            </p>
-            <div class="g-table-wrap pane">
-              <table class="g-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Harness</th>
-                    <th scope="col">Transport</th>
-                    <th scope="col">Sign in with</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <th scope="row">
-                      <span
-                        ><span class="tile m-claude"
-                          ><svg aria-hidden="true"><use href="/icons.svg#mark-claude" /></svg></span
-                        >Claude Code</span
-                      >
-                    </th>
-                    <td>Claude Agent SDK</td>
-                    <td><code>claude</code> login</td>
-                  </tr>
-                  <tr>
-                    <th scope="row">
-                      <span
-                        ><span class="tile m-openai"
-                          ><svg aria-hidden="true"><use href="/icons.svg#mark-openai" /></svg></span
-                        >Codex</span
-                      >
-                    </th>
-                    <td><code>codex app-server</code></td>
-                    <td><code>codex login</code></td>
-                  </tr>
-                  <tr>
-                    <th scope="row">
-                      <span
-                        ><span class="tile m-cursor"
-                          ><svg aria-hidden="true"><use href="/icons.svg#mark-cursor" /></svg></span
-                        >Cursor</span
-                      >
-                    </th>
-                    <td><code>@cursor/sdk</code></td>
-                    <td>Cursor sign-in</td>
-                  </tr>
-                  <tr>
-                    <th scope="row">
-                      <span
-                        ><span class="tile m-opencode"
-                          ><svg aria-hidden="true"><use href="/icons.svg#mark-opencode" /></svg></span
-                        >OpenCode</span
-                      >
-                    </th>
-                    <td><code>opencode serve</code></td>
-                    <td><code>opencode auth login</code></td>
-                  </tr>
-                  <tr>
-                    <th scope="row">
-                      <span
-                        ><span class="tile m-meta"
-                          ><svg aria-hidden="true"><use href="/icons.svg#mark-meta" /></svg></span
-                        >Muse Code</span
-                      >
-                    </th>
-                    <td><code>muse serve</code></td>
-                    <td><code>muse login</code></td>
-                  </tr>
-                  <tr>
-                    <th scope="row">
-                      <span
-                        ><span class="tile m-antigravity"
-                          ><svg aria-hidden="true"><use href="/icons.svg#mark-antigravity" /></svg></span
-                        >Antigravity</span
-                      >
-                    </th>
-                    <td>ACP (<code>agy acp</code>)</td>
-                    <td><code>agy acp --login</code></td>
-                  </tr>
-                  <tr>
-                    <th scope="row">
-                      <span
-                        ><span class="tile m-copilot"
-                          ><svg aria-hidden="true"><use href="/icons.svg#mark-copilot" /></svg></span
-                        >GitHub Copilot</span
-                      >
-                    </th>
-                    <td>JSON-RPC</td>
-                    <td><code>copilot login</code></td>
-                  </tr>
-                  <tr>
-                    <th scope="row">
-                      <span
-                        ><span class="tile m-grok"
-                          ><svg aria-hidden="true"><use href="/icons.svg#mark-grok" /></svg></span
-                        >Grok Build</span
-                      >
-                    </th>
-                    <td>ACP</td>
-                    <td><code>grok login</code></td>
-                  </tr>
-                  <tr>
-                    <th scope="row">
-                      <span
-                        ><span class="tile m-devin"
-                          ><svg aria-hidden="true"><use href="/icons.svg#mark-devin" /></svg></span
-                        >Devin</span
-                      >
-                    </th>
-                    <td>ACP (<code>devin acp</code>)</td>
-                    <td><code>devin auth login</code></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </section>
+        <figure class="g-media">
+          <div class="frame">
+            <img
+              src="/src/media/app/thread-cerium.webp"
+              width="2880"
+              height="1920"
+              loading="lazy"
+              data-shot="thread"
+              alt="A Cerium thread where four harnesses collaborate on one feature."
+            />
+          </div>
+          <figcaption>
+            Claude Code, Codex, OpenCode, and Cursor working together inside a single thread.
+          </figcaption>
+        </figure>
 
-          <section class="g-section" id="workspace" aria-labelledby="workspace-title">
-            <h2 class="subtitle" id="workspace-title">Built for parallel work</h2>
-            <p>Everything around the agents is built for running several at once on the same repository.</p>
-            <div class="g-split">
-              <ul class="g-points">
-                <li>
-                  <h3>Isolated git worktrees</h3>
-                  <p>
-                    Run parallel threads on one repo without stashing, with inline staging, commits, and pull
-                    requests.
-                  </p>
-                </li>
-                <li>
-                  <h3>Turn-level checkpoints</h3>
-                  <p>Rewind the conversation and the working tree together in one click.</p>
-                </li>
-                <li>
-                  <h3>Interactive artifacts</h3>
-                  <p>Agents answer with live HTML charts, timelines, and simulators you can adjust.</p>
-                </li>
-                <li>
-                  <h3>Automations &amp; CI recovery</h3>
-                  <p>
-                    Start fresh worktree threads on a schedule, a GitHub event, or a failing check that pulls
-                    the logs and pushes a fix.
-                  </p>
-                </li>
-                <li>
-                  <h3>Terminals, browser &amp; computer use</h3>
-                  <p>
-                    Per-thread shells, a browser preview agents can drive, and opt-in desktop computer use.
-                  </p>
-                </li>
-              </ul>
-              <figure class="g-figure">
-                <div class="frame">
-                  <img
-                    src="/src/media/app/automation-cerium.webp"
-                    width="880"
-                    height="1444"
-                    loading="lazy"
-                    data-shot="automation"
-                    alt="Fix failing CI automation triggered on CI failure, using a fresh worktree per run on Opus 5.5 with cross-lab review enabled."
-                  />
-                </div>
-                <figcaption>An automation that fixes failing CI in a fresh worktree.</figcaption>
-              </figure>
-            </div>
-          </section>
-
-          <section class="g-section" id="everywhere" aria-labelledby="everywhere-title">
-            <h2 class="subtitle" id="everywhere-title">Desktop, browser, or server</h2>
+        <section class="g-pair" aria-labelledby="parallel-title">
+          <div class="g-pair-copy">
+            <h2 class="subtitle" id="parallel-title">Built for parallel work</h2>
             <p>
-              The same local backend runs inside the desktop app and the standalone <code>cerium-host</code>
-              CLI.
+              Running several agents on the same repository gets messy fast if they share one checkout. Cerium
+              keeps each job safe to run at the same time:
             </p>
-            <ul class="surfaces">
-              <li class="surface pane">
-                <span class="surface-marks" aria-hidden="true">
-                  <svg><use href="/icons.svg#mark-windows" /></svg>
-                  <svg><use href="/icons.svg#mark-apple" /></svg>
-                  <svg><use href="/icons.svg#mark-linux" /></svg>
-                </span>
-                <h3>Desktop app</h3>
+            <ul class="g-points">
+              <li>
+                <h3>Isolated git worktrees</h3>
                 <p>
-                  Windows 11, Apple Silicon macOS, and Linux <code>.deb</code>, <code>.rpm</code>, or
-                  AppImage.
+                  Give any thread or background run its own branch and folder so your active checkout stays
+                  untouched.
                 </p>
               </li>
-              <li class="surface pane">
-                <span class="surface-marks" aria-hidden="true">
-                  <svg><use href="/icons.svg#mark-terminal" /></svg>
-                </span>
-                <h3>Local browser UI</h3>
-                <p>Run <code>cerium-host ui</code> to open Cerium in your browser with no account.</p>
-              </li>
-              <li class="surface pane">
-                <span class="surface-marks" aria-hidden="true">
-                  <svg><use href="/icons.svg#mark-cerium" /></svg>
-                </span>
-                <h3>Headless server</h3>
+              <li>
+                <h3>Turn checkpoints</h3>
                 <p>
-                  Run it on a Mac mini or VPS and steer it from your
-                  <a class="link" href="/remote/">phone or any browser</a>.
+                  Rewind both the conversation and the files changed in one click if an approach goes
+                  sideways.
+                </p>
+              </li>
+              <li>
+                <h3>Cross-lab reviews</h3>
+                <p>
+                  Ask a model from another lab to read a patch and send line-quoted feedback straight back.
+                </p>
+              </li>
+              <li>
+                <h3>Scheduled &amp; CI runs</h3>
+                <p>
+                  Kick off fresh worktree threads on a schedule, on GitHub issues, or when a CI check breaks.
                 </p>
               </li>
             </ul>
-          </section>
-
-          <section class="g-section" id="install" aria-labelledby="install-title">
-            <h2 class="subtitle" id="install-title">Get started</h2>
-            <p>Open Cerium in your browser with one command, or download the desktop app.</p>
-            <div class="g-run pane">
-              <div class="host-step">
-                <p class="host-label">Run directly · Node 24+</p>
-                <div class="host-cmd">
-                  <span class="host-line">
-                    <span class="host-prompt" aria-hidden="true">$</span>
-                    <code>npx @ceriumhq/host ui</code>
-                  </span>
-                  <button
-                    type="button"
-                    class="copy-button"
-                    data-copy="npx @ceriumhq/host ui"
-                    aria-label="Copy npx command"
-                  >
-                    Copy
-                  </button>
-                </div>
-              </div>
-              <div class="g-run-foot">
-                <a class="button button-solid" href="/downloads/">
-                  <svg aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
-                  <span>Download Cerium</span>
-                </a>
-                <a class="quiet" href="https://github.com/CeriumHQ/cerium">View on GitHub</a>
-              </div>
+          </div>
+          <figure class="g-pair-media">
+            <div class="frame">
+              <img
+                src="/src/media/app/automation-cerium.webp"
+                width="880"
+                height="1444"
+                loading="lazy"
+                data-shot="automation"
+                alt="Cerium automation configured to fix failing CI in a fresh worktree with cross-lab review turned on."
+              />
             </div>
-          </section>
+            <figcaption>Automations spin up clean worktree threads automatically when CI breaks.</figcaption>
+          </figure>
+        </section>
 
+        <section class="g-section" aria-labelledby="surfaces-title">
+          <h2 class="subtitle" id="surfaces-title">Desktop, browser, or phone</h2>
+          <p>The same local host powers whichever way you want to work:</p>
+          <ul class="g-points">
+            <li>
+              <h3>Desktop app</h3>
+              <p>Native installers for Windows 11, Apple Silicon macOS, and Linux.</p>
+            </li>
+            <li>
+              <h3>Local browser</h3>
+              <p>
+                Launch the full UI locally with <code>cerium-host ui</code>, with no account or desktop
+                install needed.
+              </p>
+            </li>
+            <li>
+              <h3>From your phone</h3>
+              <p>
+                Keep threads running on a laptop or home server and steer diffs, approvals, and terminals via
+                <a class="link" href="/remote/">remote access</a>.
+              </p>
+            </li>
+          </ul>
+        </section>
+
+        <footer class="g-end">
+          <div class="g-cta pane">
+            <div class="g-cta-copy">
+              <h2 class="subtitle">Try it in Cerium</h2>
+              <p>Free, open source, and works with the coding CLIs already on your machine.</p>
+            </div>
+            <div class="g-cta-actions">
+              <a class="button button-solid" href="/downloads/" data-download>
+                <svg aria-hidden="true" data-system-mark><use href="/icons.svg#arrow-down" /></svg>
+                <span data-download-label>Download Cerium</span>
+              </a>
+              <a class="button button-glass" href="/downloads/#headless">
+                <svg aria-hidden="true"><use href="/icons.svg#mark-terminal" /></svg>
+                <span>Run in browser</span>
+              </a>
+            </div>
+          </div>
           <a class="g-next pane" href="/guides/claude-code-and-codex/">
             <span>
               <small>Next guide</small>
@@ -417,7 +246,7 @@
             </span>
             <svg class="arrow-on" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
           </a>
-        </article>
+        </footer>
       </div>
     </main>
 
