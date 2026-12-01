@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en" data-palette="cerium" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Continue a Claude Code Refactor in Codex | Cerium</title>
+    <meta
+      name="description"
+      content="Switch a mid-refactor thread from Claude Code to Codex automatically on a rate limit or proactively at 5% remaining, carrying over recent turns, edits, plan, and subagents."
+    />
+    <meta name="theme-color" content="#1b1a18" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://cerium.nonlooped.xyz/guides/claude-code-to-codex-rate-limit/" />
+    <meta property="og:title" content="Continue a Claude Code Refactor in Codex | Cerium" />
+    <meta
+      property="og:description"
+      content="Keep conversation turns, working-tree edits, todo plan, and running subagents when handing a Claude Code refactor over to Codex after hitting a rate limit."
+    />
+    <meta property="og:site_name" content="Cerium" />
+    <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Continue a Claude Code Refactor in Codex | Cerium" />
+    <meta
+      name="twitter:description"
+      content="Automatically fail over or manually hand off a Claude Code refactor to Codex without losing your thread history, edits, or plan."
+    />
+    <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href="https://cerium.nonlooped.xyz/guides/claude-code-to-codex-rate-limit/" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": "How to continue a Claude Code refactor in Codex when you hit a rate limit",
+        "description": "Configure automatic rate-limit failover or one-click handoff in Cerium so Codex picks up a Claude Code refactor with conversation context, changed files, plan, and running subagents intact.",
+        "url": "https://cerium.nonlooped.xyz/guides/claude-code-to-codex-rate-limit/",
+        "image": "https://cerium.nonlooped.xyz/og.jpg",
+        "dateModified": "2026-12-01",
+        "publisher": {
+          "@type": "Organization",
+          "name": "Cerium",
+          "url": "https://cerium.nonlooped.xyz/"
+        }
+      }
+    </script>
+    <script>
+      try {
+        const saved = localStorage.getItem("cerium-site:palette");
+        if (saved) document.documentElement.dataset.palette = saved;
+      } catch {}
+    </script>
+    <script type="module" src="/src/guide.ts"></script>
+  </head>
+  <body>
+    <header class="bar" data-bar>
+      <a class="brand" href="/" aria-label="Cerium home">
+        <svg aria-hidden="true"><use href="/icons.svg#mark-cerium" /></svg>
+        <span>cerium</span>
+      </a>
+      <nav aria-label="Site">
+        <a class="hide-narrow" href="/#thread">How it works</a>
+        <a class="hide-narrow" href="/#harnesses">Harnesses</a>
+        <a class="hide-narrow" href="/guides/" aria-current="true">Guides</a>
+        <a class="hide-narrow" href="/remote/">Remote</a>
+        <a href="/downloads/">Download</a>
+        <a class="hide-narrow" href="https://github.com/CeriumHQ/cerium">GitHub</a>
+        <a class="button button-solid" href="/app/">Open web app</a>
+      </nav>
+    </header>
+
+    <main class="guide" data-kind="howto">
+      <header class="g-head wrap">
+        <a class="g-back" href="/guides/">
+          <svg class="arrow-back" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
+          <span>All guides</span>
+        </a>
+        <h1 class="display g-title">
+          How to continue a Claude Code refactor in Codex when you hit a rate limit
+        </h1>
+        <p class="lede">
+          Configure automatic failover or hand a thread across manually so Codex picks up right where Claude
+          Code stopped — keeping your conversation, working-tree edits, plan, and subagents in one thread.
+        </p>
+        <p class="meta">
+          <span class="meta-topic">How-to</span>
+          <span>4 min read</span>
+        </p>
+      </header>
+
+      <div class="g-hero wrap">
+        <div
+          class="handoff pane"
+          role="group"
+          aria-label="Mid-thread rate-limit handoff from Claude Code to Codex"
+        >
+          <div class="handoff-route">
+            <div class="handoff-agent">
+              <span class="tile tile-lg m-claude">
+                <svg aria-hidden="true"><use href="/icons.svg#mark-claude" /></svg>
+              </span>
+              <span><b>Claude Code</b><small>Limit reached</small></span>
+            </div>
+            <span class="handoff-wire" aria-hidden="true"></span>
+            <div class="handoff-agent" data-on>
+              <span class="tile tile-lg m-openai">
+                <svg aria-hidden="true"><use href="/icons.svg#mark-openai" /></svg>
+              </span>
+              <span><b>Codex</b><small>Continues the refactor</small></span>
+            </div>
+          </div>
+          <ul class="handoff-carry">
+            <li class="handoff-label">Carries over</li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+              Recent turns &amp; summary
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+              Working-tree edits
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+              Active plan
+            </li>
+            <li>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+              Running subagents
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="g-layout wrap">
+        <nav class="g-toc" aria-label="On this page" data-toc>
+          <p class="g-toc-label">On this page</p>
+          <ol>
+            <li><a href="#prerequisites">Prerequisites</a></li>
+            <li><a href="#auto-failover">Enable automatic failover</a></li>
+            <li><a href="#manual-switch">Switch before hitting zero</a></li>
+            <li><a href="#what-carries-over">What carries over</a></li>
+            <li><a href="#try">Try it locally</a></li>
+          </ol>
+        </nav>
+
+        <article class="g-body">
+          <section class="g-section" id="prerequisites" aria-labelledby="prerequisites-title">
+            <h2 class="subtitle" id="prerequisites-title">Prerequisites</h2>
+            <p>
+              Cerium coordinates the CLIs installed on your machine directly, with zero proxy and zero API
+              markup. Make sure both harnesses are signed in locally and available to threads:
+            </p>
+            <ul class="g-points">
+              <li>
+                <h3>Claude Code &amp; Codex signed in</h3>
+                <p>
+                  Sign into <code>claude</code> and <code>codex</code> (<code>codex login</code>) on your
+                  machine; check connection status anytime in <kbd>Settings</kbd> → <kbd>Harnesses</kbd>.
+                </p>
+              </li>
+              <li>
+                <h3>Codex enabled on your roster</h3>
+                <p>
+                  Confirm at least one Codex model appears in <kbd>Settings</kbd> → <kbd>Roster</kbd>.
+                  Failover chooses its next harness in roster order.
+                </p>
+              </li>
+            </ul>
+          </section>
+
+          <section class="g-section" id="auto-failover" aria-labelledby="auto-failover-title">
+            <h2 class="subtitle" id="auto-failover-title">Enable automatic rate-limit failover</h2>
+            <p>
+              By default, threads follow the <kbd>Wait and resume</kbd> policy: when a usage limit hits
+              mid-turn, Cerium pauses and resumes the same session once the limit resets (even across app
+              restarts). Switch that policy to <kbd>Switch harness</kbd> so Codex takes over immediately.
+            </p>
+            <ol class="g-steps">
+              <li>
+                <h3>Choose Switch harness globally or per thread</h3>
+                <p>
+                  Open <kbd>Settings</kbd> → <kbd>General</kbd> → <kbd>When a limit runs out</kbd> and select
+                  <kbd>Switch harness</kbd>. To override a single thread instead, open the model menu in the
+                  composer and set <kbd>When usage runs out</kbd> to <kbd>Switch</kbd> (alongside
+                  <kbd>Wait</kbd> and <kbd>Stop</kbd>).
+                </p>
+              </li>
+              <li>
+                <h3>Verify your roster order</h3>
+                <p>
+                  In <kbd>Settings</kbd> → <kbd>Roster</kbd>, order your preferred fallback models. When
+                  Claude Code hits a cap mid-turn, Cerium picks the first roster model from another installed
+                  harness that has not run out yet, keeping your current reasoning effort where the target
+                  model supports it.
+                </p>
+              </li>
+              <li>
+                <h3>Let the refactor continue automatically</h3>
+                <p>
+                  Cerium remembers every harness that hit a limit since the last completed turn so it never
+                  bounces back to an exhausted provider. Codex receives a handoff brief telling it where
+                  Claude Code was cut off and continues in the same folder or worktree. If every harness on
+                  your roster runs out, Cerium falls back to waiting for a reset.
+                </p>
+              </li>
+            </ol>
+          </section>
+
+          <section class="g-section" id="manual-switch" aria-labelledby="manual-switch-title">
+            <h2 class="subtitle" id="manual-switch-title">Switch proactively before you hit zero</h2>
+            <p>
+              You do not have to wait for an interrupted turn to move a refactor onto Codex. Cerium surfaces
+              live meter warnings and lets you hand off a thread at any turn.
+            </p>
+            <ul class="g-points">
+              <li>
+                <h3>One-click low-limit banner</h3>
+                <p>
+                  Cerium reads local usage meters (also visible in <kbd>Settings</kbd> → <kbd>Limits</kbd>).
+                  When Claude Code drops to 5% or less remaining, a pill appears above the composer showing
+                  what is left, when it resets, and a <kbd>Continue on Codex</kbd> button targeting a healthy
+                  harness.
+                </p>
+              </li>
+              <li>
+                <h3>Manual handoff from the model chip</h3>
+                <p>
+                  Click the active model chip in the composer (or type <code>/</code> to switch models) and
+                  pick any Codex model. Review what moves across in the
+                  <kbd>Continue on &lt;model&gt;?</kbd> confirmation dialog and click
+                  <kbd>Continue on Codex</kbd> — if a turn is mid-flight, Cerium stops it cleanly first.
+                </p>
+              </li>
+            </ul>
+          </section>
+
+          <section class="g-section" id="what-carries-over" aria-labelledby="what-carries-over-title">
+            <h2 class="subtitle" id="what-carries-over-title">What carries over vs. what stays behind</h2>
+            <p>
+              Providers do not share binary session state. When moving from Claude Code to Codex, Cerium
+              writes a structured handoff brief into the new Codex session alongside your live workspace.
+            </p>
+            <div class="compare pane">
+              <div class="compare-col">
+                <h3>Stays behind</h3>
+                <ul>
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10" /></svg>
+                    Claude Code's private session memory
+                  </li>
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10" /></svg>
+                    Raw tool outputs from earlier turns (Codex is instructed to re-read files on disk)
+                  </li>
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10" /></svg>
+                    Open approval requests from the interrupted turn
+                  </li>
+                </ul>
+              </div>
+              <div class="compare-col">
+                <h3>Carries over to Codex</h3>
+                <ul>
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                    Recent turns word for word (at least the last 2 turns) plus a condensed summary of older
+                    turns
+                  </li>
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                    Ordered tool calls from the cut-off turn so Codex avoids redoing finished edits
+                  </li>
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                    Changed file paths and all working-tree edits in the same folder or git worktree
+                  </li>
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                    Active todo plan and any running subagents, which keep working and report to Codex
+                  </li>
+                </ul>
+              </div>
+            </div>
+            <aside class="g-callout" aria-labelledby="checkpoint-callout">
+              <h3 id="checkpoint-callout">Checkpoints and cross-lab review stay ready</h3>
+              <p>
+                Turn-level checkpoints stay intact across the handoff, so you can still rewind files and
+                conversation together. Once Codex finishes the refactor, run a
+                <a class="link" href="/guides/codex-review-claude-code-diffs/">cross-lab diff review</a>
+                before committing.
+              </p>
+            </aside>
+          </section>
+
+          <section class="g-section" id="try" aria-labelledby="try-title">
+            <h2 class="subtitle" id="try-title">Try it locally</h2>
+            <p>Launch Cerium in your local browser with no account, or install the standalone CLI.</p>
+            <div class="g-run pane">
+              <div class="host-step">
+                <p class="host-label">Run directly · Node 24+</p>
+                <div class="host-cmd">
+                  <span class="host-line">
+                    <span class="host-prompt" aria-hidden="true">$</span>
+                    <code>npx @ceriumhq/host ui</code>
+                  </span>
+                  <button
+                    type="button"
+                    class="copy-button"
+                    data-copy="npx @ceriumhq/host ui"
+                    aria-label="Copy npx command"
+                  >
+                    Copy
+                  </button>
+                </div>
+              </div>
+              <div class="host-step">
+                <p class="host-label">Install · macOS &amp; Linux</p>
+                <div class="host-cmd">
+                  <span class="host-line">
+                    <span class="host-prompt" aria-hidden="true">$</span>
+                    <code
+                      >curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh &amp;&amp; cerium-host ui</code
+                    >
+                  </span>
+                  <button
+                    type="button"
+                    class="copy-button"
+                    data-copy="curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh && cerium-host ui"
+                    aria-label="Copy install command"
+                  >
+                    Copy
+                  </button>
+                </div>
+              </div>
+              <div class="g-run-foot">
+                <a class="button button-solid" href="/downloads/">
+                  <svg aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
+                  <span>Download Cerium</span>
+                </a>
+                <a class="quiet" href="/downloads/#headless">All install options</a>
+              </div>
+            </div>
+          </section>
+
+          <a class="g-next pane" href="/guides/codex-review-claude-code-diffs/">
+            <span>
+              <small>Next guide</small>
+              <b>How to have Codex review Claude Code diffs before committing</b>
+            </span>
+            <svg class="arrow-on" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
+          </a>
+        </article>
+      </div>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot-inner">
+        <div class="foot-about">
+          <a class="brand" href="/" aria-label="Cerium home">
+            <svg aria-hidden="true"><use href="/icons.svg#mark-cerium" /></svg>
+            <span>cerium</span>
+          </a>
+          <p>
+            Cerium is an independent project, not affiliated with or endorsed by Anthropic, OpenAI, Meta,
+            Anysphere, Anomaly, Google, GitHub, xAI, or Cognition.
+          </p>
+        </div>
+        <nav class="foot-links" aria-label="Footer">
+          <div>
+            <h2>Product</h2>
+            <ul>
+              <li><a href="/downloads/">Downloads</a></li>
+              <li><a href="/downloads/#headless">Browser UI &amp; CLI</a></li>
+              <li><a href="/remote/">Remote access</a></li>
+              <li><a href="/app/">Open web app</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/CHANGELOG.md">Changelog</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Guides</h2>
+            <ul>
+              <li><a href="/guides/">All guides</a></li>
+              <li><a href="/guides/claude-code-and-codex/">Claude Code + Codex</a></li>
+              <li>
+                <a href="/guides/claude-code-to-codex-rate-limit/" aria-current="page">Rate-limit failover</a>
+              </li>
+              <li><a href="/guides/codex-review-claude-code-diffs/">Codex diff review</a></li>
+              <li><a href="/guides/fix-failing-github-actions-ci-worktree/">Auto-fix failing CI</a></li>
+              <li><a href="/guides/multi-agent-ade/">Multi-agent ADE</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Source</h2>
+            <ul>
+              <li><a href="https://github.com/CeriumHQ/cerium">GitHub</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/LICENSE">Apache 2.0 license</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/SECURITY.md">Security</a></li>
+              <li><a href="/privacy/">Privacy</a></li>
+            </ul>
+          </div>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

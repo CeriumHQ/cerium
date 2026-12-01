@@ -8,6 +8,9 @@
 - Guides: https://cerium.nonlooped.xyz/guides/
 - Guide: Run Claude Code and Codex together: https://cerium.nonlooped.xyz/guides/claude-code-and-codex/
 - Guide: Open-source multi-agent ADE: https://cerium.nonlooped.xyz/guides/multi-agent-ade/
+- Guide: Continue a Claude Code refactor in Codex on a rate limit: https://cerium.nonlooped.xyz/guides/claude-code-to-codex-rate-limit/
+- Guide: Automatically fix failing GitHub Actions CI in a git worktree: https://cerium.nonlooped.xyz/guides/fix-failing-github-actions-ci-worktree/
+- Guide: Have Codex review Claude Code diffs before committing: https://cerium.nonlooped.xyz/guides/codex-review-claude-code-diffs/
 - Privacy: https://cerium.nonlooped.xyz/privacy/
 - Source code (Apache-2.0): https://github.com/CeriumHQ/cerium
 

@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en" data-palette="cerium" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Have Codex Review Claude Code Diffs Before Commit | Cerium</title>
+    <meta
+      name="description"
+      content="Run a read-only Codex review on Claude Code diffs in Source Control, turn file cards, or the PR dialog — then send quoted line findings back to Claude Code in one click before committing."
+    />
+    <meta name="theme-color" content="#1b1a18" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://cerium.nonlooped.xyz/guides/codex-review-claude-code-diffs/" />
+    <meta property="og:title" content="Have Codex Review Claude Code Diffs Before Commit | Cerium" />
+    <meta
+      property="og:description"
+      content="Review staged changes, turn diffs, or entire branches with Codex before committing Claude Code's work, with quoted diff lines and one-click Send to agent actions."
+    />
+    <meta property="og:site_name" content="Cerium" />
+    <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Have Codex Review Claude Code Diffs Before Commit | Cerium" />
+    <meta
+      name="twitter:description"
+      content="Catch blind spots with cross-lab diff review: point Codex at Claude Code's staged or turn diffs and send line findings back in one click."
+    />
+    <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href="https://cerium.nonlooped.xyz/guides/codex-review-claude-code-diffs/" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": "How to have Codex review Claude Code diffs before committing",
+        "description": "Use Cerium's cross-lab Review button in Source Control, turn change cards, or the pull request dialog to run a read-only Codex audit on Claude Code's changes before committing.",
+        "url": "https://cerium.nonlooped.xyz/guides/codex-review-claude-code-diffs/",
+        "image": "https://cerium.nonlooped.xyz/og.jpg",
+        "dateModified": "2026-12-01",
+        "publisher": {
+          "@type": "Organization",
+          "name": "Cerium",
+          "url": "https://cerium.nonlooped.xyz/"
+        }
+      }
+    </script>
+    <script>
+      try {
+        const saved = localStorage.getItem("cerium-site:palette");
+        if (saved) document.documentElement.dataset.palette = saved;
+      } catch {}
+    </script>
+    <script type="module" src="/src/guide.ts"></script>
+  </head>
+  <body>
+    <header class="bar" data-bar>
+      <a class="brand" href="/" aria-label="Cerium home">
+        <svg aria-hidden="true"><use href="/icons.svg#mark-cerium" /></svg>
+        <span>cerium</span>
+      </a>
+      <nav aria-label="Site">
+        <a class="hide-narrow" href="/#thread">How it works</a>
+        <a class="hide-narrow" href="/#harnesses">Harnesses</a>
+        <a class="hide-narrow" href="/guides/" aria-current="true">Guides</a>
+        <a class="hide-narrow" href="/remote/">Remote</a>
+        <a href="/downloads/">Download</a>
+        <a class="hide-narrow" href="https://github.com/CeriumHQ/cerium">GitHub</a>
+        <a class="button button-solid" href="/app/">Open web app</a>
+      </nav>
+    </header>
+
+    <main class="guide" data-kind="howto">
+      <header class="g-head wrap">
+        <a class="g-back" href="/guides/">
+          <svg class="arrow-back" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
+          <span>All guides</span>
+        </a>
+        <h1 class="display g-title">How to have Codex review Claude Code diffs before committing</h1>
+        <p class="lede">
+          Point a read-only Codex reviewer directly at Claude Code's staged changes, turn diffs, or branch
+          history, then send quoted line findings back to Claude Code in one click.
+        </p>
+        <p class="meta">
+          <span class="meta-topic">How-to</span>
+          <span>3 min read</span>
+        </p>
+      </header>
+
+      <figure class="g-hero wrap">
+        <div class="g-stage pane">
+          <div class="frame">
+            <img
+              src="/src/media/app/review-cerium.webp"
+              width="1478"
+              height="1089"
+              fetchpriority="high"
+              data-shot="review"
+              alt="Codex reviewing a 3-file patch written by Claude Code in Cerium, listing two findings quoting exact lines of src/queue.ts with Send all, Send to agent, and Dismiss actions."
+            />
+          </div>
+        </div>
+      </figure>
+
+      <div class="g-layout wrap">
+        <nav class="g-toc" aria-label="On this page" data-toc>
+          <p class="g-toc-label">On this page</p>
+          <ol>
+            <li><a href="#why">Why review across labs</a></li>
+            <li><a href="#setup">Set up Claude Code &amp; Codex</a></li>
+            <li><a href="#where">Run a review before commit</a></li>
+            <li><a href="#triage">Fix findings and commit</a></li>
+            <li><a href="#try">Try it locally</a></li>
+          </ol>
+        </nav>
+
+        <article class="g-body">
+          <section class="g-section" id="why" aria-labelledby="why-title">
+            <h2 class="subtitle" id="why-title">Why review across labs</h2>
+            <p>
+              Asking the same model that wrote a patch to review it carries over the exact assumptions and
+              edge-case blind spots that produced the code. Cerium sends the finished diff to a model on a
+              different harness instead.
+            </p>
+            <div class="compare pane">
+              <div class="compare-col">
+                <h3>Same-model self-review</h3>
+                <ul>
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10" /></svg>
+                    Shares the author's blind spots and assumptions
+                  </li>
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10" /></svg>
+                    Evaluates changes inside the same context window
+                  </li>
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10" /></svg>
+                    Blurs editing and critique in one session
+                  </li>
+                </ul>
+              </div>
+              <div class="compare-col">
+                <h3>Codex reviewing Claude Code</h3>
+                <ul>
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                    Independent second lab in a fresh, strictly read-only context
+                  </li>
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                    Reads numbered unified diffs plus surrounding files on disk
+                  </li>
+                  <li>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                    Findings quote exact diff lines and route back to Claude Code in one click
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </section>
+
+          <section class="g-section" id="setup" aria-labelledby="setup-title">
+            <h2 class="subtitle" id="setup-title">Set up Claude Code and Codex</h2>
+            <p>Both reviewers run through your existing local subscriptions with no proxy in between.</p>
+            <ol class="g-steps">
+              <li>
+                <h3>Sign into both local CLIs</h3>
+                <p>
+                  Authenticate <code>claude</code> and <code>codex</code> (<code>codex login</code>) on your
+                  machine. Cerium detects them automatically in <kbd>Settings</kbd> → <kbd>Harnesses</kbd>.
+                </p>
+              </li>
+              <li>
+                <h3>Keep Codex on your roster</h3>
+                <p>
+                  Ensure at least one Codex model is enabled in <kbd>Settings</kbd> → <kbd>Roster</kbd>.
+                  Whenever your thread lead is Claude Code, Cerium places other labs at the top under
+                  <code>Another harness</code> and preselects Codex as the default reviewer.
+                </p>
+              </li>
+            </ol>
+          </section>
+
+          <section class="g-section" id="where" aria-labelledby="where-title">
+            <h2 class="subtitle" id="where-title">Run a Codex review before committing</h2>
+            <p>
+              Cerium builds the <kbd>Review</kbd> button directly into every place you inspect changes before
+              shipping:
+            </p>
+            <ul class="g-points">
+              <li>
+                <h3>Source Control commit box</h3>
+                <p>
+                  Stage the exact files or hunks you plan to commit — or leave everything unstaged. Cerium
+                  reviews what is staged when anything is staged, or all uncommitted edits plus up to 40 new
+                  untracked text files when nothing is staged. Click the glasses <kbd>Review</kbd> icon beside
+                  <kbd>Commit</kbd> (or open its chevron to pick a specific Codex model).
+                </p>
+              </li>
+              <li>
+                <h3>Turn files card</h3>
+                <p>
+                  Click <kbd>Review</kbd> inside any turn's <code>N files changed</code> header to inspect
+                  only that single turn's checkpoint diff without noise from earlier edits.
+                </p>
+              </li>
+              <li>
+                <h3>Open a pull request dialog</h3>
+                <p>
+                  Click <kbd>Review</kbd> next to <kbd>Generate</kbd> in <kbd>Open a pull request</kbd> to
+                  audit the full branch against its base (<code>git merge-base</code>) before creating the PR.
+                </p>
+              </li>
+            </ul>
+            <aside class="g-callout" aria-labelledby="auto-review-callout">
+              <h3 id="auto-review-callout">Run cross-lab review automatically on background work</h3>
+              <p>
+                For scheduled tasks or CI fixes, toggle <kbd>Cross-lab review when done</kbd> on any
+                automation so another lab audits the diff automatically — see
+                <a class="link" href="/guides/fix-failing-github-actions-ci-worktree/"
+                  >Auto-fix failing CI in a worktree</a
+                >.
+              </p>
+            </aside>
+          </section>
+
+          <section class="g-section" id="triage" aria-labelledby="triage-title">
+            <h2 class="subtitle" id="triage-title">Fix findings and commit</h2>
+            <p>
+              Codex runs in a strictly read-only session: it can inspect surrounding repository files for
+              context, never edits your working tree, and saves structured findings locally across restarts.
+            </p>
+            <ol class="g-steps">
+              <li>
+                <h3>Inspect findings inline or in the card</h3>
+                <p>
+                  Codex returns a short summary and severity-ranked findings (<kbd>High</kbd>,
+                  <kbd>Medium</kbd>, <kbd>Low</kbd>) quoting exact file paths, line ranges, and diff lines.
+                  Open findings also render directly under their lines inside the diff viewer.
+                </p>
+              </li>
+              <li>
+                <h3>Send findings straight back to Claude Code</h3>
+                <p>
+                  Click <kbd>Send to agent</kbd> on an individual finding (or <kbd>Send all</kbd> in the
+                  review header) to drop it into the composer as a line-quoted comment, then submit to let
+                  Claude Code patch it.
+                </p>
+              </li>
+              <li>
+                <h3>Dismiss noise and commit</h3>
+                <p>
+                  Click <kbd>Dismiss</kbd> on intentional tradeoffs (folded under
+                  <code>N sent · M dismissed</code> with one-click <kbd>Reopen</kbd> anytime). Once Claude
+                  Code fixes what matters, trigger <kbd>Review</kbd> again for a clean pass and click
+                  <kbd>Commit</kbd>.
+                </p>
+              </li>
+            </ol>
+          </section>
+
+          <section class="g-section" id="try" aria-labelledby="try-title">
+            <h2 class="subtitle" id="try-title">Try it locally</h2>
+            <p>Launch Cerium in your local browser with no account, or install the standalone CLI.</p>
+            <div class="g-run pane">
+              <div class="host-step">
+                <p class="host-label">Run directly · Node 24+</p>
+                <div class="host-cmd">
+                  <span class="host-line">
+                    <span class="host-prompt" aria-hidden="true">$</span>
+                    <code>npx @ceriumhq/host ui</code>
+                  </span>
+                  <button
+                    type="button"
+                    class="copy-button"
+                    data-copy="npx @ceriumhq/host ui"
+                    aria-label="Copy npx command"
+                  >
+                    Copy
+                  </button>
+                </div>
+              </div>
+              <div class="host-step">
+                <p class="host-label">Install · macOS &amp; Linux</p>
+                <div class="host-cmd">
+                  <span class="host-line">
+                    <span class="host-prompt" aria-hidden="true">$</span>
+                    <code
+                      >curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh &amp;&amp; cerium-host ui</code
+                    >
+                  </span>
+                  <button
+                    type="button"
+                    class="copy-button"
+                    data-copy="curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh && cerium-host ui"
+                    aria-label="Copy install command"
+                  >
+                    Copy
+                  </button>
+                </div>
+              </div>
+              <div class="g-run-foot">
+                <a class="button button-solid" href="/downloads/">
+                  <svg aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
+                  <span>Download Cerium</span>
+                </a>
+                <a class="quiet" href="/downloads/#headless">All install options</a>
+              </div>
+            </div>
+          </section>
+
+          <a class="g-next pane" href="/guides/fix-failing-github-actions-ci-worktree/">
+            <span>
+              <small>Next guide</small>
+              <b>How to automatically fix failing GitHub Actions CI in a fresh git worktree</b>
+            </span>
+            <svg class="arrow-on" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
+          </a>
+        </article>
+      </div>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot-inner">
+        <div class="foot-about">
+          <a class="brand" href="/" aria-label="Cerium home">
+            <svg aria-hidden="true"><use href="/icons.svg#mark-cerium" /></svg>
+            <span>cerium</span>
+          </a>
+          <p>
+            Cerium is an independent project, not affiliated with or endorsed by Anthropic, OpenAI, Meta,
+            Anysphere, Anomaly, Google, GitHub, xAI, or Cognition.
+          </p>
+        </div>
+        <nav class="foot-links" aria-label="Footer">
+          <div>
+            <h2>Product</h2>
+            <ul>
+              <li><a href="/downloads/">Downloads</a></li>
+              <li><a href="/downloads/#headless">Browser UI &amp; CLI</a></li>
+              <li><a href="/remote/">Remote access</a></li>
+              <li><a href="/app/">Open web app</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/CHANGELOG.md">Changelog</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Guides</h2>
+            <ul>
+              <li><a href="/guides/">All guides</a></li>
+              <li><a href="/guides/claude-code-and-codex/">Claude Code + Codex</a></li>
+              <li><a href="/guides/claude-code-to-codex-rate-limit/">Rate-limit failover</a></li>
+              <li>
+                <a href="/guides/codex-review-claude-code-diffs/" aria-current="page">Codex diff review</a>
+              </li>
+              <li><a href="/guides/fix-failing-github-actions-ci-worktree/">Auto-fix failing CI</a></li>
+              <li><a href="/guides/multi-agent-ade/">Multi-agent ADE</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Source</h2>
+            <ul>
+              <li><a href="https://github.com/CeriumHQ/cerium">GitHub</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/LICENSE">Apache 2.0 license</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/SECURITY.md">Security</a></li>
+              <li><a href="/privacy/">Privacy</a></li>
+            </ul>
+          </div>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
