@@ -17,7 +17,6 @@ export function Headline({
   /** How many letters' worth of time it waits before its first letter. */
   readonly delay?: number;
 }) {
-  let letter = delay;
   return (
     <h1
       id={id}
@@ -26,15 +25,18 @@ export function Headline({
     >
       <span className="sr-only">{lines.join(" ")}</span>
       <span aria-hidden="true">
-        {lines.map((line) => (
-          <span key={line} className="block whitespace-nowrap">
-            {line.split("").map((character, index) => (
-              <span key={index} data-letter="" style={{ "--i": letter++ } as CSSProperties}>
-                {character === " " ? " " : character}
-              </span>
-            ))}
-          </span>
-        ))}
+        {lines.map((line, row) => {
+          const first = delay + lines.slice(0, row).join("").length;
+          return (
+            <span key={line} className="block whitespace-nowrap">
+              {line.split("").map((character, index) => (
+                <span key={index} data-letter="" style={{ "--i": first + index } as CSSProperties}>
+                  {character === " " ? " " : character}
+                </span>
+              ))}
+            </span>
+          );
+        })}
       </span>
     </h1>
   );

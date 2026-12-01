@@ -139,20 +139,22 @@ function Split() {
 
 /** A display headline, a line at a time, its letters stretching out from narrow as it comes in. */
 function Headline({ lines }: { lines: ReadonlyArray<string> }) {
-  let letter = 0;
   return (
     <h1 className="m-0 font-display text-[clamp(2.75rem,0.5rem+8.4vw,8.5rem)] leading-[0.9] font-[340] tracking-[-0.035em] text-fg-primary [font-size-adjust:none] [font-stretch:118%]">
       <span className="sr-only">{lines.join(" ")}</span>
       <span aria-hidden="true">
-        {lines.map((line) => (
-          <span key={line} className="block whitespace-nowrap">
-            {line.split("").map((character, index) => (
-              <span key={index} data-letter="" style={{ "--i": letter++ } as CSSProperties}>
-                {character === " " ? " " : character}
-              </span>
-            ))}
-          </span>
-        ))}
+        {lines.map((line, row) => {
+          const first = lines.slice(0, row).join("").length;
+          return (
+            <span key={line} className="block whitespace-nowrap">
+              {line.split("").map((character, index) => (
+                <span key={index} data-letter="" style={{ "--i": first + index } as CSSProperties}>
+                  {character === " " ? " " : character}
+                </span>
+              ))}
+            </span>
+          );
+        })}
       </span>
     </h1>
   );

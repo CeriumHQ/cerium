@@ -59,16 +59,18 @@ export function SlashMenu({
 
   // The rows in order: each group's heading, then its entries, numbered across the groups so the
   // highlight moves over them all.
-  let index = 0;
-  const rows: ReadonlyArray<SlashRow> = groups.flatMap((group) => [
-    { kind: "heading" as const, key: `heading:${group.value}`, value: group.value },
-    ...group.items.map((entry): SlashRow => ({
-      kind: "entry" as const,
-      key: entry.kind === "prompt" ? `prompt:${entry.prompt.id}` : `action:${entry.command.id}`,
-      entry,
-      index: index++,
-    })),
-  ]);
+  const rows: ReadonlyArray<SlashRow> = groups.flatMap((group, position) => {
+    const first = groups.slice(0, position).reduce((count, { items }) => count + items.length, 0);
+    return [
+      { kind: "heading" as const, key: `heading:${group.value}`, value: group.value },
+      ...group.items.map((entry, offset): SlashRow => ({
+        kind: "entry" as const,
+        key: entry.kind === "prompt" ? `prompt:${entry.prompt.id}` : `action:${entry.command.id}`,
+        entry,
+        index: first + offset,
+      })),
+    ];
+  });
   const empty = query === "" ? "Type to narrow the list." : `Nothing matches “${query}”.`;
   return (
     // The editor keeps focus and points into this list, which a <select> can't be.

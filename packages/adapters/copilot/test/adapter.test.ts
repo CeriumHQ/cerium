@@ -1,3 +1,4 @@
+// oxlint-disable vitest/no-conditional-expect -- the fixture and the live CLI support different features
 import { NodeServices } from "@effect/platform-node";
 import type { SessionOptions } from "@cerium/harness";
 import { Effect, FileSystem, Layer } from "effect";

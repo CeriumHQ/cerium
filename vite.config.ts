@@ -64,6 +64,10 @@ export default defineConfig({
       {
         files: ["apps/ui/**"],
         plugins: ["react", "jsx-a11y"],
+        rules: {
+          // Oxlint's port flags locals that effects and their cleanups reassign, which the React Compiler compiles.
+          "react/immutability": "off",
+        },
       },
     ],
   },
