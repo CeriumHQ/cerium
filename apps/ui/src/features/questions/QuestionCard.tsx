@@ -251,7 +251,8 @@ export function QuestionCard({
     if (sending || onAnswer === undefined) return;
     setSending(true);
     // On success the question closes and the card goes; on failure it stays to try again.
-    if ((await onAnswer(response)) === false) setSending(false);
+    const answered = await Promise.resolve(onAnswer(response)).catch(() => false);
+    if (answered === false) setSending(false);
   };
   const submit = () => {
     if (complete) return void send(toResponse(drafts));

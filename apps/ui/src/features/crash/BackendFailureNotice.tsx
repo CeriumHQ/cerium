@@ -52,6 +52,7 @@ export function BackendFailureNotice({ failure }: { failure: BackendFailure }) {
   const bridge = shellBridge();
   const restart = bridge?.restartBackend;
   const openLogs = bridge?.openLogs;
+  const fallBackToLocal = bridge?.useLocalBackend;
 
   if (isHostFailure(failure.kind)) {
     const host = failure.host;
@@ -94,13 +95,8 @@ export function BackendFailureNotice({ failure }: { failure: BackendFailure }) {
           Retry
         </button>
       ) : null,
-      host?.canFallback && bridge?.useLocalBackend && busy === undefined ? (
-        <button
-          key="fallback"
-          type="button"
-          className={linkClass}
-          onClick={() => void bridge.useLocalBackend?.()}
-        >
+      host?.canFallback && fallBackToLocal && busy === undefined ? (
+        <button key="fallback" type="button" className={linkClass} onClick={() => void fallBackToLocal()}>
           Use local desktop
         </button>
       ) : null,

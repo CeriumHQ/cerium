@@ -93,7 +93,7 @@ function useLaidOver(
       const next = placement(element, rect, away);
       if (next !== position) {
         position = next;
-        revision++;
+        revision += 1;
         window.clearTimeout(release);
         if (next === "covered" || next === "moving") {
           const captured = revision;
@@ -147,7 +147,7 @@ function useLaidOver(
       document.removeEventListener("transitionrun", watch, true);
       document.removeEventListener("scroll", watch, true);
       clearInterval(slow);
-      revision++;
+      revision += 1;
       unplace();
     };
   }, [bridge, threadId, area, away]);

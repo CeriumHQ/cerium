@@ -170,11 +170,7 @@ export function TurnChanges({
   const revert = async (direction: "undone" | "redone", paths?: ReadonlyArray<string>) => {
     if (actions === undefined || busy) return;
     setBusy(true);
-    try {
-      await actions.revert(changes.turnId, direction, paths);
-    } finally {
-      setBusy(false);
-    }
+    await actions.revert(changes.turnId, direction, paths).finally(() => setBusy(false));
   };
 
   return (

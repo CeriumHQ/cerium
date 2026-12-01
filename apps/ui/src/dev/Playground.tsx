@@ -214,17 +214,10 @@ function TranscriptFixture({ search }: { search: URLSearchParams }) {
   }, [streaming, held, reply]);
   const [grown, setGrown] = useState(0);
   useEffect(() => {
-    if (growth === 0) return;
-    const timer = setInterval(
-      () =>
-        setGrown((count) => {
-          if (count >= growth) clearInterval(timer);
-          return Math.min(growth, count + 1);
-        }),
-      40,
-    );
-    return () => clearInterval(timer);
-  }, [growth]);
+    if (grown >= growth) return;
+    const timer = setTimeout(() => setGrown(Math.min(growth, grown + 1)), 40);
+    return () => clearTimeout(timer);
+  }, [growth, grown]);
   const totalSynthetic = pagedTotal > 0 ? pagedTotal : size;
   const [pagedLoaded, setPagedLoaded] = useState(() =>
     pagedTotal > 0 ? Math.min(pagedTotal, 8) : totalSynthetic,
@@ -248,14 +241,10 @@ function TranscriptFixture({ search }: { search: URLSearchParams }) {
         return;
       }
       setLoadError(undefined);
-      setPagedLoaded((loaded) => {
-        const nextLoaded = Math.min(pagedTotal, loaded + 10);
-        const start = pagedTotal - nextLoaded;
-        const end = pagedTotal - loaded;
-        for (let n = start; n < end; n++)
-          log.add(syntheticTurn(n, n * 3, transcriptFixture[0]!.at - (totalSynthetic - n) * 3));
-        return nextLoaded;
-      });
+      const nextLoaded = Math.min(pagedTotal, pagedLoaded + 10);
+      for (let n = pagedTotal - nextLoaded; n < pagedTotal - pagedLoaded; n++)
+        log.add(syntheticTurn(n, n * 3, transcriptFixture[0]!.at - (totalSynthetic - n) * 3));
+      setPagedLoaded(nextLoaded);
       setPageRevision((rev) => rev + 1);
     };
     if (pageDelay > 0) window.setTimeout(finish, pageDelay);

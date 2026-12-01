@@ -1,6 +1,6 @@
 import { saveAttachment } from "../backend/files.ts";
 import { RegistryContext, useAtomSet } from "@effect/atom-react";
-import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { machineAtom } from "../backend/machine.ts";
 import { draftsAtom, withDraft } from "../features/composer/drafts.ts";
@@ -11,6 +11,7 @@ import { isNonThreadKey } from "../features/tabs/tabKinds.ts";
 import { type PaneHandles } from "./ThreadPane.tsx";
 
 import { messageOf } from "./workspaceErrors.ts";
+import { useLatestCallback } from "../lib/useLatestCallback.ts";
 
 export function useWorkspaceComposer(current: string, setActionError: (message: string) => void) {
   const registry = useContext(RegistryContext);
@@ -52,7 +53,7 @@ export function useWorkspaceComposer(current: string, setActionError: (message: 
       }),
     [registry, setDrafts, setActionError],
   );
-  const putComment = useEffectEvent((content: Parameters<MessageBox["comment"]>[0]) => {
+  const putComment = useLatestCallback((content: Parameters<MessageBox["comment"]>[0]) => {
     const key = lastThread.current ?? openKey.current;
     if (key === undefined) return;
     setDrafts((drafts) =>

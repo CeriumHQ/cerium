@@ -124,6 +124,8 @@ export function Inspector({
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
   }, []);
+  const stopAllKeys = useShortcut("stop-all");
+  const agentsKeys = useShortcut("toggle-agents");
   const lead = agents.find((agent) => agent.parentId === undefined);
   if (lead === undefined) return null;
   const children = agents.filter((agent) => agent.parentId === lead.id);
@@ -168,8 +170,6 @@ export function Inspector({
   const counts = statusCounts(agents);
   const scope = stopAllScope(agents);
   const canStopAll = onStopAll !== undefined && (scope.agents > 0 || scope.approvals > 0);
-  const stopAllKeys = useShortcut("stop-all");
-  const agentsKeys = useShortcut("toggle-agents");
 
   return (
     <div ref={root} className="flex h-full flex-col">

@@ -46,15 +46,15 @@ export function NextWaitingPill({
   // Each offer has its own number, so a second one starts its own six seconds.
   const [offer, setOffer] = useState(0);
   const [seen, setSeen] = useState({ current, dismissed });
-  if (
-    current?.id !== seen.current?.id ||
-    current?.status !== seen.current?.status ||
-    dismissed !== seen.dismissed
-  ) {
+  const seenCurrent = seen.current;
+  const currentId = current?.id;
+  const seenId = seenCurrent?.id;
+  const currentStatus = current?.status;
+  const seenStatus = seenCurrent?.status;
+  if (currentId !== seenId || currentStatus !== seenStatus || dismissed !== seen.dismissed) {
     setSeen({ current, dismissed });
-    const sameThread = current !== undefined && current.id === seen.current?.id;
-    if (sameThread && offersNext(seen.current?.status, current.status, next, current.id))
-      setOffer(Math.abs(offer) + 1);
+    const sameThread = current !== undefined && current.id === seenId;
+    if (sameThread && offersNext(seenStatus, current.status, next, current.id)) setOffer(Math.abs(offer) + 1);
     else if (offer > 0 && (!sameThread || (dismissed && !seen.dismissed))) setOffer(-offer);
   }
 

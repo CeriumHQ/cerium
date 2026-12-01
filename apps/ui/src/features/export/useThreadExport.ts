@@ -46,7 +46,7 @@ export const useThreadExport = () => {
       setFailure("This thread can't be read right now, so it wasn't exported.");
       return;
     }
-    try {
+    const exportThread = async () => {
       const events = await readEvents({ payload: { threadId: overview.thread.id } });
       const format = action === "text" ? "text" : "markdown";
       const text = conversationDocument(
@@ -71,6 +71,9 @@ export const useThreadExport = () => {
           new Blob([text], { type: `text/${format === "markdown" ? "markdown" : "plain"};charset=utf-8` }),
           name,
         );
+    };
+    try {
+      await exportThread();
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "The thread couldn't be exported.");
     }

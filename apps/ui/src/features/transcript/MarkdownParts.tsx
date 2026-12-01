@@ -103,6 +103,15 @@ const hostOf = (href: string): string | undefined => {
 /** Addresses with a scheme (`https:`, `mailto:`); anything else is a path on disk. */
 const SCHEME = /^[a-z][a-z\d+.-]*:/i;
 
+/** `href` with its percent-escapes decoded, or as written when one is malformed (a lone `%`). */
+const decodedHref = (href: string): string => {
+  try {
+    return decodeURI(href);
+  } catch {
+    return href;
+  }
+};
+
 /**
  * A link. An `https` one opens in the browser, its whole address under the pointer so the words
  * can't hide where it goes; one to a file on disk is that file's chip; anything else reads as its
@@ -111,7 +120,7 @@ const SCHEME = /^[a-z][a-z\d+.-]*:/i;
 export function Link({ href, children, node }: Part<"a">) {
   const words = textOf(node).trim();
   if (href && !SCHEME.test(href) && !href.startsWith("#")) {
-    const reference = pathReference(decodeURI(href));
+    const reference = pathReference(decodedHref(href));
     if (reference) {
       // Words that are just the file's name (or its path) say nothing the chip doesn't.
       const named = words === "" || reference.path.endsWith(words.replace(/:\d+$/, ""));

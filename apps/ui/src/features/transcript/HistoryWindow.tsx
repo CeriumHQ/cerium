@@ -25,6 +25,7 @@ import {
   type WindowRange,
 } from "./historyRange.ts";
 import { REVEAL_EVENT } from "./useStickToBottom.ts";
+import { useLatestCallback } from "../../lib/useLatestCallback.ts";
 
 /** Navigation names one model item; it never asks to mount the entire conversation. */
 export const HISTORY_EVENT = "cerium:history";
@@ -228,7 +229,7 @@ export function HistoryWindow<A extends { readonly id: string }>({
     );
   });
 
-  const requestOlder = useEffectEvent(() => {
+  const requestOlder = useLatestCallback(() => {
     if (!history?.more || !history.loadOlder || pendingRef.current !== undefined) return;
     pendingRef.current = { revision: history.pageRevision, length: items.length };
     setLoading(true);
@@ -472,12 +473,12 @@ export function HistoryWindow<A extends { readonly id: string }>({
     };
   }, [viewport]);
 
-  const onRowMount = useEffectEvent((id: string, node: HTMLDivElement) => {
+  const onRowMount = useLatestCallback((id: string, node: HTMLDivElement) => {
     nodesRef.current.set(id, node);
     observerRef.current?.observe(node);
   });
 
-  const onRowUnmount = useEffectEvent((id: string, node: HTMLDivElement) => {
+  const onRowUnmount = useLatestCallback((id: string, node: HTMLDivElement) => {
     observerRef.current?.unobserve(node);
     if (nodesRef.current.get(id) === node) nodesRef.current.delete(id);
   });

@@ -131,6 +131,8 @@ export function Titlebar({
 }: TitlebarProps) {
   const covered = page !== undefined;
   const showSidebar = !bare && (sidebarOpen || covered);
+  const sidebarKeys = useShortcut("toggle-sidebar");
+  const newThreadKeys = useShortcut("new-thread");
   return (
     <header className="flex h-10 shrink-0 items-center gap-2 pl-(--titlebar-inset) [app-region:drag]">
       {/*
@@ -167,7 +169,7 @@ export function Titlebar({
             <IconButton
               icon={PanelLeft}
               label={sidebarOpen ? "Hide sidebar" : "Show sidebar"}
-              shortcut={useShortcut("toggle-sidebar")}
+              shortcut={sidebarKeys}
               onClick={onToggleSidebar}
             />
             {/* The tabs bring their own. */}
@@ -175,7 +177,7 @@ export function Titlebar({
               <IconButton
                 icon={SquarePen}
                 label={mode === "work" ? "New thread" : "New chat"}
-                shortcut={useShortcut("new-thread")}
+                shortcut={newThreadKeys}
                 onClick={onNewThread}
               />
             )}

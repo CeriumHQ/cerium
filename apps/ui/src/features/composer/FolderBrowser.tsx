@@ -135,9 +135,8 @@ export function FolderBrowser({
           ? cause.message
           : "Cerium couldn't make that folder.",
       );
-    } finally {
-      setCreating(false);
     }
+    setCreating(false);
   };
 
   const crumbs = shown ? visibleCrumbs(shown.path, shown.home, separator) : [];
