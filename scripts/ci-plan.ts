@@ -1,5 +1,7 @@
-// Plans which CI jobs a change needs. The workflow passes the event's diff; pushes also pass the
-// diff since the closest release tag, so a superseded push can't strand an unpublished app change.
+// Plans which CI jobs a change needs. The workflow passes the event's diff; scripts/release.ts reads
+// the commits since the last release tag, so a superseded push can't strand an unpublished app change.
+// A push also diffs against the commit the relay was last deployed from (.github/actions/deploy-relay
+// records it), so a failed or superseded run can't strand a site or relay change either.
 // The dependency edges below mirror the workspace manifests plus the build-only edges in the package
 // scripts: the desktop and CLI embed apps/ui, and the relay's build embeds apps/ui and apps/site.
 
@@ -37,6 +39,8 @@ export interface PlanInput {
   readonly event: string;
   readonly baseRef?: string | undefined;
   readonly changes?: readonly FileChange[] | undefined;
+  /** On pushes, the tree diff from the last deployed commit; undefined deploys conservatively. */
+  readonly sinceDeployment?: readonly FileChange[] | undefined;
   readonly publish?: boolean | undefined;
 }
 
@@ -448,7 +452,13 @@ const scanPaths = (changes: readonly FileChange[] | undefined): Scan => {
 };
 
 /** Plans every gate from the event diff and, for publishable pushes, every shipped artifact. */
-export const planJobs = ({ event, baseRef, changes, publish = false }: PlanInput): JobPlan => {
+export const planJobs = ({
+  event,
+  baseRef,
+  changes,
+  sinceDeployment,
+  publish = false,
+}: PlanInput): JobPlan => {
   const everything = event === "workflow_dispatch" || event === "workflow_call";
   const eventScan = everything ? scanPaths(undefined) : scanPaths(changes);
 
@@ -462,6 +472,9 @@ export const planJobs = ({ event, baseRef, changes, publish = false }: PlanInput
   const publishNightly = push && publish;
 
   if (publishNightly) addAllArtifacts(eventScan);
+  // A push deploys every relay or site change since the last deployment, not just its own: the run
+  // that carried a change may have failed or been superseded before deploying it.
+  const relayDeploy = push && !publishNightly && scanPaths(sinceDeployment).webJob;
 
   const desktop = eventScan.desktop.size > 0;
   const packageLinux = desktop && eventScan.desktop.has("linux");
@@ -476,14 +489,14 @@ export const planJobs = ({ event, baseRef, changes, publish = false }: PlanInput
     testLinux: testsRun,
     testWindows: testsRun && !relayOnlyTests,
     testMacos: testsRun && !relayOnlyTests && !push && (!stacked || eventScan.crosscutting),
-    webJob: everything || eventScan.webJob,
+    webJob: everything || eventScan.webJob || relayDeploy,
     web: everything || eventScan.webFull ? "full" : "site",
     cli: everything || eventScan.cli,
     cliAll: everything || push || event === "merge_group" || eventScan.cliPackaging,
     packageLinux: everything || packageLinux,
     packageWindows: everything || packageWindows,
     packageMacos: everything || packageMacos,
-    deploy: push ? (publishNightly ? "nightly" : eventScan.webJob ? "relay" : "none") : "none",
+    deploy: publishNightly ? "nightly" : relayDeploy ? "relay" : "none",
   };
 };
 
@@ -502,6 +515,22 @@ const diff = (range: string): FileChange[] | undefined => {
   return output === undefined ? undefined : parseNameStatus(output);
 };
 
+/** The commit the relay was last deployed from, as .github/actions/deploy-relay records it. */
+const lastDeployment = (): string | undefined => {
+  const repository = process.env["GITHUB_REPOSITORY"];
+  if (repository === undefined || repository === "") return undefined;
+  try {
+    const sha = execFileSync(
+      "gh",
+      ["api", `repos/${repository}/deployments?environment=relay&per_page=1`, "--jq", ".[0].sha // empty"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    ).trim();
+    return sha === "" ? undefined : sha;
+  } catch {
+    return undefined;
+  }
+};
+
 const validRevision = (revision: string | undefined): revision is string =>
   revision !== undefined &&
   revision !== "" &&
@@ -512,16 +541,29 @@ if (import.meta.main) {
   const event = process.env["GITHUB_EVENT_NAME"] ?? "workflow_dispatch";
   const head = process.env["HEAD"] ?? "HEAD";
   let changes: FileChange[] | undefined;
+  let sinceDeployment: FileChange[] | undefined;
 
   if (event !== "workflow_dispatch" && event !== "workflow_call") {
     const base = process.env["BASE"];
     changes = validRevision(base) ? diff(`${base}...${head}`) : undefined;
+  }
+  if (event === "push") {
+    // Compares trees rather than from the merge base: a force push that drops a deployed commit
+    // must deploy again too.
+    const deployed = lastDeployment();
+    sinceDeployment = validRevision(deployed) ? diff(`${deployed}..${head}`) : undefined;
+    console.log(
+      deployed === undefined
+        ? "No recorded relay deployment; planning one."
+        : `Relay last deployed from ${deployed}.`,
+    );
   }
 
   const plan = planJobs({
     event,
     baseRef: process.env["GITHUB_BASE_REF"],
     ...(changes === undefined ? {} : { changes }),
+    ...(sinceDeployment === undefined ? {} : { sinceDeployment }),
     publish: process.env["RELEASE_PUBLISH"] === "true",
   });
   const encoded: Record<string, string> = {

@@ -34,8 +34,8 @@ defaults:
 
 jobs:
   # The commit messages, the release plan, and the selective job plan. scripts/ci-plan.ts reads the
-  # event's diff; on pushes it also reads the diff since the closest release tag, so a superseded
-  # push can't leave an unpublished app change unbuilt.
+  # event's diff; on pushes it also reads the diff since the relay's last recorded deployment, so a
+  # failed or superseded push can't leave a site or relay change undeployed.
   plan:
     name: Plan
     runs-on: ubuntu-latest
@@ -43,6 +43,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: read
+      deployments: read
     outputs:
       lint_workflows: ${{ steps.changes.outputs.lint_workflows }}
       typecheck: ${{ steps.changes.outputs.typecheck }}
@@ -98,6 +99,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
           RELEASE_PUBLISH: ${{ steps.plan.outputs.publish }}
+          GH_TOKEN: ${{ github.token }}
       # Each package uploads to the nightly's draft as soon as it is built, which nobody but the
       # repository's writers sees until the publish job makes it public; publishing then took a minute
       # and more to fetch every package and upload it again. A rerun starts its draft afresh.

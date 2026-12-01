@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  deployments: write
 
 defaults:
   run:

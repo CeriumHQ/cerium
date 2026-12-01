@@ -194,6 +194,7 @@ describe("job planning", () => {
     const plan = planJobs({
       event: "push",
       changes: changes("apps/site/public/install.sh", "apps/site/public/install.ps1"),
+      sinceDeployment: changes("apps/site/public/install.sh", "apps/site/public/install.ps1"),
     });
     expect(plan).toMatchObject({
       tests: { kind: "none" },
@@ -350,6 +351,7 @@ describe("job planning", () => {
     const plan = planJobs({
       event: "push",
       changes: changes("apps/site/src/home.ts"),
+      sinceDeployment: changes("apps/site/src/home.ts"),
       publish: false,
     });
     expect(plan).toMatchObject({
@@ -362,6 +364,52 @@ describe("job planning", () => {
       packageMacos: false,
       deploy: "relay",
     });
+  });
+
+  it("deploys site changes an earlier failed or superseded run left undeployed", () => {
+    const plan = planJobs({
+      event: "push",
+      changes: changes("scripts/test/ci-plan.test.ts"),
+      sinceDeployment: changes("apps/site/guides/index.html", "scripts/test/ci-plan.test.ts"),
+    });
+    expect(plan).toMatchObject({
+      tests: { kind: "selected", filters: ["scripts/test/ci-plan.test.ts"] },
+      webJob: true,
+      web: "site",
+      cli: false,
+      packageLinux: false,
+      deploy: "relay",
+    });
+  });
+
+  it("skips the deployment when nothing it serves changed since the last one", () => {
+    const plan = planJobs({
+      event: "push",
+      changes: changes("apps/site/guides/index.html"),
+      sinceDeployment: [],
+    });
+    expect(plan).toMatchObject({ webJob: true, deploy: "none" });
+    expect(
+      planJobs({
+        event: "push",
+        changes: changes("scripts/test/ci-plan.test.ts"),
+        sinceDeployment: changes("scripts/test/ci-plan.test.ts"),
+      }),
+    ).toMatchObject({ webJob: false, deploy: "none" });
+  });
+
+  it("deploys the relay when the last deployment is unknown", () => {
+    expect(planJobs({ event: "push", changes: changes("scripts/test/ci-plan.test.ts") })).toMatchObject({
+      webJob: true,
+      web: "site",
+      deploy: "relay",
+    });
+  });
+
+  it("never deploys outside pushes", () => {
+    expect(
+      planJobs({ event: "pull_request", changes: changes("apps/site/guides/index.html") }),
+    ).toMatchObject({ deploy: "none" });
   });
 
   it("makes a publishable push a full nightly and forces every app artifact even on a site-only tip", () => {

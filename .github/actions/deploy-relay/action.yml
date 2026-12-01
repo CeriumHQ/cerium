@@ -2,7 +2,8 @@ name: Deploy the relay
 description: >-
   Deploys the relay with this version's web UI and website, which the `web` artifact brings
   (.github/actions/web), and earlier releases' web UI builds. Runs before the installers are
-  published, so the relay already reads what the new version sends. Without a Cloudflare token it
+  published, so the relay already reads what the new version sends, and records the checked-out commit
+  as a `relay` deployment, which scripts/ci-plan.ts diffs pushes against. Without a Cloudflare token it
   warns and deploys nothing.
 
 inputs:
@@ -18,7 +19,7 @@ inputs:
     required: false
     default: ""
   github-token:
-    description: Reads earlier releases' web UI builds.
+    description: "Reads earlier releases' web UI builds and records the deployment (needs `deployments: write`)."
     required: true
 
 runs:
@@ -38,5 +39,23 @@ runs:
         VERSION: ${{ inputs.version }}
         CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
         CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        GH_TOKEN: ${{ inputs.github-token }}
+        GH_REPO: ${{ github.repository }}
+
+    # A missing record only makes the next push deploy again, so it warns instead of failing a
+    # deployment that already went out.
+    - name: Record the deployment
+      if: inputs.cloudflare-api-token != ''
+      shell: bash
+      run: |
+        commit=$(git rev-parse HEAD)
+        if ! id=$(jq -n --arg ref "$commit" '{ref: $ref, environment: "relay", auto_merge: false,
+            required_contexts: [], production_environment: true, description: "The relay and website"}' |
+            gh api "repos/$GH_REPO/deployments" --input - --jq .id) ||
+          ! gh api "repos/$GH_REPO/deployments/$id/statuses" -f state=success \
+            -f environment_url=https://cerium.nonlooped.xyz > /dev/null; then
+          echo "::warning::Couldn't record the relay deployment of $commit, so the next push deploys it again."
+        fi
+      env:
         GH_TOKEN: ${{ inputs.github-token }}
         GH_REPO: ${{ github.repository }}
