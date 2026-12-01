@@ -32,7 +32,7 @@ describe("CI change parsing and workspaces", () => {
     ]);
     const actual: Record<string, string[]> = {};
     for (const file of manifests) {
-      const workspace = file.slice(0, -"/package.json".length);
+      const workspace = file.replaceAll("\\", "/").slice(0, -"/package.json".length);
       const manifest = JSON.parse(readFileSync(file, "utf8")) as {
         dependencies?: Record<string, string>;
         devDependencies?: Record<string, string>;
