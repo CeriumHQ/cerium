@@ -4,9 +4,10 @@ import {
   childPath,
   crumbsOf,
   filterFolders,
-  homeRelative,
+  folderName,
   looksLikePath,
   parentOf,
+  visibleCrumbs,
 } from "../src/features/composer/folderPaths.ts";
 
 describe("folder paths", () => {
@@ -39,12 +40,6 @@ describe("folder paths", () => {
     for (const text of ["code", "", "my ~ folder"]) expect(looksLikePath(text)).toBe(false);
   });
 
-  it("writes home as ~", () => {
-    expect(homeRelative("/Users/me", "/Users/me", "/")).toBe("~");
-    expect(homeRelative("/Users/me/code", "/Users/me", "/")).toBe("~/code");
-    expect(homeRelative("/Users/meow", "/Users/me", "/")).toBe("/Users/meow");
-  });
-
   it("finds folders starting with the words first", () => {
     const folders = [{ name: "my-app" }, { name: "Apps" }, { name: "docs" }];
     expect(filterFolders(folders, "app").map((folder) => folder.name)).toEqual(["Apps", "my-app"]);
@@ -56,5 +51,25 @@ describe("folder paths", () => {
     expect(parentOf("/app")).toBe("/");
     expect(parentOf("C:\\code\\app")).toBe("C:\\code");
     expect(parentOf("C:\\app")).toBe("C:\\");
+  });
+});
+
+describe("visibleCrumbs", () => {
+  it("starts at ~ under home and at the root elsewhere", () => {
+    expect(visibleCrumbs("/Users/me/code", "/Users/me", "/").map((crumb) => crumb.name)).toEqual([
+      "~",
+      "code",
+    ]);
+    expect(visibleCrumbs("/Users/me", "/Users/me", "/")).toEqual([
+      { name: "~", path: "/Users/me", home: true },
+    ]);
+    expect(visibleCrumbs("/tmp", "/Users/me", "/").map((crumb) => crumb.name)).toEqual(["/", "tmp"]);
+  });
+
+  it("names a folder by its last part", () => {
+    expect(folderName("/Users/me/code")).toBe("code");
+    expect(folderName("C:\\code\\")).toBe("code");
+    expect(folderName("/")).toBe("/");
+    expect(folderName("C:\\")).toBe("C:");
   });
 });

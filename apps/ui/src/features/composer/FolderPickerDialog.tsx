@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 
 import { DialogButton, FormDialog } from "../../components/ui/FormDialog.tsx";
 import { FolderBrowser } from "./FolderBrowser.tsx";
-import { parentOf } from "./folderPaths.ts";
+import { folderName, parentOf } from "./folderPaths.ts";
 
 /** Chooses a folder on the driven machine with the folder browser, for a form that holds a folder. */
 export function FolderPickerDialog({
@@ -36,7 +36,9 @@ export function FolderPickerDialog({
       onSubmit={pick}
       actions={
         <DialogButton type="submit" tone="primary" disabled={chosen === undefined}>
-          Choose folder
+          <span className="max-w-48 truncate">
+            {chosen === undefined ? "Choose" : `Choose ${folderName(chosen)}`}
+          </span>
         </DialogButton>
       }
     >

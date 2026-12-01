@@ -7,6 +7,7 @@ import { openProject } from "../../backend/repositories.ts";
 import { DialogButton, DialogField, DialogInput, FormDialog } from "../../components/ui/FormDialog.tsx";
 import { messageOf } from "../viewer/previews.tsx";
 import { FolderBrowser } from "./FolderBrowser.tsx";
+import { folderName } from "./folderPaths.ts";
 
 /** The destination is always a path on the host executing the RPC. */
 export function ProjectDialog({
@@ -45,12 +46,14 @@ export function ProjectDialog({
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
-      title={cloning ? "Clone a repository" : "Add a project folder"}
+      title={cloning ? "Clone a repository" : "Add a project"}
       description={
         cloning
-          ? `Git creates a folder named after the repository inside the destination on ${host}.`
+          ? `Git makes a folder named after the repository inside the one you open${machine ? ` on ${machine}` : ""}.`
           : browsing
-            ? `Choose a folder on ${host}. Open a folder to look inside it.`
+            ? machine
+              ? `Folders on ${machine}.`
+              : undefined
             : `Enter the full path of an existing folder on ${host}.`
       }
       wide={browsing}
@@ -60,7 +63,13 @@ export function ProjectDialog({
       }}
       actions={
         <DialogButton type="submit" tone="primary" disabled={!valid || request !== undefined}>
-          {cloning ? "Clone here" : "Add folder"}
+          <span className="max-w-48 truncate">
+            {browsing && browsed !== undefined
+              ? `${cloning ? "Clone into" : "Add"} ${folderName(browsed)}`
+              : cloning
+                ? "Clone"
+                : "Add folder"}
+          </span>
         </DialogButton>
       }
     >
@@ -77,7 +86,7 @@ export function ProjectDialog({
       {browsing ? (
         <div className="flex flex-col gap-1.5">
           {cloning ? (
-            <span className="text-meta text-fg-secondary max-md:text-[13px]">Destination folder</span>
+            <span className="text-meta text-fg-secondary max-md:text-[13px]">Clone into</span>
           ) : null}
           <FolderBrowser
             start={start}

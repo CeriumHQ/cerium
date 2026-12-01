@@ -32,10 +32,6 @@ export const crumbsOf = (
 /** Whether what was typed is a path to go to rather than words to find a folder by. */
 export const looksLikePath = (text: string): boolean => /^(?:[/\\~]|[a-z]:)/i.test(text.trim());
 
-/** `path` with the home folder as `~`, as people write it. */
-export const homeRelative = (path: string, home: string, separator: Separator): string =>
-  path === home ? "~" : path.startsWith(`${home}${separator}`) ? `~${path.slice(home.length)}` : path;
-
 /** The folders whose name holds `query`, those starting with it first. */
 export const filterFolders = (
   folders: ReadonlyArray<BrowsedFolder>,
@@ -61,3 +57,22 @@ export const parentOf = (path: string): string | undefined => {
   const parent = path.slice(0, index);
   return /^[a-z]:$/i.test(parent) ? `${parent}\\` : parent;
 };
+
+/**
+ * The crumbs to show for `path`: from home as `~` when it is under home, from the root otherwise.
+ * `home` marks the crumb that stands for the home folder.
+ */
+export const visibleCrumbs = (
+  path: string,
+  home: string,
+  separator: Separator,
+): ReadonlyArray<{ readonly name: string; readonly path: string; readonly home?: true }> => {
+  const crumbs = crumbsOf(path, separator);
+  const at = crumbs.findIndex((crumb) => crumb.path === home);
+  if (at === -1) return crumbs;
+  return [{ name: "~", path: home, home: true }, ...crumbs.slice(at + 1)];
+};
+
+/** The last part of a folder's path, which names it; a root is named by itself. */
+export const folderName = (path: string): string =>
+  path.split(/[\\/]/).findLast((part) => part !== "") ?? path;
