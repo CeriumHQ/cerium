@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import { baseName, fileIconSvg, skillIconSvg } from "../../components/fileIcons/index.ts";
+import { primaryHeld } from "../../lib/keys.ts";
 import { spacedInsert } from "../dictation/model.ts";
 import { chipClass } from "../transcript/FileChip.tsx";
 import {
@@ -23,6 +24,25 @@ import {
   type Segment,
   type Trigger,
 } from "./draft.ts";
+import {
+  insideCodeFence,
+  LIST_INDENT,
+  linkOver,
+  listBreak,
+  listItem,
+  outdentLength,
+  WRAPPERS,
+  wrapSelection,
+} from "./editorMarkdown.ts";
+import {
+  CHIP_CHAR,
+  decorate,
+  editorText,
+  select,
+  selectionIn,
+  undecorate,
+  type Decorations,
+} from "./editorText.ts";
 
 export interface PromptEditorHandle {
   /** Replaces the tag being typed before the caret with a chip for `mention`. */
@@ -43,6 +63,10 @@ export interface PromptEditorHandle {
    * then focus after it. Ctrl Z takes it back like typing.
    */
   insertText(text: string): void;
+  /** `text` as it is at the caret the editor last had (the end when none), as pasting puts it. */
+  paste(text: string): void;
+  /** Whether the caret is inside a fenced code block, where Enter starts a new line. */
+  inCodeBlock(): boolean;
 }
 
 interface PromptEditorProps {
@@ -59,6 +83,11 @@ interface PromptEditorProps {
   /** Runs first; Enter that it leaves alone becomes a line break. */
   readonly onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
   readonly onFiles: (files: ReadonlyArray<File>) => void;
+  /**
+   * Pasted or dropped text, before it goes in: true when the box took it some other way, such as a
+   * long paste attached as a file. Pasting with Shift held always writes it in.
+   */
+  readonly onPasteText?: ((text: string) => boolean) | undefined;
   /** The suggestion highlighted in the open `@`/`$` list, which keyboard focus stays beside. */
   readonly activeOption?: string | undefined;
   /** Sits on one row between the box's buttons, as while a phone's keyboard is up. */
@@ -232,6 +261,7 @@ export function PromptEditor({
   onTrigger,
   onKeyDown,
   onFiles,
+  onPasteText,
   activeOption,
   inline = false,
   cover,
@@ -243,6 +273,18 @@ export function PromptEditor({
   const suggestionId = useId();
   /** Where the caret was last inside the editor, for chips added while the user is elsewhere. */
   const caret = useRef<Range>(null);
+  /** The Markdown styling this editor has drawn. */
+  const decorations = useRef<Decorations>([]);
+  /** Set by the keys of a paste that keeps text as it is (Shift held), until that paste arrives. */
+  const plainPaste = useRef(false);
+
+  const restyle = () => {
+    if (root.current) decorate(root.current, decorations.current);
+  };
+  useEffect(() => {
+    const owned = decorations.current;
+    return () => undecorate(owned);
+  }, []);
 
   const keepCaret = () => {
     const selection = document.getSelection();
@@ -253,6 +295,7 @@ export function PromptEditor({
   // Another draft, or this one cleared or given back: show it.
   const show = useEffectEvent(() => {
     if (root.current) render(root.current, segments);
+    restyle();
   });
   useEffect(() => {
     show();
@@ -265,6 +308,7 @@ export function PromptEditor({
     if (!element || JSON.stringify(read(element)) === JSON.stringify(segments)) return;
     const focused = document.activeElement === element;
     render(element, segments);
+    restyle();
     if (focused) placeCaretAtEnd(element);
   });
   useEffect(() => {
@@ -275,6 +319,7 @@ export function PromptEditor({
     if (!root.current) return;
     onEdit?.();
     keepCaret();
+    restyle();
     onChange(read(root.current));
     onTrigger(currentTrigger(root.current));
   };
@@ -401,28 +446,139 @@ export function PromptEditor({
       document.execCommand("insertText", false, spaced);
       keepCaret();
     },
+    paste: (text) => {
+      const element = root.current;
+      if (!element) return;
+      const saved = caret.current;
+      const at = saved && element.contains(saved.startContainer) ? saved.cloneRange() : undefined;
+      element.focus();
+      if (at) placeCaret(at);
+      else placeCaretAtEnd(element);
+      document.execCommand("insertText", false, text);
+      keepCaret();
+    },
+    inCodeBlock: () => {
+      const element = root.current;
+      const at = element ? selectionIn(element) : undefined;
+      return (
+        element !== null && at !== undefined && insideCodeFence(editorText(element).text.slice(0, at.start))
+      );
+    },
   }));
 
+  /** The caret's line, split at the caret; undefined while there is a selection or none here. */
+  const caretLine = () => {
+    const element = root.current;
+    const at = element ? selectionIn(element) : undefined;
+    if (!element || !at?.collapsed) return undefined;
+    const { text } = editorText(element);
+    const start = text.lastIndexOf("\n", at.start - 1) + 1;
+    const end = text.indexOf("\n", at.start);
+    return {
+      element,
+      text,
+      start,
+      caret: at.start,
+      before: text.slice(start, at.start),
+      after: text.slice(at.start, end === -1 ? text.length : end),
+    };
+  };
+
+  /**
+   * A new line in a list starts the next item (numbered one on), and one on an item still empty
+   * ends the list instead. Not inside a code block, where a line is only a line.
+   */
+  const breakList = (): boolean => {
+    const line = caretLine();
+    if (!line || insideCodeFence(line.text.slice(0, line.start))) return false;
+    const step = listBreak(line.before, line.after);
+    if (step === undefined) return false;
+    if (step.kind === "end") {
+      select(line.element, line.caret - step.length, line.caret);
+      document.execCommand("delete");
+    } else document.execCommand("insertText", false, `\n${step.prefix}`);
+    return true;
+  };
+
+  /** Tab and Shift Tab on a list item move it in or out a level, the caret staying in its words. */
+  const indentList = (outdent: boolean): boolean => {
+    const line = caretLine();
+    if (!line || listItem(line.before + line.after) === undefined) return false;
+    if (insideCodeFence(line.text.slice(0, line.start))) return false;
+    const removed = outdent ? outdentLength(line.before + line.after) : 0;
+    if (outdent && removed === 0) return true;
+    select(line.element, line.start, line.start + removed);
+    if (outdent) document.execCommand("delete");
+    else document.execCommand("insertText", false, LIST_INDENT);
+    const moved = outdent ? -Math.min(removed, line.caret - line.start) : LIST_INDENT.length;
+    select(line.element, line.caret + moved);
+    return true;
+  };
+
+  /** The selected text, when the selection is in this editor, holds some and spans no chip. */
+  const selectedText = () => {
+    const element = root.current;
+    const at = element ? selectionIn(element) : undefined;
+    if (!element || !at || at.collapsed) return undefined;
+    const text = editorText(element).text.slice(at.start, at.end);
+    return text.includes(CHIP_CHAR) ? undefined : { element, text, start: at.start };
+  };
+
+  /** A Markdown marker typed over a selection wraps it rather than replacing it. */
+  const wrap = (marker: string): boolean => {
+    const selected = selectedText();
+    if (!selected || selected.text.trim() === "") return false;
+    const wrapped = wrapSelection(selected.text, marker);
+    document.execCommand("insertText", false, wrapped.text);
+    select(selected.element, selected.start + wrapped.inner[0], selected.start + wrapped.inner[1]);
+    return true;
+  };
+
+  /** Pasted or dropped text, where the selection is. */
+  const putText = (text: string) => {
+    if (!plainPaste.current && onPasteText?.(text)) return;
+    plainPaste.current = false;
+    // An address pasted over words links them.
+    const selected = selectedText();
+    const link = selected ? linkOver(selected.text, text) : undefined;
+    document.execCommand("insertText", false, link ?? text);
+  };
+
   const keyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // Ctrl Shift V (and the Mac's Paste and Match Style) pastes text as it is, however long.
+    plainPaste.current = event.key.toLowerCase() === "v" && event.shiftKey && primaryHeld(event);
     // Only plain text: no bold, italics or underline.
     if ((event.ctrlKey || event.metaKey) && ["b", "i", "u"].includes(event.key.toLowerCase())) {
       event.preventDefault();
       return;
     }
     onKeyDown(event);
-    if (event.defaultPrevented || event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    const composing = event.nativeEvent.isComposing;
+    if (event.defaultPrevented || composing) return;
+    const bare = !event.ctrlKey && !event.metaKey && !event.altKey;
+    // Option makes some of these on a Mac's keyboards (a German one's `~`); AltGr reads as Ctrl Alt.
+    if (!event.ctrlKey && !event.metaKey && WRAPPERS.has(event.key) && wrap(event.key)) {
+      event.preventDefault();
+      return;
+    }
+    if (bare && event.key === "Tab" && indentList(event.shiftKey)) {
+      event.preventDefault();
+      return;
+    }
+    if (event.key !== "Enter") return;
     event.preventDefault();
-    document.execCommand("insertLineBreak");
+    if (!breakList()) document.execCommand("insertLineBreak");
   };
 
   const paste = (event: ClipboardEvent<HTMLDivElement>) => {
     event.preventDefault();
     const files = [...event.clipboardData.files];
     if (files.length > 0) {
+      plainPaste.current = false;
       onFiles(files);
       return;
     }
-    document.execCommand("insertText", false, event.clipboardData.getData("text/plain"));
+    putText(event.clipboardData.getData("text/plain"));
   };
 
   // Clearing an editable box can leave a bare line break behind; that still counts as empty.
@@ -485,7 +641,7 @@ export function PromptEditor({
             document.getSelection()?.removeAllRanges();
             document.getSelection()?.addRange(range);
           }
-          document.execCommand("insertText", false, event.dataTransfer.getData("text/plain"));
+          putText(event.dataTransfer.getData("text/plain"));
         }}
         // Focus from elsewhere (a shortcut, opening a thread) continues at the end of the draft.
         onFocus={() => {

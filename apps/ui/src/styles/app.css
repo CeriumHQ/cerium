@@ -654,6 +654,48 @@ html:active-view-transition-type(launch)::view-transition-new(root) {
     --followup-fade: 140ms;
   }
 
+  /* Markdown in the message box, drawn over its plain text (see composer/editorText.ts). Highlights
+     can only colour, shade and decorate: weight is a hairline shadow, and the marks stay visible. */
+  ::highlight(md-marker) {
+    color: var(--fg-tertiary);
+  }
+  ::highlight(md-strong),
+  ::highlight(md-heading) {
+    color: var(--fg-primary);
+    text-shadow:
+      0.02em 0 0 currentColor,
+      -0.02em 0 0 currentColor;
+  }
+  ::highlight(md-em) {
+    color: color-mix(in oklab, var(--fg-primary) 65%, var(--accent-text));
+  }
+  ::highlight(md-strike) {
+    color: var(--fg-tertiary);
+    text-decoration: line-through;
+  }
+  ::highlight(md-code) {
+    background-color: color-mix(in oklab, var(--fg-primary) 9%, transparent);
+    color: var(--fg-primary);
+  }
+  ::highlight(md-codeblock) {
+    background-color: color-mix(in oklab, var(--fg-primary) 6%, transparent);
+    color: var(--fg-secondary);
+  }
+  ::highlight(md-quote) {
+    color: var(--fg-secondary);
+  }
+  ::highlight(md-link) {
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklab, var(--accent-text) 45%, transparent);
+  }
+  ::highlight(md-url) {
+    color: var(--fg-tertiary);
+  }
+  ::highlight(md-list) {
+    color: var(--accent-text);
+  }
+
   /* The ghost and Tab hint replace the empty line together. Only the entrance moves. */
   [data-followup] {
     animation: fade-in var(--followup-fade) var(--ease-out-soft) backwards;

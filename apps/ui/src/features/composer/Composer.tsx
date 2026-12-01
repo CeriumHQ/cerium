@@ -26,7 +26,7 @@ import { type PaletteCommand } from "../palette/palette.ts";
 import { DICTATION } from "../../backend/target.ts";
 import { DictationControl, DictationNotice } from "../dictation/DictationControl.tsx";
 import { useDictation } from "../dictation/useDictation.ts";
-import { isSendKey, sendKeyAtom } from "../settings/preferences.ts";
+import { isSendKey, longPasteAtom, sendKeyAtom } from "../settings/preferences.ts";
 import { AttachmentTray } from "./AttachmentTray.tsx";
 import { BackgroundTray, type Background } from "./BackgroundTray.tsx";
 import { CommentTray } from "./CommentTray.tsx";
@@ -53,6 +53,7 @@ import { leadModelChip, startModelChip } from "./ComposerModelChips.tsx";
 import { ComposerProjectControls } from "./ComposerProjectControls.tsx";
 import type { ComposerCommands, ComposerTarget, OutgoingMessage, ThreadSetup } from "./composerTypes.ts";
 import { useComposerActions } from "./useComposerActions.tsx";
+import { isLongPaste } from "./pastedText.ts";
 import { useComposerAttachments } from "./useComposerAttachments.ts";
 import { useComposerMenus } from "./useComposerMenus.tsx";
 import { useComposerSubmission } from "./useComposerSubmission.ts";
@@ -207,6 +208,7 @@ export function Composer({
       }),
     );
   const sendKey = useAtomValue(sendKeyAtom);
+  const longPaste = useAtomValue(longPasteAtom);
   const bindings = useAtomValue(shortcutBindingsAtom);
   const touch = useCoarsePointer();
   const narrow = useCompact();
@@ -320,7 +322,7 @@ export function Composer({
   const restoreEditorFocus = () => {
     if (focused) input.current?.focus({ preventScroll: true });
   };
-  const { addFiles, removeAttachment, dragging } = useComposerAttachments({
+  const { addFiles, addPastedText, removeAttachment, dragging } = useComposerAttachments({
     draftKey,
     attachments: draft.attachments,
     box,
@@ -535,7 +537,9 @@ export function Composer({
         return;
       }
     }
-    if (isSendKey(event, touch ? "ctrlEnter" : sendKey)) {
+    // Inside a fenced code block that isn't closed yet, Enter starts a new line; Ctrl Enter still sends.
+    const inCode = event.key === "Enter" && plain && editor.current?.inCodeBlock() === true;
+    if (isSendKey(event, touch ? "ctrlEnter" : sendKey) && !inCode) {
       event.preventDefault();
       send();
     } else if (event.key === "Escape" && running) {
@@ -760,7 +764,14 @@ export function Composer({
           </Reveal>
           <Reveal carry className={inline ? "min-w-0 basis-full" : ""}>
             {draft.attachments.length > 0 ? (
-              <AttachmentTray attachments={draft.attachments} onRemove={removeAttachment} />
+              <AttachmentTray
+                attachments={draft.attachments}
+                onRemove={removeAttachment}
+                onInsertText={(id, text) => {
+                  removeAttachment(id);
+                  editor.current?.paste(text);
+                }}
+              />
             ) : null}
           </Reveal>
           {inline ? attachButton : null}
@@ -783,6 +794,11 @@ export function Composer({
             onTrigger={menus.setTrigger}
             onKeyDown={onKeyDown}
             onFiles={addFiles}
+            onPasteText={(text) => {
+              if (longPaste !== "attach" || !isLongPaste(text)) return false;
+              addPastedText(text);
+              return true;
+            }}
             activeOption={menus.activeOption}
             // While the lead works and nothing is written, the line says what it's doing.
             cover={compact && running ? activity : undefined}

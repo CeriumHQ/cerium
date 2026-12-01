@@ -5,6 +5,7 @@ import { holdRenderer } from "../../desktop/hibernation.ts";
 import { saveAttachment } from "../../backend/files.ts";
 import { isPreviewable, mediaTypeOf, prepareAttachment } from "./attachments.ts";
 import { type Draft, type DraftAttachment } from "./draft.ts";
+import { lineCount, pastedFile, textKind } from "./pastedText.ts";
 
 export function useComposerAttachments({
   draftKey,
@@ -30,7 +31,7 @@ export function useComposerAttachments({
     }));
 
   /** Attaches pasted, dropped or picked files; each shows at once and is ready once it is on disk. */
-  const addFiles = (files: ReadonlyArray<File>) => {
+  const addFiles = (files: ReadonlyArray<File>, pasted?: DraftAttachment["pasted"]) => {
     const key = draftKey;
     for (const file of files) {
       const id = crypto.randomUUID();
@@ -44,6 +45,7 @@ export function useComposerAttachments({
             name: file.name || "Pasted image",
             mediaType: mediaTypeOf(file),
             ...(preview ? { preview } : {}),
+            ...(pasted ? { pasted } : {}),
             state: { _tag: "Preparing" },
           },
         ],
@@ -97,6 +99,10 @@ export function useComposerAttachments({
     };
   }, [box]);
 
+  /** Attaches a long paste as a text file named for what it looks like: a log, JSON, code. */
+  const addPastedText = (text: string) =>
+    addFiles([pastedFile(text)], { text, lines: lineCount(text), label: textKind(text).label });
+
   const removeAttachment = (id: string) => {
     restoreEditorFocus();
     const removed = attachments.find((attachment) => attachment.id === id);
@@ -107,5 +113,5 @@ export function useComposerAttachments({
     }));
   };
 
-  return { addFiles, removeAttachment, dragging };
+  return { addFiles, addPastedText, removeAttachment, dragging };
 }

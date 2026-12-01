@@ -22,6 +22,11 @@ export interface DraftAttachment {
   readonly mediaType: string;
   /** A local URL for an image's thumbnail. */
   readonly preview?: string;
+  /**
+   * Text pasted into the box that went as a file for its length: what it held and looks like, so the
+   * tray can describe it and put it back as text. Kept only while the window is open.
+   */
+  readonly pasted?: { readonly text: string; readonly lines: number; readonly label: string };
   readonly state:
     | { readonly _tag: "Preparing" }
     | { readonly _tag: "Ready"; readonly attachment: Attachment }

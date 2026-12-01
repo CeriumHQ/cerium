@@ -102,6 +102,16 @@ export const windowSolidAtom = Atom.writable(
  */
 export const autocompleteAtom = preference<"on" | "off">("cerium:autocomplete", ["on", "off"], "on");
 
+/**
+ * Whether text pasted into a message box past a few thousand characters or a hundred lines (a log, a
+ * file's contents) goes with the message as a file rather than filling the box.
+ */
+export const longPasteAtom = preference<"attach" | "inline">(
+  "cerium:longPaste",
+  ["attach", "inline"],
+  "attach",
+);
+
 /** Which key sends a message; the other way of pressing Enter starts a new line. */
 export type SendKey = "enter" | "ctrlEnter";
 export const sendKeyAtom = preference<SendKey>("cerium:sendKey", ["enter", "ctrlEnter"], "enter");

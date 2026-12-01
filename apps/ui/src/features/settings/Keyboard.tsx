@@ -28,7 +28,8 @@ import {
   SettingsSwitch,
 } from "./parts.tsx";
 import { WEB } from "../../backend/target.ts";
-import { autocompleteAtom, sendKeyAtom, type SendKey } from "./preferences.ts";
+import { LONG_PASTE_LINES } from "../composer/pastedText.ts";
+import { autocompleteAtom, longPasteAtom, sendKeyAtom, type SendKey } from "./preferences.ts";
 import { canScale } from "./scale.ts";
 
 const sendKeys: Record<SendKey, { readonly send: string; readonly newLine: string }> = {
@@ -50,6 +51,7 @@ interface Conflict {
 export function KeyboardSettings() {
   const [sendKey, setSendKey] = useAtom(sendKeyAtom);
   const [autocomplete, setAutocomplete] = useAtom(autocompleteAtom);
+  const [longPaste, setLongPaste] = useAtom(longPasteAtom);
   const [bindings, setBindings] = useAtom(shortcutBindingsAtom);
   const [query, setQuery] = useState("");
   const [capturing, setCapturing] = useState<ShortcutId | undefined>(undefined);
@@ -146,6 +148,17 @@ export function KeyboardSettings() {
             <SettingsSwitch
               checked={autocomplete === "on"}
               onCheckedChange={(next) => setAutocomplete(next ? "on" : "off")}
+              labelledBy={labelledBy}
+            />
+          )}
+        />
+        <SettingsRow
+          label="Attach long pastes as files"
+          hint={`Pastes over ${LONG_PASTE_LINES} lines go with the message as a file named for what they hold, such as a .log or .json. ${keyLabel("Ctrl Shift V")} pastes text as it is.`}
+          control={(labelledBy) => (
+            <SettingsSwitch
+              checked={longPaste === "attach"}
+              onCheckedChange={(next) => setLongPaste(next ? "attach" : "inline")}
               labelledBy={labelledBy}
             />
           )}
