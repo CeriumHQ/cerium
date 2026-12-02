@@ -5,6 +5,7 @@ import type {
   ModelSpeed,
   ProviderId,
   ReasoningEffort,
+  Team,
   WorkspaceChoice,
 } from "@cerium/protocol";
 
@@ -37,6 +38,8 @@ export interface ThreadSetup {
   /** A work thread runs in a git worktree of its own. */
   readonly worktree?: boolean;
   readonly workspace?: WorkspaceChoice;
+  /** The team the thread starts with, led by `model`, its lead role's. */
+  readonly team?: Team;
 }
 
 export type ComposerTarget =

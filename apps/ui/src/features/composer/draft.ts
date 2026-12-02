@@ -53,6 +53,11 @@ export interface DraftStart {
    * side, in place of `model`. Absent while the draft starts one thread.
    */
   readonly models?: ReadonlyArray<string>;
+  /**
+   * The id of the team (settings' `teams`) the work thread starts with, in place of `model` and
+   * `models`: one thread its lead role leads. Absent while it starts with a model.
+   */
+  readonly team?: string | undefined;
   readonly effort?: ReasoningEffort;
   /** Off when the user took this draft off Auto; absent, it starts on Auto while the effort router is on. */
   readonly autoEffort?: boolean;

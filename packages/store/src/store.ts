@@ -647,6 +647,7 @@ export class Store extends Context.Service<
                     laterUntil: thread.laterUntil ?? null,
                     runId: thread.runId ?? null,
                     onLimit: thread.onLimit ?? null,
+                    team: thread.team ?? null,
                   });
                   if (seed !== undefined) {
                     yield* tx.insert(agents).values({

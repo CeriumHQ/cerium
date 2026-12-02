@@ -46,6 +46,8 @@ export function useComposerSubmission({
     | "autoEffort"
     | "access"
     | "worktree"
+    | "team"
+    | "leadRole"
   >;
   readonly input: RefObject<HTMLDivElement | null>;
   readonly running: boolean;
@@ -61,7 +63,18 @@ export function useComposerSubmission({
   readonly onClear: () => void;
   readonly onRestore: () => void;
 }) {
-  const { isNew, starting, blockedAccess, activeEffort, activeSpeed, autoEffort, access, worktree } = start;
+  const {
+    isNew,
+    starting,
+    blockedAccess,
+    activeEffort,
+    activeSpeed,
+    autoEffort,
+    access,
+    worktree,
+    team,
+    leadRole,
+  } = start;
   const setDrafts = useAtomSet(draftsAtom);
   const thread = target.kind === "thread" ? target : undefined;
   const needsFolder =
@@ -105,13 +118,15 @@ export function useComposerSubmission({
       return;
     }
     const setupOf = (each: ModelInfo): ThreadSetup => {
-      const level = effortFor(each, activeEffort);
-      const pace = speedFor(each, activeSpeed);
+      // A team's lead runs at its role's effort and speed, and takes the team with it.
+      const level = effortFor(each, team ? leadRole?.effort : activeEffort);
+      const pace = team ? speedFor(each, leadRole?.speed) : speedFor(each, activeSpeed);
       return {
+        ...(team ? { team } : {}),
         provider: each.provider,
         model: each.id,
         ...(level ? { effort: level } : {}),
-        ...(level && autoEffort ? { autoEffort } : {}),
+        ...(level && autoEffort && team === undefined ? { autoEffort } : {}),
         ...(pace ? { speed: pace } : {}),
         access,
         ...(worktree ? { worktree } : {}),

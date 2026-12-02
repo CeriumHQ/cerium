@@ -45,6 +45,7 @@ import {
   SpendEdges,
   SpendReport,
   TaskEntry,
+  Team,
   ThreadId,
   ThreadInfo,
   ThreadMode,
@@ -132,7 +133,9 @@ export const IMAGE_CHUNKS_RPC_VERSION = 61;
 export const SIGN_IN_CODE_RPC_VERSION = 62;
 /** `BrowseFolders` and `CreateFolder`: the folder browser that chooses a project on the host. */
 export const BROWSE_FOLDERS_RPC_VERSION = 63;
-export const RPC_VERSION = BROWSE_FOLDERS_RPC_VERSION;
+/** Settings' `teams`, and `CreateThread`'s `team`: role-based teams of models on one thread. */
+export const TEAMS_RPC_VERSION = 64;
+export const RPC_VERSION = TEAMS_RPC_VERSION;
 export const SCOPED_EVENTS_RPC_VERSION = 50;
 
 /** Status readers send the provider ids their schema can decode. */
@@ -195,6 +198,11 @@ export const CreateThreadPayload = Schema.Struct({
   runId: Schema.optionalKey(Schema.NonEmptyString),
   /** What the thread does when its harness's limit runs out. Since `RPC_VERSION` 41. */
   onLimit: Schema.optionalKey(LimitPolicy),
+  /**
+   * The team the thread starts with; `lead` is its lead role's model. Since `RPC_VERSION` 64; an older
+   * backend starts the lead alone.
+   */
+  team: Schema.optionalKey(Team),
   lead: Schema.Struct({
     provider: ProviderId,
     model: Schema.NonEmptyString,

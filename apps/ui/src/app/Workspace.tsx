@@ -1,3 +1,4 @@
+import { ThreadTeamContext } from "../features/teams/teams.ts";
 import { type ThreadId } from "@cerium/protocol";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -610,19 +611,21 @@ export function Workspace() {
           ? {
               panel: "agents",
               content: (
-                <Inspector
-                  agents={agents}
-                  selectedId={inspectedAgent}
-                  onSelect={setInspectedAgent}
-                  onClose={() => closePanel("agents")}
-                  onMessageLead={() => focusComposer()}
-                  onInterrupt={interruptFromInspector}
-                  onStop={stopFromInspector}
-                  {...(canStopAll ? { onStopAll: askStopAll } : {})}
-                  onAnswerApproval={answerApproval}
-                  onAnswerSpawn={answerSpawn}
-                  onAnswerQuestion={answerQuestionOf}
-                />
+                <ThreadTeamContext value={selected.thread?.team}>
+                  <Inspector
+                    agents={agents}
+                    selectedId={inspectedAgent}
+                    onSelect={setInspectedAgent}
+                    onClose={() => closePanel("agents")}
+                    onMessageLead={() => focusComposer()}
+                    onInterrupt={interruptFromInspector}
+                    onStop={stopFromInspector}
+                    {...(canStopAll ? { onStopAll: askStopAll } : {})}
+                    onAnswerApproval={answerApproval}
+                    onAnswerSpawn={answerSpawn}
+                    onAnswerQuestion={answerQuestionOf}
+                  />
+                </ThreadTeamContext>
               ),
             }
           : filesOpen && filesPanel !== undefined

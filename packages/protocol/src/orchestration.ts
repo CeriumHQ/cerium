@@ -3,6 +3,7 @@ import { Schema } from "effect";
 import { ReasoningEffort, StoredSpeed } from "./capabilities.ts";
 import { withFallback } from "./compat.ts";
 import { AgentId, EpochMillis, NonNegativeInt, ProviderId, ThreadId } from "./ids.ts";
+import { Team } from "./teams.ts";
 
 /**
  * What an agent may do without asking, ordered from least to most permissive:
@@ -113,6 +114,11 @@ export const ThreadInfo = Schema.Struct({
   runId: Schema.optionalKey(Schema.NonEmptyString),
   /** What the thread does when its harness's limit runs out; absent follows the setting for all threads. */
   onLimit: Schema.optionalKey(LimitPolicy),
+  /**
+   * The team the user started the thread with, as it was then: its lead role leads, and hands each
+   * other role's work to that role's model on the thread's checkout.
+   */
+  team: Schema.optionalKey(Team),
 });
 export type ThreadInfo = typeof ThreadInfo.Type;
 

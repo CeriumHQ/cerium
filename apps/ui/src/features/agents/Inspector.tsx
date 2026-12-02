@@ -25,6 +25,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "rea
 import { settingsAtom } from "../../backend/atoms.ts";
 import { ProviderLogo } from "../../components/ProviderLogo.tsx";
 import { ProviderMark } from "../../components/ProviderMark.tsx";
+import { AgentRoleLabel, TeamStrip } from "../teams/TeamParts.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { IconButton } from "../../components/ui/IconButton.tsx";
 import { ScrollArea } from "../../components/ui/ScrollArea.tsx";
@@ -204,6 +205,13 @@ export function Inspector({
         />
       </header>
 
+      <TeamStrip
+        agents={agents.map((agent) => ({
+          role: agent.role,
+          parentId: agent.parentId,
+          working: displayState(agent) === "running",
+        }))}
+      />
       <ScrollArea className="flex-1">
         {solo ? null : (
           <div className="flex flex-col gap-1 p-1.5">
@@ -324,8 +332,8 @@ function AgentRow({
           ) : null}
           <span className="flex w-full min-w-0 items-center gap-2">
             <ProviderMark provider={agent.provider} size="sm" />
-            <span className="shrink-0 font-medium text-fg-primary">
-              {agent.parentId === undefined ? "Lead" : agent.role}
+            <span className="min-w-0 shrink-0 font-medium text-fg-primary">
+              <AgentRoleLabel agent={agent} fallback={agent.parentId === undefined ? "Lead" : agent.role} />
             </span>
             <span className="min-w-0 flex-1 truncate text-fg-tertiary">{agent.model}</span>
             <ContextRing context={agent.context} />
@@ -462,7 +470,11 @@ function AgentDetails({
             className="truncate text-body font-medium text-fg-primary max-md:text-[15px]"
             title={agent.model}
           >
-            {bare ? agent.model : agent.parentId === undefined ? "Lead" : agent.role}
+            {bare ? (
+              agent.model
+            ) : (
+              <AgentRoleLabel agent={agent} fallback={agent.parentId === undefined ? "Lead" : agent.role} />
+            )}
           </p>
           {tuned === "" ? null : (
             <p className="truncate text-meta text-fg-tertiary max-md:text-[13px]">{tuned}</p>

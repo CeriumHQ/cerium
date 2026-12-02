@@ -49,6 +49,7 @@ import { recalledPrompt, stepPromptHistory, type BrowsingHistory } from "./promp
 import { SideQuestion } from "./SideQuestion.tsx";
 import { QueueTray, type Queue } from "./QueueTray.tsx";
 
+import { ThreadTeamChip } from "../teams/TeamParts.tsx";
 import { leadModelChip, startModelChip } from "./ComposerModelChips.tsx";
 import { ComposerProjectControls } from "./ComposerProjectControls.tsx";
 import type { ComposerCommands, ComposerTarget, OutgoingMessage, ThreadSetup } from "./composerTypes.ts";
@@ -596,6 +597,9 @@ export function Composer({
                 running,
               })
           : null}
+        {target.kind === "thread" && (!oneLine || modelsOpen) ? (
+          <ThreadTeamChip models={start.models} />
+        ) : null}
         {target.kind === "new" &&
         target.mode === "work" &&
         (!inline || (rests && start.access !== "auto")) ? (

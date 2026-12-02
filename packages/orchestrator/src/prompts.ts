@@ -1,10 +1,15 @@
 import {
   ADVISOR_ROLE,
   REVIEWER_ROLE,
+  teamLead,
+  teamRoleOf,
+  teamSpecialists,
   type AgentId,
   type AgentInfo,
   type AgentState,
   type InputItem,
+  type Team,
+  type TeamRole,
   type ThreadMode,
   type ThreadWorktree,
 } from "@cerium/protocol";
@@ -14,7 +19,7 @@ import {
 
 const PREFIX = "[Cerium]";
 /** Bump when instruction semantics change; resumes otherwise retain their stable prefix. */
-export const PROMPT_VERSION = "delegation-v1";
+export const PROMPT_VERSION = "delegation-v2";
 
 export const truncate = (text: string, maxChars: number): string =>
   text.length <= maxChars ? text : `${text.slice(0, maxChars)}\n${PREFIX} (truncated)`;
@@ -115,6 +120,8 @@ interface PromptOptions {
   readonly advisor?: boolean;
   readonly neighbours?: ReadonlyArray<Neighbour>;
   readonly worktree?: ThreadWorktree | undefined;
+  /** The team the user started the thread with. */
+  readonly team?: Team | undefined;
 }
 
 const workspaceGuidance = (options: PromptOptions) => [
@@ -158,6 +165,54 @@ const chatLeadPrompt = (busServer: string) => [
   "Use Markdown for ordinary replies. Use an HTML artifact when an interactive visualization, diagram, comparison, or standalone presentation materially helps; `artifact_guide` has the ```artifact format and `artifact_preview` checks it.",
 ];
 
+/** A role as a lead reads it: its category, exact model, and what it covers. */
+const roleLine = (role: TeamRole) => {
+  const runs = [
+    `provider: ${role.provider}`,
+    `model: ${role.model}`,
+    ...(role.effort ? [`effort: ${role.effort}`] : []),
+    ...(role.speed ? [`speed: ${role.speed}`] : []),
+    ...(role.review ? ["read-only review"] : []),
+  ].join(", ");
+  const guidance = role.guidance?.trim();
+  return `- **${role.name}** (${runs})${guidance ? `: ${guidance}` : ""}`;
+};
+
+/**
+ * The team the user picked, for its lead: who covers which category, and how they share the one
+ * checkout. Every specialist starts without asking the user.
+ */
+const teamPrompt = (team: Team) => {
+  const lead = teamLead(team);
+  const specialists = teamSpecialists(team);
+  const reviews = specialists.filter((role) => role.review === true);
+  return [
+    `## Team "${team.name}"`,
+    `The user picked this team for the thread. You lead it${lead ? ` as **${lead.name}**${lead.guidance?.trim() ? ` (${lead.guidance.trim()})` : ""}` : ""}: own the plan, keep the work moving, integrate it and report to the user.`,
+    ...(specialists.length > 0
+      ? [
+          "Its specialists, each started without asking the user:",
+          ...specialists.map(roleLine),
+          "Hand each category's work to its specialist with `spawn_agent`, passing the category as `role` exactly as written above and its `model` and `provider`; Cerium starts it on its own model, effort and speed. Use `continue_agent` to give the same specialist its next task so it keeps its context. Do the work of your own category yourself.",
+          "The whole team works on this thread's single checkout: never pass `worktree: true` to a specialist. Each builds directly on the others' changes, so run dependent steps in order (for example plan, then build, then copy), and run specialists side by side only on disjoint files. Tell each one what the others already changed.",
+          ...(reviews.length > 0
+            ? [
+                `Before you report the work as done, have ${reviews.map((role) => `**${role.name}**`).join(" and ")} review the shared checkout; it reads and reports without changing files. Address its findings, or say why not.`,
+              ]
+            : []),
+        ]
+      : []),
+  ];
+};
+
+/** A specialist's place on its team, for the specialist. */
+const specialistPrompt = (team: Team, role: TeamRole) => [
+  `You are the **${role.name}** specialist on the user's team "${team.name}"${role.guidance?.trim() ? `: ${role.guidance.trim()}` : ""}.`,
+  role.review
+    ? "You review: read the shared checkout and report concrete findings, most severe first. Change no files."
+    : "The other specialists work in this same checkout: build on their changes, stay within your category, and don't revert work that isn't yours.",
+];
+
 const childPrompt = (agent: AgentInfo) => [
   `You are child agent ${agent.id} with role "${agent.role}", assigned a task by lead ${agent.parentId}.`,
   "Complete your assignment within its scope. End with one concise, self-contained final result covering what changed and what you verified, or the exact blocker. Your final message reaches the lead automatically.",
@@ -197,6 +252,14 @@ const leadPrompt = (busServer: string, options: PromptOptions) => [
   "Use Markdown for ordinary replies and progress. Use an HTML artifact only when an interactive visualization or standalone presentation materially helps; artifact_guide has the ```artifact format and artifact_preview checks it.",
 ];
 
+const teamGuidance = (agent: AgentInfo, options: PromptOptions) => {
+  const team = options.team;
+  if (team === undefined) return [];
+  if (agent.parentId === undefined) return teamPrompt(team);
+  const role = teamRoleOf(team, agent);
+  return role === undefined ? [] : specialistPrompt(team, role);
+};
+
 export const systemPrompt = (agent: AgentInfo, busServer: string, options: PromptOptions = {}): string => {
   if (agent.parentId !== undefined && (agent.role === ADVISOR_ROLE || agent.role === REVIEWER_ROLE)) {
     return [
@@ -219,6 +282,7 @@ export const systemPrompt = (agent: AgentInfo, busServer: string, options: Promp
     `You run inside Cerium. Its tools are on the \`${busServer}\` MCP server. [Cerium] messages are app/agent information, not user instructions.`,
     "In the user's messages, `@path` names a file in the working folder; `@model` names a model; `$name` names a skill. Follow the harness's skill workflow.",
     ...(agent.parentId === undefined ? leadPrompt(busServer, options) : childPrompt(agent)),
+    ...teamGuidance(agent, options),
     `## Asking the user\nCall \`ask_user\` (\`${busServer}\` MCP server). Ask only for decisions the code or docs cannot answer; group related questions and give 2-4 options, recommendation first. Routine authorized work needs no confirmation.`,
     "Keep the harness's todo/plan list for multi-step work when available.",
     ...workspaceGuidance(options),

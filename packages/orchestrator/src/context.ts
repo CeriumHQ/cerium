@@ -6,6 +6,7 @@ import type {
   EventId,
   EventPayload,
   InputItem,
+  Team,
   ThreadId,
   ThreadInfo,
   ThreadMode,
@@ -99,6 +100,8 @@ export const makeOrchestratorContext = Effect.gen(function* () {
   const threadDirectories = new Map<ThreadId, string>();
   const threadModes = new Map<ThreadId, ThreadMode>();
   const projectThreads = new Set<ThreadId>();
+  /** The team each thread started with, for those started with one. */
+  const threadTeams = new Map<ThreadId, Team>();
   /** The worktree of each live thread that runs in one, for its agents' instructions. */
   const threadWorktrees = new Map<ThreadId, ThreadWorktree>();
   /** New threads' worktrees still being checked out, each done when its checkout ends. */
@@ -589,6 +592,8 @@ export const makeOrchestratorContext = Effect.gen(function* () {
   const rememberThreadLocation = (thread: ThreadInfo) => {
     threadDirectories.set(thread.id, threadDirectory(thread));
     threadModes.set(thread.id, thread.mode);
+    if (thread.team !== undefined) threadTeams.set(thread.id, thread.team);
+    else threadTeams.delete(thread.id);
     if (thread.mode === "work" && thread.cwd !== undefined) projectThreads.add(thread.id);
     else projectThreads.delete(thread.id);
   };
@@ -663,6 +668,7 @@ export const makeOrchestratorContext = Effect.gen(function* () {
     threadDirectories,
     threadModes,
     projectThreads,
+    threadTeams,
     threadWorktrees,
     checkouts,
     pendingSpawns,
