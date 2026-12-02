@@ -13,6 +13,12 @@ on:
         description: Package and smoke-test every native target instead of the fast Linux/Windows x64 subset.
         type: boolean
         default: true
+      macos:
+        description: >-
+          Include the Mac archives. Both build on one Apple Silicon runner, which smoke-tests the x64
+          one under Rosetta, since macOS runners are scarce and the Intel pool is slowest.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -34,13 +40,18 @@ jobs:
         name: Choose the native targets
         env:
           ALL_TARGETS: ${{ inputs.all-targets }}
+          MACOS: ${{ inputs.macos }}
         run: |
+          # Each entry packages its space-separated targets on one runner.
           if [ "$ALL_TARGETS" = true ]; then
-            matrix='{"include":[{"target":"linux-x64","runner":"ubuntu-latest"},{"target":"linux-arm64","runner":"ubuntu-24.04-arm"},{"target":"darwin-arm64","runner":"macos-15"},{"target":"darwin-x64","runner":"macos-15-intel"},{"target":"win32-x64","runner":"windows-latest"},{"target":"win32-arm64","runner":"windows-11-arm"}]}'
+            matrix='{"name":"linux-x64","targets":"linux-x64","runner":"ubuntu-latest"},{"name":"linux-arm64","targets":"linux-arm64","runner":"ubuntu-24.04-arm"},{"name":"win32-x64","targets":"win32-x64","runner":"windows-latest"},{"name":"win32-arm64","targets":"win32-arm64","runner":"windows-11-arm"}'
+            if [ "$MACOS" = true ]; then
+              matrix="$matrix"',{"name":"darwin","targets":"darwin-arm64 darwin-x64","runner":"macos-15"}'
+            fi
           else
-            matrix='{"include":[{"target":"linux-x64","runner":"ubuntu-latest"},{"target":"win32-x64","runner":"windows-latest"}]}'
+            matrix='{"name":"linux-x64","targets":"linux-x64","runner":"ubuntu-latest"},{"name":"win32-x64","targets":"win32-x64","runner":"windows-latest"}'
           fi
-          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "matrix={\"include\":[$matrix]}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit }}
@@ -72,7 +83,7 @@ jobs:
           retention-days: 1
 
   package:
-    name: CLI (${{ matrix.target }})
+    name: CLI (${{ matrix.name }})
     needs: build-ui
     permissions:
       contents: read
@@ -101,15 +112,22 @@ jobs:
       - name: Package the native host
         env:
           VERSION: ${{ inputs.version }}
-          TARGET: ${{ matrix.target }}
+          TARGETS: ${{ matrix.targets }}
           CERIUM_CLI_UI_DIR: ${{ runner.temp }}/cli-ui
+        working-directory: apps/cli
         run: |
-          bun run --cwd apps/cli package -- --target="$TARGET" --version="$VERSION" --out="$RUNNER_TEMP/cli-release"
+          bun run build
+          for target in $TARGETS; do
+            node scripts/package.ts --target="$target" --version="$VERSION" --out="$RUNNER_TEMP/cli-release"
+          done
+      - name: Install Rosetta for the x64 Mac archive
+        if: ${{ runner.os == 'macOS' && runner.arch == 'ARM64' && contains(matrix.targets, 'darwin-x64') }}
+        run: /usr/bin/arch -x86_64 /usr/bin/true 2> /dev/null || sudo softwareupdate --install-rosetta --agree-to-license
       - name: Install and start the Unix archive
         if: runner.os != 'Windows'
         env:
           VERSION: ${{ inputs.version }}
-          CERIUM_HOST_DIR: ${{ runner.temp }}/installed host
+          TARGETS: ${{ matrix.targets }}
         run: |
           # Exercise the public installer with this run's assets before they exist on GitHub.
           mkdir -p "$RUNNER_TEMP/offline"
@@ -120,8 +138,19 @@ jobs:
           cp "$RUNNER_TEMP/cli-release/${2##*/}" "$4"
           SH
           chmod +x "$RUNNER_TEMP/offline/curl"
-          PATH="$RUNNER_TEMP/offline:$PATH" sh apps/site/public/install.sh --version "$VERSION"
-          test "$("$HOME/.local/bin/cerium-host" --version)" = "$VERSION"
+          for target in $TARGETS; do
+            # Each target gets its own install, since an install keeps an existing bootstrap runtime.
+            # Under arch -x86_64 the installer sees an x64 Mac and starts that archive through Rosetta.
+            arch=${target#*-}
+            export CERIUM_HOST_DIR="$RUNNER_TEMP/installed host $target"
+            if [ "$RUNNER_OS" = macOS ] && [ "$arch" = x64 ] && [ "$(uname -m)" = arm64 ]; then
+              PATH="$RUNNER_TEMP/offline:$PATH" /usr/bin/arch -x86_64 sh apps/site/public/install.sh --version "$VERSION"
+            else
+              PATH="$RUNNER_TEMP/offline:$PATH" sh apps/site/public/install.sh --version "$VERSION"
+            fi
+            test "$("$HOME/.local/bin/cerium-host" --version)" = "$VERSION"
+            test "$("$CERIUM_HOST_DIR/runtime/bin/node" -p process.arch)" = "$arch"
+          done
       - name: Install and start the Windows archive
         if: runner.os == 'Windows'
         shell: powershell
@@ -137,15 +166,18 @@ jobs:
           & ./apps/site/public/install.ps1 -Version $env:VERSION
           $reported = & cerium-host.cmd --version
           if ($LASTEXITCODE -ne 0 -or $reported -ne $env:VERSION) { throw "Installed host reports $reported" }
+      - name: Collect the archives' checksums
+        if: inputs.keep
+        run: cat "$RUNNER_TEMP"/cli-release/*.sha256 > "$RUNNER_TEMP/cli-checksums.txt"
       - name: Attest build provenance
         if: inputs.keep
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-checksums: ${{ runner.temp }}/cli-release/cerium-host-${{ inputs.version }}-${{ matrix.target }}.${{ startsWith(matrix.target, 'win32-') && 'zip' || 'tar.gz' }}.sha256
+          subject-checksums: ${{ runner.temp }}/cli-checksums.txt
       - if: inputs.keep
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: cli-${{ matrix.target }}
+          name: cli-${{ matrix.name }}
           path: ${{ runner.temp }}/cli-release/
           if-no-files-found: error
           compression-level: 0

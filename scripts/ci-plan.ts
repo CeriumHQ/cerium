@@ -30,6 +30,8 @@ export interface JobPlan {
   readonly web: "full" | "site";
   readonly cli: boolean;
   readonly cliAll: boolean;
+  /** Whether the CLI targets include the Mac archives; pushes leave macOS to the PR and nightly. */
+  readonly cliMacos: boolean;
   readonly packageLinux: boolean;
   readonly packageWindows: boolean;
   readonly packageMacos: boolean;
@@ -498,6 +500,7 @@ export const planJobs = ({
       web: "site",
       cli: false,
       cliAll: false,
+      cliMacos: false,
       packageLinux: false,
       packageWindows: false,
       packageMacos: false,
@@ -514,6 +517,9 @@ export const planJobs = ({
     tests.kind === "selected" &&
     tests.filters.length > 0 &&
     tests.filters.every((filter) => filter.startsWith("apps/relay/test/"));
+  // macOS runners are scarce and queue for many minutes, so a push to main checks Linux and Windows
+  // only: the PR, or a direct push's local pre-push verify on a Mac, already covered macOS, and the
+  // nightly builds and signs every Mac artifact.
   const push = event === "push";
 
   if (publishNightly) addAllArtifacts(eventScan);
@@ -542,9 +548,10 @@ export const planJobs = ({
     web: everything || eventScan.webFull ? "full" : "site",
     cli: everything || cli,
     cliAll: everything || event === "merge_group" || eventScan.cliPackaging,
+    cliMacos: !push,
     packageLinux: everything || packageLinux,
     packageWindows: everything || packageWindows,
-    packageMacos: everything || packageMacos,
+    packageMacos: everything || (packageMacos && !push),
     deploy: publishNightly ? "nightly" : relayDeploy ? "relay" : "none",
   };
 };
@@ -627,6 +634,7 @@ if (import.meta.main) {
     web: plan.web,
     cli: bool(plan.cli),
     cli_all: bool(plan.cliAll),
+    cli_macos: bool(plan.cliMacos),
     package_linux: bool(plan.packageLinux),
     package_windows: bool(plan.packageWindows),
     package_macos: bool(plan.packageMacos),
@@ -650,7 +658,7 @@ if (import.meta.main) {
   console.log(
     [
       `CI plan: ${testDescription}; web ${plan.webJob ? plan.web : "skipped"};`,
-      `CLI ${plan.cli ? (plan.cliAll ? "all targets" : "fast targets") : "skipped"};`,
+      `CLI ${plan.cli ? (plan.cliAll ? (plan.cliMacos ? "all targets" : "all but macOS targets") : "fast targets") : "skipped"};`,
       `desktop ${
         [plan.packageLinux && "linux", plan.packageWindows && "windows", plan.packageMacos && "macos"]
           .filter((platform) => platform !== false)
