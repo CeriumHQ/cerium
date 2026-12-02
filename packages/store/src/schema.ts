@@ -18,6 +18,8 @@ export const threads = sqliteTable("threads", {
   runId: text("run_id"),
   /** What the thread does when its harness's limit runs out (`LimitPolicy`); null follows the setting. */
   onLimit: text("on_limit", { enum: ["wait", "failover", "off"] }),
+  /** The team the thread started with (`Team`), as it was then; null for a thread of one model. */
+  team: text("team", { mode: "json" }),
   /**
    * When the thread was last slimmed (`Store.slimThreads`): its events up to then hold no images and
    * no harness payloads. Null for a thread never slimmed.

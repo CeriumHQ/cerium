@@ -55,6 +55,7 @@ export const makeAgentSessions = (ctx: OrchestratorContext, turns: Turns, worksp
     threadDirectories,
     projectThreads,
     threadModes,
+    threadTeams,
     threadWorktrees,
     pendingSpawns,
     pendingPermissions,
@@ -185,6 +186,7 @@ export const makeAgentSessions = (ctx: OrchestratorContext, turns: Turns, worksp
                 !disabledProviders.includes(advisor.model.provider),
               neighbours: yield* neighboursOf(info, cwd),
               worktree: info.worktree ?? threadWorktrees.get(info.threadId),
+              team: threadTeams.get(info.threadId),
             });
           }
           const mode = threadModes.get(info.threadId) ?? "work";

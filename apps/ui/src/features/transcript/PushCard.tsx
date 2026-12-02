@@ -397,9 +397,8 @@ function Actions({ push }: { push: PushRecord }) {
       await act({ payload: { pushId: push.id, action } });
     } catch (cause) {
       setError(messageOf(cause));
-    } finally {
-      setBusy(undefined);
     }
+    setBusy(undefined);
   };
 
   return (

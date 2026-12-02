@@ -179,6 +179,7 @@ describe("previews", () => {
   it("finds a Markdown file's relative images in the folder, and leaves links elsewhere alone", () => {
     expect(relativeTarget("shot.png", "docs/README.md")).toBe("docs/shot.png");
     expect(relativeTarget("../assets/My%20Logo.svg?raw", "docs/README.md")).toBe("assets/My Logo.svg");
+    expect(relativeTarget("100%off.png", "docs/README.md")).toBe("docs/100%off.png");
     expect(relativeTarget("./a/b.gif", "README.md")).toBe("a/b.gif");
     expect(relativeTarget(".github/media/logo.svg", "README.md")).toBe(".github/media/logo.svg");
     expect(relativeTarget("/media/logo.svg", "docs/README.md")).toBe("media/logo.svg");

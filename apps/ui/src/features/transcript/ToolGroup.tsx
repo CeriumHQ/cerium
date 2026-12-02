@@ -502,7 +502,7 @@ const MAX_CHARACTERS = 60_000;
  */
 function Pane({
   label,
-  name = label.toLowerCase(),
+  name: copyName,
   text,
   failed = false,
   badge,
@@ -565,7 +565,7 @@ function Pane({
   return (
     <Frame
       label={label}
-      name={name}
+      name={copyName ?? label.toLowerCase()}
       icon={file === undefined ? undefined : <FileIcon path={file.path} className="size-3.5 opacity-90" />}
       badge={badge}
       badgeFailed={badgeFailed}
@@ -618,7 +618,7 @@ function Pane({
  */
 function Frame({
   label,
-  name = label.toLowerCase(),
+  name: copyName,
   icon,
   badge,
   badgeFailed = false,
@@ -657,7 +657,7 @@ function Frame({
           {copy === undefined ? null : (
             <CopyButton
               text={copy}
-              label={`Copy ${name}`}
+              label={`Copy ${copyName ?? label.toLowerCase()}`}
               className="opacity-0 group-focus-within/pane:opacity-100 group-hover/pane:opacity-100 pointer-coarse:opacity-100"
             />
           )}

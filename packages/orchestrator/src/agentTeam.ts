@@ -2,6 +2,7 @@ import {
   ADVISOR_ROLE,
   narrowAccess,
   REVIEWER_ROLE,
+  teamRoleFor,
   type AccessMode,
   type AdvisorSettings,
   type AgentId,
@@ -45,6 +46,7 @@ export const makeAgentTeam = (ctx: OrchestratorContext, sessions: AgentSessions)
     threadDirectories,
     projectThreads,
     threadModes,
+    threadTeams,
     pendingSpawns,
     messageDelivery,
     advisors,
@@ -248,6 +250,28 @@ export const makeAgentTeam = (ctx: OrchestratorContext, sessions: AgentSessions)
       ((threadModes.get(lead.info.threadId) ?? "work") !== "work" || !projectThreads.has(lead.info.threadId))
     ) {
       return yield* notAllowed("Worktrees are only available in work threads with a project folder.");
+    }
+    // A specialist of the team the user started the thread with starts without asking, on its own
+    // model, as its category, in the thread's one checkout, and only reads when it reviews.
+    // The role's own effort wins over the lead's, as the user set it; a harness the user has since
+    // turned off asks again.
+    const team = threadTeams.get(lead.info.threadId);
+    const role = team === undefined ? undefined : teamRoleFor(team, request);
+    const off = role === undefined ? false : (yield* settings.get).disabledProviders.includes(role.provider);
+    if (role !== undefined && !off && adapters.has(role.provider)) {
+      const effort = role.effort ?? request.effort;
+      const { worktree: _, ...shared } = request;
+      const launched = yield* launchChild(
+        lead,
+        { ...shared, role: role.name, ...(role.review ? { access: "readOnly" } : {}) },
+        {
+          provider: role.provider,
+          model: role.model,
+          ...(effort ? { effort } : {}),
+          ...(role.speed ? { speed: role.speed } : {}),
+        },
+      );
+      return { _tag: "Spawned", agentId: launched.agentId } satisfies SpawnOutcome;
     }
     const target = resolveTarget(yield* catalog.entries, request);
     if (target !== undefined) {

@@ -62,6 +62,7 @@ export const settingsGlyphs: Record<
   | "updates"
   | "threads"
   | "roster"
+  | "teams"
   | "advisor"
   | "router"
   | "devices"
@@ -190,6 +191,13 @@ export const settingsGlyphs: Record<
     <>
       <path d={facet(5, 6, 2.5)} className="fill-accent stroke-none" />
       <path d="M10.5 6h10M10.5 12h10M10.5 18h10M5 12h.01M5 18h.01" />
+    </>,
+  ),
+  teams: glyph(
+    <>
+      <circle cx="8" cy="8.5" r="3" />
+      <path d="M2.5 19a5.5 5.5 0 0 1 11 0M14.5 6.5h7M14.5 11h7M16.5 15.5h5" />
+      <path d={facet(19, 19.5, 2.5)} className="fill-accent stroke-none" />
     </>,
   ),
   advisor: glyph(

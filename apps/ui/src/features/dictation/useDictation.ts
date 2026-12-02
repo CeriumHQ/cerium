@@ -7,6 +7,7 @@ import { microphoneProblem, cleanTranscript, hasSound, pieceEnd, type DictationP
 import { openMicrophone, type Microphone } from "./microphone.ts";
 import { dictationLanguageAtom, dictationModelAtom, downloadedModelsAtom } from "./preferences.ts";
 import { onSpeech, prepareSpeech, SpeechError, transcribe } from "./speech.ts";
+import { useLatestCallback } from "../../lib/useLatestCallback.ts";
 
 export type DictationState =
   | { readonly phase: "idle" }
@@ -51,6 +52,12 @@ const blockedOr = async (problem: DictationProblem): Promise<DictationProblem> =
  * Dictation into a message box: the microphone's audio is transcribed in pieces cut at pauses, so a
  * long prompt appears as the user talks, and each piece's text goes to `onText` in order.
  */
+/** macOS asks the user the first time, before Chromium opens the device; a refusal fails later. */
+const askForMicrophone = () =>
+  shellBridge()
+    ?.requestMicrophoneAccess?.()
+    .catch(() => undefined);
+
 export function useDictation(onText: (text: string) => void): Dictation {
   const [state, setState] = useState<DictationState>({ phase: "idle" });
   const [download, setDownload] = useState<number>();
@@ -68,7 +75,7 @@ export function useDictation(onText: (text: string) => void): Dictation {
   /** Whether this session wrote anything, so an empty one can say it heard nothing. */
   const wrote = useRef(false);
 
-  const write = useEffectEvent((text: string) => onText(text));
+  const write = useLatestCallback((text: string) => onText(text));
   const fail = (problem: DictationProblem) => {
     session.current++;
     microphone.current?.stop();
@@ -107,10 +114,7 @@ export function useDictation(onText: (text: string) => void): Dictation {
     heard.current = new Float32Array(0);
     wrote.current = false;
     try {
-      // macOS asks the user the first time, before Chromium opens the device; a refusal fails below.
-      await shellBridge()
-        ?.requestMicrophoneAccess?.()
-        .catch(() => undefined);
+      await askForMicrophone();
       if (own !== session.current) return;
       const opened = await openMicrophone();
       if (own !== session.current) {

@@ -421,8 +421,10 @@ function CrashReportsSection() {
 
   if (state?.available !== true) return null;
   const change = (enabled: boolean) => {
-    setState({ ...state, enabled });
-    void bridge?.setCrashReports?.(enabled).then(setState, () => setState({ ...state, enabled: !enabled }));
+    setState((current) => current && { ...current, enabled });
+    void bridge
+      ?.setCrashReports?.(enabled)
+      .then(setState, () => setState((current) => current && { ...current, enabled: !enabled }));
   };
   return (
     <SettingsSection title="Privacy">

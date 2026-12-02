@@ -508,7 +508,7 @@ function useSide(
   for (const row of rows) {
     const index = row?.[side];
     if (index === undefined) continue;
-    first ??= index;
+    if (first === undefined) first = index;
     end = index + 1;
   }
   const start = first ?? 0;

@@ -23,6 +23,7 @@ import { SettingsPageContext, SettingsProject } from "./parts.tsx";
 import { PromptSettings } from "./Prompts.tsx";
 import { settingsGlyphs, type GlyphProps } from "./glyphs.tsx";
 import { SourceControlSettings } from "./SourceControl.tsx";
+import { TeamsSettings } from "./Teams.tsx";
 import { TokensSettings } from "./Tokens.tsx";
 
 export type SettingsCategory =
@@ -34,6 +35,7 @@ export type SettingsCategory =
   | "updates"
   | "threads"
   | "roster"
+  | "teams"
   | "advisor"
   | "prompts"
   | "effortRouter"
@@ -106,6 +108,7 @@ const groups: ReadonlyArray<{ readonly label: string; readonly pages: ReadonlyAr
     pages: [
       ...page("threads", "New threads", "Model, effort and access", settingsGlyphs.threads),
       ...page("roster", "Roster", "Models a lead may start", settingsGlyphs.roster),
+      ...page("teams", "Teams", "Roles mapped to models", settingsGlyphs.teams),
       ...page("advisor", "Advisor", "A second opinion for agents", settingsGlyphs.advisor),
       ...page("prompts", "Prompts", "Text and commands on /", settingsGlyphs.prompts),
       ...page("effortRouter", "Effort router", "Effort picked per turn", settingsGlyphs.router),
@@ -203,6 +206,8 @@ const settingsIndex: ReadonlyArray<{ readonly name: string; readonly category: S
     ["threads", "Name new threads"],
     ["threads", "Inbox auto-archive cap"],
     ["roster", "Roster"],
+    ["teams", "Teams"],
+    ["teams", "Role rosters"],
     ["advisor", "Advisor"],
     ["advisor", "Advisor model"],
     ["prompts", "Saved prompts"],
@@ -486,6 +491,8 @@ function SettingsContent({
       return <ThreadSettings harnesses={harnesses} {...open("harnesses")} />;
     case "roster":
       return <RosterSettings harnesses={harnesses} {...open("harnesses")} />;
+    case "teams":
+      return <TeamsSettings harnesses={harnesses} {...open("harnesses")} />;
     case "advisor":
       return <AdvisorSettings harnesses={harnesses} />;
     case "prompts":

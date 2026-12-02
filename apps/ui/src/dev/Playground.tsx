@@ -12,12 +12,15 @@ import { IncrementalTranscript } from "../features/transcript/model.ts";
 import { Transcript } from "../features/transcript/Transcript.tsx";
 import { agentsFixture, diagrams, explanation, leadFixture, transcriptFixture } from "./transcriptFixture.ts";
 import { paneClass } from "../components/ui/Pane.tsx";
+import { ThreadTeamContext } from "../features/teams/teams.ts";
+import { teamAgentsFixture, teamEvents, teamFixture, teamLeadFixture } from "./teamFixture.ts";
 
 // The transcript on its own, drawn from the fixture, for building and screenshotting its components
 // without running an agent: `?playground` in the dev server. `&working` approves the waiting push and
 // leaves it running; `&diagrams` swaps the explaining reply for one with a diagram and math; `&stream` replays the explaining reply as it would stream in, and `&at=<n>`
 // holds it at its nth character.
 // &agents shows the agents panel with the fixture's team.
+// &team shows a role-based team at work: its transcript, message box and agents panel.
 // &history=5000 starts with a long settled log; &grow=300 appends completed turns to it.
 // &paged=40 serves earlier synthetic turns in pages as you scroll up (&delay=<ms>, &fail=1).
 // &turn-end replays a turn completing and reporting its changed files. &followup=<ms> adds a stub reply.
@@ -90,6 +93,7 @@ export function Playground() {
   useTheme("system");
   const search = new URLSearchParams(location.search);
   if (search.has("agents")) return <AgentsFixture />;
+  if (search.has("team")) return <TeamFixture />;
   if (search.has("turn-start")) return <TurnStartFixture wait={search.has("fast") ? 100 : 950} />;
   if (search.has("turn-end")) {
     const followup = search.get("followup");
@@ -112,6 +116,60 @@ function AgentsFixture() {
         />
       </aside>
     </div>
+  );
+}
+
+/** A team's thread: Planning leads, and its roles show by their badges in each place agents are named. */
+function TeamFixture() {
+  const [selected, setSelected] = useState<string>("agt_design");
+  const [height, setHeight] = useState(0);
+  const [log] = useState(() => {
+    const log = new ThreadLog();
+    log.add(teamEvents);
+    return log;
+  });
+  const [projection] = useState(() => new IncrementalTranscript());
+  const agent = log.state().agents.get(teamEvents[0]!.agentId)!;
+  const transcript = projection.project(agent.events, agent.generation, sameModel);
+  const stateOf = (id: string) => {
+    const state = teamAgentsFixture.find((each) => each.id === id)?.state;
+    return state === "running" ? "running" : state === "queued" ? "running" : "idle";
+  };
+  return (
+    <ThreadTeamContext value={teamFixture}>
+      <div className="flex h-full gap-1.5 bg-surface-window p-1.5">
+        <div className={`relative min-w-0 flex-1 overflow-hidden ${paneClass}`}>
+          <Transcript
+            blocks={transcript.blocks}
+            queued={transcript.queued}
+            live={agent.live}
+            agent={{ provider: teamLeadFixture.provider }}
+            folder="~/work/acme-web"
+            activity="running"
+            bottomInset={height}
+            childState={stateOf}
+            childAgent={(id) => teamAgentsFixture.find((each) => each.id === id)}
+            agentActions={{}}
+          />
+          <Composer
+            target={{ kind: "thread", ...teamLeadFixture, modelId: "fable" }}
+            draftKey="fixture-team"
+            running
+            onHeight={setHeight}
+            onSend={async () => true}
+            onStop={() => undefined}
+          />
+        </div>
+        <aside className={`w-[340px] shrink-0 overflow-hidden ${paneClass}`}>
+          <Inspector
+            agents={teamAgentsFixture}
+            selectedId={selected}
+            onSelect={setSelected}
+            onClose={() => undefined}
+          />
+        </aside>
+      </div>
+    </ThreadTeamContext>
   );
 }
 
@@ -214,17 +272,10 @@ function TranscriptFixture({ search }: { search: URLSearchParams }) {
   }, [streaming, held, reply]);
   const [grown, setGrown] = useState(0);
   useEffect(() => {
-    if (growth === 0) return;
-    const timer = setInterval(
-      () =>
-        setGrown((count) => {
-          if (count >= growth) clearInterval(timer);
-          return Math.min(growth, count + 1);
-        }),
-      40,
-    );
-    return () => clearInterval(timer);
-  }, [growth]);
+    if (grown >= growth) return;
+    const timer = setTimeout(() => setGrown(Math.min(growth, grown + 1)), 40);
+    return () => clearTimeout(timer);
+  }, [growth, grown]);
   const totalSynthetic = pagedTotal > 0 ? pagedTotal : size;
   const [pagedLoaded, setPagedLoaded] = useState(() =>
     pagedTotal > 0 ? Math.min(pagedTotal, 8) : totalSynthetic,
@@ -248,14 +299,10 @@ function TranscriptFixture({ search }: { search: URLSearchParams }) {
         return;
       }
       setLoadError(undefined);
-      setPagedLoaded((loaded) => {
-        const nextLoaded = Math.min(pagedTotal, loaded + 10);
-        const start = pagedTotal - nextLoaded;
-        const end = pagedTotal - loaded;
-        for (let n = start; n < end; n++)
-          log.add(syntheticTurn(n, n * 3, transcriptFixture[0]!.at - (totalSynthetic - n) * 3));
-        return nextLoaded;
-      });
+      const nextLoaded = Math.min(pagedTotal, pagedLoaded + 10);
+      for (let n = pagedTotal - nextLoaded; n < pagedTotal - pagedLoaded; n++)
+        log.add(syntheticTurn(n, n * 3, transcriptFixture[0]!.at - (totalSynthetic - n) * 3));
+      setPagedLoaded(nextLoaded);
       setPageRevision((rev) => rev + 1);
     };
     if (pageDelay > 0) window.setTimeout(finish, pageDelay);

@@ -155,6 +155,7 @@ export interface Tapped {
 }
 
 let taps = 0;
+const nextTap = () => (taps += 1);
 
 /** The address Cerium opened at, before `useNotificationOpens` tidies it. */
 const launchQuery = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
@@ -164,7 +165,7 @@ const tappedAtLaunch = (): Tapped | undefined => {
   const query = new URLSearchParams(location.search);
   const threadId = query.get(OPEN_PARAMS.thread);
   const machine = query.get(OPEN_PARAMS.machine);
-  return threadId ? { threadId, ...(machine ? { machine } : {}), tap: ++taps } : undefined;
+  return threadId ? { threadId, ...(machine ? { machine } : {}), tap: nextTap() } : undefined;
 };
 
 /** The machine of the notification whose tap opened Cerium: the web client drives it first. */
@@ -207,14 +208,14 @@ export function useNotificationOpens<T>(
     if (window.cerium !== undefined) {
       return onLaunchRequest((request) => {
         if (request.kind !== "thread") return false;
-        setTapped({ threadId: request.id, tap: ++taps });
+        setTapped({ threadId: request.id, tap: nextTap() });
         return true;
       });
     }
     if (!WEB || !("serviceWorker" in navigator)) return;
     const listener = (event: MessageEvent) => {
       const thread = tappedFromMessage(event.data);
-      if (thread !== undefined) setTapped({ ...thread, tap: ++taps });
+      if (thread !== undefined) setTapped({ ...thread, tap: nextTap() });
     };
     navigator.serviceWorker.addEventListener("message", listener);
     navigator.serviceWorker.startMessages();

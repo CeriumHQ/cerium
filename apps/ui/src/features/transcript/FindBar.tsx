@@ -43,6 +43,7 @@ import {
   type ModelMatch,
   type SearchMessage,
 } from "./searchModel.ts";
+import { useLatestCallback } from "../../lib/useLatestCallback.ts";
 
 const RESCAN_MS = 200;
 const INDEX_KEEP_MS = 60_000;
@@ -167,7 +168,7 @@ export function TranscriptFind({
     }, INDEX_KEEP_MS);
     return () => window.clearTimeout(timer);
   }, [active, readState]);
-  const navigate = useEffectEvent((target: Pending) => {
+  const navigate = useLatestCallback((target: Pending) => {
     visibleFrames.current = 0;
     setPending(target);
     window.dispatchEvent(new CustomEvent(HISTORY_EVENT, { detail: { id: target.message.id } }));
@@ -260,7 +261,8 @@ export function TranscriptFind({
     let frame = 0;
     let attempts = 0;
     const look = () => {
-      if (!locate() && ++attempts < 120) frame = requestAnimationFrame(look);
+      attempts += 1;
+      if (!locate() && attempts < 120) frame = requestAnimationFrame(look);
     };
     frame = requestAnimationFrame(look);
     return () => cancelAnimationFrame(frame);

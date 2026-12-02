@@ -204,7 +204,7 @@ export function useThreadPaneActions({
     ).slice(0, 80);
     // The threads of one multi-agent run share an id, so the sidebar shows them as one.
     const runId = setups.length > 1 ? crypto.randomUUID() : undefined;
-    const created = await settleInTurn(setups, ({ worktree, workspace, ...lead }) =>
+    const created = await settleInTurn(setups, ({ worktree, workspace, team, ...lead }) =>
       create({
         payload: {
           title,
@@ -213,6 +213,7 @@ export function useThreadPaneActions({
           ...(worktree ? { worktree } : {}),
           ...(workspace ? { workspace } : {}),
           ...(runId ? { runId } : {}),
+          ...(team ? { team } : {}),
           lead,
         },
       }),
@@ -321,8 +322,10 @@ export function useThreadPaneActions({
     start: startThread,
     interrupt: (agentId) => interrupt({ payload: { agentId } }),
     steer: canSteer
-      ? (agentId) =>
-          registry.get(machineAtom)?.id === driven?.id ? steer({ payload: { agentId } }) : Promise.resolve()
+      ? (agentId) => {
+          if (registry.get(machineAtom)?.id !== driven?.id) return Promise.resolve();
+          return steer({ payload: { agentId } });
+        }
       : undefined,
     withdraw:
       drivenDevice === undefined || (drivenDevice.rpcVersion ?? 0) >= WITHDRAW_VERSION

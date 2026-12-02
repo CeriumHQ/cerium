@@ -1,3 +1,4 @@
+import { ThreadTeamContext } from "../features/teams/teams.ts";
 import {
   ADVISOR_ROLE,
   type AgentEvent,
@@ -562,369 +563,373 @@ export function ThreadPane({
   };
 
   return (
-    <div data-drawer-column="" className="relative flex h-full flex-col">
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        {notices}
-        {viewed ? (
-          <ThreadTasks threadId={viewed.thread.id} finished={finished} onOpenTask={onOpenTask} />
-        ) : null}
-        {child
-          ? (() => {
-              const summary = agents.find((agent) => agent.id === child.id);
-              const childDisplay = summary ? displayState(summary) : child.state;
-              const childBusy = child.state === "running" || child.state === "queued";
-              const childEnded = child.state === "stopped" || child.state === "failed";
-              const childBranch = child.worktree?.branch ?? summary?.worktree?.branch;
-              return (
-                <header className="flex shrink-0 items-center gap-2.5 border-b border-line-subtle px-3 py-2 text-meta">
-                  <Button
-                    onClick={onLeaveAgent}
-                    className="flex items-center gap-1.5 rounded-md px-2 py-1 text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-primary"
-                  >
-                    <ArrowLeft size={13} strokeWidth={1.75} />
-                    Lead
-                  </Button>
-                  <span className="h-3.5 w-px bg-line-subtle" />
-                  <ProviderMark provider={child.provider} size="sm" />
-                  <span className="min-w-0 truncate font-medium text-fg-primary">{child.role}</span>
-                  <span className="hidden truncate text-fg-tertiary sm:inline">
-                    {summary?.model ?? modelLabel(models, child.provider, child.model)}
-                  </span>
-                  {childBranch ? (
-                    <span
-                      title={child.worktree?.root}
-                      className="hidden items-center gap-1 truncate rounded-md border border-line-subtle bg-surface-subtle px-1.5 py-0.5 font-mono text-caption text-fg-secondary md:inline-flex"
-                    >
-                      <GitBranch size={11} strokeWidth={1.75} className="shrink-0 text-fg-tertiary" />
-                      <span className="truncate">{childBranch}</span>
-                    </span>
-                  ) : null}
-                  <span className="ml-auto flex shrink-0 items-center gap-2">
-                    <span
-                      className={`text-caption ${
-                        childDisplay === "running"
-                          ? "text-running"
-                          : childDisplay === "failed"
-                            ? "text-error-text"
-                            : childDisplay === "needsYou"
-                              ? "text-attention-text"
-                              : "text-fg-tertiary"
-                      }`}
-                    >
-                      {summary ? stateLabel(summary) : child.state}
-                    </span>
-                    {!away && childBusy ? (
-                      <Button
-                        onClick={() => void attempt(actions.interrupt(child.id))}
-                        className="flex h-6 items-center gap-1 rounded-md px-2 text-caption text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-primary"
-                      >
-                        <Pause size={11} strokeWidth={1.75} />
-                        Interrupt
-                      </Button>
-                    ) : null}
-                    {!away && !childEnded && actions.agentActions.onStop ? (
-                      <Button
-                        onClick={() => actions.agentActions.onStop?.(child.id)}
-                        className="flex h-6 items-center gap-1 rounded-md px-2 text-caption text-fg-secondary transition-colors hover:bg-error/10 hover:text-error-text"
-                      >
-                        <CircleStop size={11} strokeWidth={1.75} />
-                        Stop
-                      </Button>
-                    ) : null}
-                  </span>
-                </header>
-              );
-            })()
-          : null}
-        <div className="relative min-h-0 flex-1">
-          {child && viewed ? (
-            <CrashGuard fallback={PaneCrash}>
-              <LeadTranscript
-                key={child.id}
-                events={eventsAtom}
-                lead={child.id}
-                sameModel={(a, b) =>
-                  a === b || modelLabel(models, child.provider, a) === modelLabel(models, child.provider, b)
-                }
-                folder={child.worktree?.root ?? viewed.thread.cwd}
-                threadId={viewed.thread.id}
-                onAddTask={addMessageTask}
-                searchCloudKey={cloud ? `${cloud.machine}:${cloud.overview.thread.id}` : undefined}
-                focused={focused}
-                promptSteps={prompts}
-                agent={{ provider: child.provider }}
-                modelName={(model, provider) => modelLabel(models, provider, model)}
-                activity={child.state === "running" || child.state === "queued" ? "running" : "ended"}
-                childState={() => "idle"}
-                childAgent={(id) => agents.find((agent) => agent.id === id)}
-                agentActions={actions.agentActions.onShow ? { onShow: actions.agentActions.onShow } : {}}
-              />
-            </CrashGuard>
+    <ThreadTeamContext value={viewed?.thread.team}>
+      <div data-drawer-column="" className="relative flex h-full flex-col">
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          {notices}
+          {viewed ? (
+            <ThreadTasks threadId={viewed.thread.id} finished={finished} onOpenTask={onOpenTask} />
           ) : null}
-          {/* No box of its own: a box taking the pane's height would push a new thread's question out of view. */}
-          <div className={child ? "hidden" : "contents"}>
-            <KeptViews shown={viewed && lead && !child ? viewed.thread.id : undefined} limit={KEPT_THREADS}>
-              {viewed && lead ? (
-                // A conversation that can't be drawn leaves the thread's message box to write in.
-                <CrashGuard fallback={PaneCrash}>
-                  <LeadTranscript
-                    events={eventsAtom}
-                    lead={lead.id}
-                    sameModel={sameModel}
-                    folder={viewed.thread.cwd}
-                    threadId={viewed.thread.id}
-                    onAddTask={addMessageTask}
-                    searchCloudKey={cloud ? `${cloud.machine}:${cloud.overview.thread.id}` : undefined}
-                    focused={focused}
-                    promptSteps={prompts}
-                    agent={{ provider: lead.provider }}
-                    modelName={(model, provider) => modelLabel(models, provider, model)}
-                    {...(cloud ? {} : { messageBox: box })}
-                    onOpenSideQuestion={onAskSide ? (quote) => box.openSide({ quote }) : undefined}
-                    activity={leadActivity}
-                    bottomInset={composerHeight}
-                    childState={(childId) => {
-                      const child = agents.find((agent) => agent.id === childId);
-                      if (!child) return "idle";
-                      const state = displayState(child);
-                      return state === "needsYou"
-                        ? "needsYou"
-                        : state === "running" || state === "queued"
-                          ? "running"
-                          : state === "failed"
-                            ? "failed"
-                            : state === "stopped"
-                              ? "stopped"
-                              : "idle";
-                    }}
-                    childAgent={(childId) => agents.find((agent) => agent.id === childId)}
-                    // A thread read from the cloud copy offers no agent actions: they take its machine.
-                    agentActions={away ? {} : actions.agentActions}
-                    // Approvals and answers never wait on this device: each needs the machine now.
-                    onAnswerPermission={(requestId, decision, scope) =>
-                      away
-                        ? Promise.resolve(false)
-                        : attempt(actions.respond(lead.id, requestId, decision, scope))
-                    }
-                    onAnswerQuestion={(requestId, response) =>
-                      away ? Promise.resolve(false) : actions.answerQuestion(lead.id, requestId, response)
-                    }
-                    // A thread read from the cloud copy can't go back: that takes its machine.
-                    {...(cloud || !actions.edit
-                      ? {}
-                      : {
-                          onEditMessage: (messageId: string, message: OutgoingMessage) => {
-                            actions.keep(viewed.thread.id);
-                            return attempt(actions.edit?.(lead.id, messageId, message) ?? Promise.resolve());
-                          },
-                        })}
-                    {...(cloud || !restore
-                      ? {}
-                      : {
-                          onPreviewRestore: (messageId: string) => restore.preview(lead.id, messageId),
-                          onRestoreMessage: (messageId: string) => {
-                            actions.keep(viewed.thread.id);
-                            return attempt(restore.restore(lead.id, messageId));
-                          },
-                        })}
-                    {...(cloud || !fork
-                      ? {}
-                      : {
-                          onFork: {
-                            folder: viewed.thread.worktree?.root ?? viewed.thread.cwd,
-                            worktrees,
-                            provider: lead.provider,
-                            model: lead.model,
-                            available,
-                            preview: (turn) => fork.preview(viewed.thread.id, turn),
-                            fork: (request) => fork.fork(viewed.thread.id, request),
-                          },
-                        })}
-                    {...(cloud || away || viewed.thread.mode !== "chat" || !actions.moveToWork
-                      ? {}
-                      : {
-                          moveToWork: {
-                            projects,
-                            defaultFolder: folder,
-                            available,
-                            worktrees,
-                            onMove: (choice) => actions.moveToWork!(viewed.thread.id, choice),
-                          },
-                        })}
-                    {...(cloud || !turnFiles || viewed.thread.cwd === undefined
-                      ? {}
-                      : {
-                          turnFiles: {
-                            perFile: turnFiles.perFile && bar == null,
-                            open: (file: TurnFileOpen) =>
-                              turnFiles.open({ root: viewed.thread.cwd ?? "", ...file }),
-                            revert: (turnId, direction, paths) =>
-                              attempt(turnFiles.revert(lead.id, turnId, direction, paths)),
-                          },
-                        })}
-                  />
-                </CrashGuard>
-              ) : null}
-            </KeptViews>
-          </div>
-          {viewed && lead ? null : loading ? null : (
-            <EmptyThread
-              mode={mode}
-              {...(actions.onSetUp ? { onSetUp: actions.onSetUp } : {})}
-              onSeat={setSeat}
-            />
-          )}
-        </div>
-
-        {child
-          ? null
-          : (bar ?? (
-              // While the thread's machine can't be reached, the box keeps taking messages, which
-              // wait on this device until it can.
-              <Composer
-                draftKey={viewed && lead ? viewed.thread.id : draftKey}
-                connecting={cloud !== undefined && outboxState === undefined}
-                outbox={
-                  outboxState === undefined
-                    ? undefined
-                    : {
-                        state: outboxState,
-                        machine: machineName,
-                        onOpenConnection: onOpenConnection ?? retryNow,
-                      }
-                }
-                inputRef={input}
-                messageBox={boxRef}
-                commands={composer}
-                promptHistory={promptHistory}
-                seat={seat}
-                // Panes opening side by side leave the cursor where the user put it: only the focused one takes it.
-                takesFocus={focused}
-                target={
-                  viewed && lead
-                    ? {
-                        kind: "thread",
-                        provider: lead.provider,
-                        model: leadModel,
-                        modelId: lead.model,
-                        effort: lead.effort,
-                        autoEffort: lead.autoEffort,
-                        speed: lead.speed,
-                        folder: viewed.thread.cwd,
-                        worktree: viewed.thread.worktree,
-                        ...(leadEnded ? { ended: leadEnded } : {}),
-                        // A thread whose machine is away can't be switched: it takes its machine.
-                        ...(away
-                          ? {}
-                          : { onSwitch: (choice) => attempt(actions.switchLead(lead.id, choice)) }),
-                        context: agents.find((agent) => agent.id === lead.id)?.context,
-                        ...(away ? {} : { onCompact: () => void attempt(actions.compact(lead.id)) }),
-                        ...(away || actions.setOnLimit === undefined
-                          ? {}
-                          : {
-                              onLimit: {
-                                value: viewed.thread.onLimit ?? limitDefault,
-                                inherited: viewed.thread.onLimit === undefined,
-                                onPick: (policy) =>
-                                  void attempt(
-                                    actions.setOnLimit?.(viewed.thread.id, policy) ?? Promise.resolve(),
-                                  ),
-                              },
-                            }),
-                        ...(followup ? { followup } : {}),
-                        ...(onAskSide ? { onAskSide } : {}),
-                        ...(away || handOff === undefined
-                          ? {}
-                          : {
-                              handoff: {
-                                available,
-                                agents: agents.filter(
-                                  (agent) =>
-                                    agent.parentId === lead.id &&
-                                    agent.role !== ADVISOR_ROLE &&
-                                    (agent.state === "running" ||
-                                      agent.state === "queued" ||
-                                      agent.state === "idle"),
-                                ).length,
-                                onHandOff: (choice) => attempt(handOff(lead.id, choice)),
-                              },
-                            }),
-                      }
-                    : {
-                        kind: "new",
-                        mode,
-                        folder: newFolder,
-                        onChooseFolder: actions.chooseFolder,
-                        supportsNoProject: actions.supportsNoProject,
-                        available,
-                        worktrees,
-                        workspaceControls: actions.sourceControlEnabled,
-                      }
-                }
-                running={leadRunning && !away}
-                activity={
-                  leadRunning && lead ? (
-                    <LeadActivity events={eventsAtom} lead={lead.id} sameModel={sameModel} />
-                  ) : undefined
-                }
-                queue={queue}
-                onSteer={onSteer}
-                background={viewed && lead ? background : undefined}
-                computer={
-                  viewed && cloud === undefined ? <ComputerTray threadId={viewed.thread.id} /> : undefined
-                }
-                above={
-                  <>
-                    {aboveComposer}
-                    {/* Approvals and questions wait on the machine, never on this device. */}
-                    <div inert={away} className={away ? "opacity-50" : "contents"}>
-                      <ApprovalTray
-                        agents={agents}
-                        onAnswer={actions.answerApproval}
-                        onAnswerSpawn={actions.answerSpawn}
-                        onAnswerQuestion={actions.answerQuestion}
-                        onFocusComposer={() => input.current?.focus({ preventScroll: true })}
-                      />
-                    </div>
-                    {viewed && !away && actions.confirmsSetup ? (
-                      <SetupGuessNotice thread={viewed.thread} attempt={actions.attempt} />
+          {child
+            ? (() => {
+                const summary = agents.find((agent) => agent.id === child.id);
+                const childDisplay = summary ? displayState(summary) : child.state;
+                const childBusy = child.state === "running" || child.state === "queued";
+                const childEnded = child.state === "stopped" || child.state === "failed";
+                const childBranch = child.worktree?.branch ?? summary?.worktree?.branch;
+                return (
+                  <header className="flex shrink-0 items-center gap-2.5 border-b border-line-subtle px-3 py-2 text-meta">
+                    <Button
+                      onClick={onLeaveAgent}
+                      className="flex items-center gap-1.5 rounded-md px-2 py-1 text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-primary"
+                    >
+                      <ArrowLeft size={13} strokeWidth={1.75} />
+                      Lead
+                    </Button>
+                    <span className="h-3.5 w-px bg-line-subtle" />
+                    <ProviderMark provider={child.provider} size="sm" />
+                    <span className="min-w-0 truncate font-medium text-fg-primary">{child.role}</span>
+                    <span className="hidden truncate text-fg-tertiary sm:inline">
+                      {summary?.model ?? modelLabel(models, child.provider, child.model)}
+                    </span>
+                    {childBranch ? (
+                      <span
+                        title={child.worktree?.root}
+                        className="hidden items-center gap-1 truncate rounded-md border border-line-subtle bg-surface-subtle px-1.5 py-0.5 font-mono text-caption text-fg-secondary md:inline-flex"
+                      >
+                        <GitBranch size={11} strokeWidth={1.75} className="shrink-0 text-fg-tertiary" />
+                        <span className="truncate">{childBranch}</span>
+                      </span>
                     ) : null}
-                  </>
-                }
-                onHeight={setComposerHeight}
-                onSend={(message, setups, taskId) => {
-                  // Writing to a thread keeps its tab: it's no longer only a preview.
-                  if (viewed) actions.keep(viewed.thread.id);
-                  // Its machine away, or messages already waiting here, it waits behind them.
-                  if (viewed && lead && (cloud || shouldQueue(connection) || kept.length > 0)) {
-                    if (owner === undefined) return Promise.resolve(false);
-                    return attempt(
-                      queueMessage(
-                        registry,
-                        { machine: outboxTarget, threadId: viewed.thread.id, owner },
-                        message,
-                        segmentsOf(message.text, message.mentions),
-                      ),
-                    );
+                    <span className="ml-auto flex shrink-0 items-center gap-2">
+                      <span
+                        className={`text-caption ${
+                          childDisplay === "running"
+                            ? "text-running"
+                            : childDisplay === "failed"
+                              ? "text-error-text"
+                              : childDisplay === "needsYou"
+                                ? "text-attention-text"
+                                : "text-fg-tertiary"
+                        }`}
+                      >
+                        {summary ? stateLabel(summary) : child.state}
+                      </span>
+                      {!away && childBusy ? (
+                        <Button
+                          onClick={() => void attempt(actions.interrupt(child.id))}
+                          className="flex h-6 items-center gap-1 rounded-md px-2 text-caption text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-primary"
+                        >
+                          <Pause size={11} strokeWidth={1.75} />
+                          Interrupt
+                        </Button>
+                      ) : null}
+                      {!away && !childEnded && actions.agentActions.onStop ? (
+                        <Button
+                          onClick={() => actions.agentActions.onStop?.(child.id)}
+                          className="flex h-6 items-center gap-1 rounded-md px-2 text-caption text-fg-secondary transition-colors hover:bg-error/10 hover:text-error-text"
+                        >
+                          <CircleStop size={11} strokeWidth={1.75} />
+                          Stop
+                        </Button>
+                      ) : null}
+                    </span>
+                  </header>
+                );
+              })()
+            : null}
+          <div className="relative min-h-0 flex-1">
+            {child && viewed ? (
+              <CrashGuard fallback={PaneCrash}>
+                <LeadTranscript
+                  key={child.id}
+                  events={eventsAtom}
+                  lead={child.id}
+                  sameModel={(a, b) =>
+                    a === b || modelLabel(models, child.provider, a) === modelLabel(models, child.provider, b)
                   }
-                  return attempt(
-                    selected && lead
-                      ? actions.send(lead.id, message)
-                      : actions.start(draftKey, message, setups, newFolder, taskId),
-                  );
-                }}
-                onStop={() => {
-                  if (lead) void attempt(actions.interrupt(lead.id));
-                }}
-                slashCommands={slashCommands}
+                  folder={child.worktree?.root ?? viewed.thread.cwd}
+                  threadId={viewed.thread.id}
+                  onAddTask={addMessageTask}
+                  searchCloudKey={cloud ? `${cloud.machine}:${cloud.overview.thread.id}` : undefined}
+                  focused={focused}
+                  promptSteps={prompts}
+                  agent={{ provider: child.provider }}
+                  modelName={(model, provider) => modelLabel(models, provider, model)}
+                  activity={child.state === "running" || child.state === "queued" ? "running" : "ended"}
+                  childState={() => "idle"}
+                  childAgent={(id) => agents.find((agent) => agent.id === id)}
+                  agentActions={actions.agentActions.onShow ? { onShow: actions.agentActions.onShow } : {}}
+                />
+              </CrashGuard>
+            ) : null}
+            {/* No box of its own: a box taking the pane's height would push a new thread's question out of view. */}
+            <div className={child ? "hidden" : "contents"}>
+              <KeptViews shown={viewed && lead && !child ? viewed.thread.id : undefined} limit={KEPT_THREADS}>
+                {viewed && lead ? (
+                  // A conversation that can't be drawn leaves the thread's message box to write in.
+                  <CrashGuard fallback={PaneCrash}>
+                    <LeadTranscript
+                      events={eventsAtom}
+                      lead={lead.id}
+                      sameModel={sameModel}
+                      folder={viewed.thread.cwd}
+                      threadId={viewed.thread.id}
+                      onAddTask={addMessageTask}
+                      searchCloudKey={cloud ? `${cloud.machine}:${cloud.overview.thread.id}` : undefined}
+                      focused={focused}
+                      promptSteps={prompts}
+                      agent={{ provider: lead.provider }}
+                      modelName={(model, provider) => modelLabel(models, provider, model)}
+                      {...(cloud ? {} : { messageBox: box })}
+                      onOpenSideQuestion={onAskSide ? (quote) => box.openSide({ quote }) : undefined}
+                      activity={leadActivity}
+                      bottomInset={composerHeight}
+                      childState={(childId) => {
+                        const child = agents.find((agent) => agent.id === childId);
+                        if (!child) return "idle";
+                        const state = displayState(child);
+                        return state === "needsYou"
+                          ? "needsYou"
+                          : state === "running" || state === "queued"
+                            ? "running"
+                            : state === "failed"
+                              ? "failed"
+                              : state === "stopped"
+                                ? "stopped"
+                                : "idle";
+                      }}
+                      childAgent={(childId) => agents.find((agent) => agent.id === childId)}
+                      // A thread read from the cloud copy offers no agent actions: they take its machine.
+                      agentActions={away ? {} : actions.agentActions}
+                      // Approvals and answers never wait on this device: each needs the machine now.
+                      onAnswerPermission={(requestId, decision, scope) =>
+                        away
+                          ? Promise.resolve(false)
+                          : attempt(actions.respond(lead.id, requestId, decision, scope))
+                      }
+                      onAnswerQuestion={(requestId, response) =>
+                        away ? Promise.resolve(false) : actions.answerQuestion(lead.id, requestId, response)
+                      }
+                      // A thread read from the cloud copy can't go back: that takes its machine.
+                      {...(cloud || !actions.edit
+                        ? {}
+                        : {
+                            onEditMessage: (messageId: string, message: OutgoingMessage) => {
+                              actions.keep(viewed.thread.id);
+                              return attempt(
+                                actions.edit?.(lead.id, messageId, message) ?? Promise.resolve(),
+                              );
+                            },
+                          })}
+                      {...(cloud || !restore
+                        ? {}
+                        : {
+                            onPreviewRestore: (messageId: string) => restore.preview(lead.id, messageId),
+                            onRestoreMessage: (messageId: string) => {
+                              actions.keep(viewed.thread.id);
+                              return attempt(restore.restore(lead.id, messageId));
+                            },
+                          })}
+                      {...(cloud || !fork
+                        ? {}
+                        : {
+                            onFork: {
+                              folder: viewed.thread.worktree?.root ?? viewed.thread.cwd,
+                              worktrees,
+                              provider: lead.provider,
+                              model: lead.model,
+                              available,
+                              preview: (turn) => fork.preview(viewed.thread.id, turn),
+                              fork: (request) => fork.fork(viewed.thread.id, request),
+                            },
+                          })}
+                      {...(cloud || away || viewed.thread.mode !== "chat" || !actions.moveToWork
+                        ? {}
+                        : {
+                            moveToWork: {
+                              projects,
+                              defaultFolder: folder,
+                              available,
+                              worktrees,
+                              onMove: (choice) => actions.moveToWork!(viewed.thread.id, choice),
+                            },
+                          })}
+                      {...(cloud || !turnFiles || viewed.thread.cwd === undefined
+                        ? {}
+                        : {
+                            turnFiles: {
+                              perFile: turnFiles.perFile && bar == null,
+                              open: (file: TurnFileOpen) =>
+                                turnFiles.open({ root: viewed.thread.cwd ?? "", ...file }),
+                              revert: (turnId, direction, paths) =>
+                                attempt(turnFiles.revert(lead.id, turnId, direction, paths)),
+                            },
+                          })}
+                    />
+                  </CrashGuard>
+                ) : null}
+              </KeptViews>
+            </div>
+            {viewed && lead ? null : loading ? null : (
+              <EmptyThread
+                mode={mode}
+                {...(actions.onSetUp ? { onSetUp: actions.onSetUp } : {})}
+                onSeat={setSeat}
               />
-            ))}
+            )}
+          </div>
+
+          {child
+            ? null
+            : (bar ?? (
+                // While the thread's machine can't be reached, the box keeps taking messages, which
+                // wait on this device until it can.
+                <Composer
+                  draftKey={viewed && lead ? viewed.thread.id : draftKey}
+                  connecting={cloud !== undefined && outboxState === undefined}
+                  outbox={
+                    outboxState === undefined
+                      ? undefined
+                      : {
+                          state: outboxState,
+                          machine: machineName,
+                          onOpenConnection: onOpenConnection ?? retryNow,
+                        }
+                  }
+                  inputRef={input}
+                  messageBox={boxRef}
+                  commands={composer}
+                  promptHistory={promptHistory}
+                  seat={seat}
+                  // Panes opening side by side leave the cursor where the user put it: only the focused one takes it.
+                  takesFocus={focused}
+                  target={
+                    viewed && lead
+                      ? {
+                          kind: "thread",
+                          provider: lead.provider,
+                          model: leadModel,
+                          modelId: lead.model,
+                          effort: lead.effort,
+                          autoEffort: lead.autoEffort,
+                          speed: lead.speed,
+                          folder: viewed.thread.cwd,
+                          worktree: viewed.thread.worktree,
+                          ...(leadEnded ? { ended: leadEnded } : {}),
+                          // A thread whose machine is away can't be switched: it takes its machine.
+                          ...(away
+                            ? {}
+                            : { onSwitch: (choice) => attempt(actions.switchLead(lead.id, choice)) }),
+                          context: agents.find((agent) => agent.id === lead.id)?.context,
+                          ...(away ? {} : { onCompact: () => void attempt(actions.compact(lead.id)) }),
+                          ...(away || actions.setOnLimit === undefined
+                            ? {}
+                            : {
+                                onLimit: {
+                                  value: viewed.thread.onLimit ?? limitDefault,
+                                  inherited: viewed.thread.onLimit === undefined,
+                                  onPick: (policy) =>
+                                    void attempt(
+                                      actions.setOnLimit?.(viewed.thread.id, policy) ?? Promise.resolve(),
+                                    ),
+                                },
+                              }),
+                          ...(followup ? { followup } : {}),
+                          ...(onAskSide ? { onAskSide } : {}),
+                          ...(away || handOff === undefined
+                            ? {}
+                            : {
+                                handoff: {
+                                  available,
+                                  agents: agents.filter(
+                                    (agent) =>
+                                      agent.parentId === lead.id &&
+                                      agent.role !== ADVISOR_ROLE &&
+                                      (agent.state === "running" ||
+                                        agent.state === "queued" ||
+                                        agent.state === "idle"),
+                                  ).length,
+                                  onHandOff: (choice) => attempt(handOff(lead.id, choice)),
+                                },
+                              }),
+                        }
+                      : {
+                          kind: "new",
+                          mode,
+                          folder: newFolder,
+                          onChooseFolder: actions.chooseFolder,
+                          supportsNoProject: actions.supportsNoProject,
+                          available,
+                          worktrees,
+                          workspaceControls: actions.sourceControlEnabled,
+                        }
+                  }
+                  running={leadRunning && !away}
+                  activity={
+                    leadRunning && lead ? (
+                      <LeadActivity events={eventsAtom} lead={lead.id} sameModel={sameModel} />
+                    ) : undefined
+                  }
+                  queue={queue}
+                  onSteer={onSteer}
+                  background={viewed && lead ? background : undefined}
+                  computer={
+                    viewed && cloud === undefined ? <ComputerTray threadId={viewed.thread.id} /> : undefined
+                  }
+                  above={
+                    <>
+                      {aboveComposer}
+                      {/* Approvals and questions wait on the machine, never on this device. */}
+                      <div inert={away} className={away ? "opacity-50" : "contents"}>
+                        <ApprovalTray
+                          agents={agents}
+                          onAnswer={actions.answerApproval}
+                          onAnswerSpawn={actions.answerSpawn}
+                          onAnswerQuestion={actions.answerQuestion}
+                          onFocusComposer={() => input.current?.focus({ preventScroll: true })}
+                        />
+                      </div>
+                      {viewed && !away && actions.confirmsSetup ? (
+                        <SetupGuessNotice thread={viewed.thread} attempt={actions.attempt} />
+                      ) : null}
+                    </>
+                  }
+                  onHeight={setComposerHeight}
+                  onSend={(message, setups, taskId) => {
+                    // Writing to a thread keeps its tab: it's no longer only a preview.
+                    if (viewed) actions.keep(viewed.thread.id);
+                    // Its machine away, or messages already waiting here, it waits behind them.
+                    if (viewed && lead && (cloud || shouldQueue(connection) || kept.length > 0)) {
+                      if (owner === undefined) return Promise.resolve(false);
+                      return attempt(
+                        queueMessage(
+                          registry,
+                          { machine: outboxTarget, threadId: viewed.thread.id, owner },
+                          message,
+                          segmentsOf(message.text, message.mentions),
+                        ),
+                      );
+                    }
+                    return attempt(
+                      selected && lead
+                        ? actions.send(lead.id, message)
+                        : actions.start(draftKey, message, setups, newFolder, taskId),
+                    );
+                  }}
+                  onStop={() => {
+                    if (lead) void attempt(actions.interrupt(lead.id));
+                  }}
+                  slashCommands={slashCommands}
+                />
+              ))}
+        </div>
+        {/* Rises from the pane's foot as it opens, and drops back into it. */}
+        <Reveal shift={0} className="shrink-0">
+          {drawer}
+        </Reveal>
       </div>
-      {/* Rises from the pane's foot as it opens, and drops back into it. */}
-      <Reveal shift={0} className="shrink-0">
-        {drawer}
-      </Reveal>
-    </div>
+    </ThreadTeamContext>
   );
 }
 

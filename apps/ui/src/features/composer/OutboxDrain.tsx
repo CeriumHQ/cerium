@@ -80,6 +80,56 @@ export async function drainMachine(
   }
 }
 
+/** One connection to `machine` that sends what its threads have waiting, while `ready` holds. */
+const drainPass = (
+  registry: AtomRegistry.AtomRegistry,
+  machine: string,
+  owner: string | null,
+  device: DeviceId | undefined,
+  ready: () => boolean,
+) =>
+  Effect.gen(function* () {
+    let connected = false;
+    const protocol = outboxProtocol(device).pipe(
+      Layer.provide(
+        Layer.succeed(RpcClient.ConnectionHooks, {
+          onConnect: Effect.sync(() => {
+            connected = true;
+          }),
+          onDisconnect: Effect.sync(() => {
+            connected = false;
+          }),
+        }),
+      ),
+    );
+    // Share the page's signed-in relay service while keeping this socket and client scoped to one pass.
+    const context = yield* Layer.buildWithMemoMap(
+      protocol,
+      registry.get(Atom.runtime.memoMap),
+      yield* Effect.scope,
+    );
+    const client = yield* RpcClient.make(MachineRpcs).pipe(Effect.provide(context));
+    const threads = yield* client.ListThreads().pipe(Effect.timeout("20 seconds"));
+    yield* Effect.promise(() =>
+      drainMachine(
+        registry,
+        machine,
+        owner,
+        threads,
+        () => connected && ready(),
+        (agentId, message) =>
+          Effect.runPromiseWith(context)(
+            client.SendMessage({ agentId, ...message }).pipe(
+              Effect.timeout("30 seconds"),
+              Effect.mapError((error) =>
+                error._tag === "CeriumError" ? error : new BackendUnreachable({ message: INTERRUPTED }),
+              ),
+            ),
+          ),
+      ),
+    );
+  }).pipe(Effect.scoped);
+
 function Worker({
   machine,
   owner,
@@ -92,7 +142,7 @@ function Worker({
   const registry = useContext(RegistryContext);
   useEffect(() => {
     let active = true;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const ready = () => {
       const account = AsyncResult.getOrElse(registry.get(accountAtom), () => undefined);
       const route = destination(machine, owner, account, registry.get(localConnectionAtom) === "connected");
@@ -103,47 +153,7 @@ function Worker({
         (!WEB || (owner !== null && webAccount?.owns(owner) === true))
       );
     };
-    const pass = Effect.gen(function* () {
-      let connected = false;
-      const protocol = outboxProtocol(device).pipe(
-        Layer.provide(
-          Layer.succeed(RpcClient.ConnectionHooks, {
-            onConnect: Effect.sync(() => {
-              connected = true;
-            }),
-            onDisconnect: Effect.sync(() => {
-              connected = false;
-            }),
-          }),
-        ),
-      );
-      // Share the page's signed-in relay service while keeping this socket and client scoped to one pass.
-      const context = yield* Layer.buildWithMemoMap(
-        protocol,
-        registry.get(Atom.runtime.memoMap),
-        yield* Effect.scope,
-      );
-      const client = yield* RpcClient.make(MachineRpcs).pipe(Effect.provide(context));
-      const threads = yield* client.ListThreads().pipe(Effect.timeout("20 seconds"));
-      yield* Effect.promise(() =>
-        drainMachine(
-          registry,
-          machine,
-          owner,
-          threads,
-          () => connected && ready(),
-          (agentId, message) =>
-            Effect.runPromiseWith(context)(
-              client.SendMessage({ agentId, ...message }).pipe(
-                Effect.timeout("30 seconds"),
-                Effect.mapError((error) =>
-                  error._tag === "CeriumError" ? error : new BackendUnreachable({ message: INTERRUPTED }),
-                ),
-              ),
-            ),
-        ),
-      );
-    }).pipe(Effect.scoped);
+    const pass = drainPass(registry, machine, owner, device, ready);
     // A reachable computer may still be starting up, or its thread may not have a lead yet.
     const run = async () => {
       if (ready()) await Effect.runPromiseExit(pass);

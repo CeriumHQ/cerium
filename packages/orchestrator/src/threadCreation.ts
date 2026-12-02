@@ -143,6 +143,7 @@ export const makeThreadCreation = (
           : {}),
       ...(input.runId ? { runId: input.runId } : {}),
       ...(input.onLimit ? { onLimit: input.onLimit } : {}),
+      ...(input.team && input.mode === "work" ? { team: input.team } : {}),
       createdAt,
       updatedAt: createdAt,
     };
@@ -291,6 +292,7 @@ export const makeThreadCreation = (
       ...(planned === undefined ? {} : { worktree: planned.worktree }),
       forkedFrom: { threadId: source.id, turn: point.turn },
       ...(source.onLimit === undefined ? {} : { onLimit: source.onLimit }),
+      ...(source.team === undefined ? {} : { team: source.team }),
       createdAt,
       updatedAt: createdAt,
     };
@@ -402,6 +404,7 @@ export const makeThreadCreation = (
         mode: thread.mode,
         ...(thread.cwd === undefined ? {} : { cwd: thread.cwd }),
         ...(thread.onLimit === undefined ? {} : { onLimit: thread.onLimit }),
+        ...(thread.team === undefined ? {} : { team: thread.team }),
         lead: {
           provider: lead.provider,
           model: lead.model,

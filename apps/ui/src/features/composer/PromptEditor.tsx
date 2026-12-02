@@ -361,7 +361,7 @@ export function PromptEditor({
       const end = active.startOffset;
       const trigger = triggerAt(original.slice(0, end), true);
       if (trigger?.char !== "/") return undefined;
-      return (text, cursor = text.length) => {
+      return (text, cursor) => {
         if (root.current !== element || !element.contains(node) || node.textContent !== original) return;
         const range = document.createRange();
         range.setStart(node, trigger.start);
@@ -370,7 +370,7 @@ export function PromptEditor({
         const inserted = document.createTextNode(text);
         range.insertNode(inserted);
         element.focus();
-        range.setStart(inserted, cursor);
+        range.setStart(inserted, cursor ?? text.length);
         range.collapse(true);
         placeCaret(range);
         report();

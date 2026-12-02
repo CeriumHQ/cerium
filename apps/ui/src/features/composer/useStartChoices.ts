@@ -1,9 +1,11 @@
 import {
   OFFERED_PROVIDERS,
+  teamLead,
   type AccessMode,
   type ModelSpeed,
   type ProviderId,
   type ReasoningEffort,
+  type Team,
 } from "@cerium/protocol";
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
@@ -20,6 +22,7 @@ import {
   speedAtom,
   workplaceAtom,
 } from "../settings/preferences.ts";
+import { roleModel, teamUnready, useTeams } from "../teams/teams.ts";
 import type { ComposerTarget } from "./composerTypes.ts";
 import type { Draft, DraftStart } from "./draft.ts";
 import {
@@ -45,7 +48,7 @@ const allProviders: ReadonlySet<ProviderId> = new Set(OFFERED_PROVIDERS);
 export type DraftPick = Partial<
   Pick<
     DraftStart,
-    "model" | "models" | "effort" | "autoEffort" | "speed" | "access" | "worktree" | "workspace"
+    "model" | "models" | "team" | "effort" | "autoEffort" | "speed" | "access" | "worktree" | "workspace"
   >
 >;
 
@@ -121,11 +124,27 @@ export function useStartChoices({
   const usable = target.kind === "new" ? target.available : allProviders;
   const model = pickModel(models, modelId, usable);
   const isNew = target.kind === "new";
+  const teams = useTeams();
+  /** Teams start work threads: one thread, led by the team's lead role, the other roles under it. */
+  const offersTeams = isNew && target.mode === "work";
+  const team: Team | undefined = offersTeams
+    ? teams.find((each) => each.id === draft.start?.team && teamUnready(each, usable, models) === undefined)
+    : undefined;
+  const leadRole = team ? teamLead(team) : undefined;
+  const teamModel = leadRole ? roleModel(models, leadRole) : undefined;
   /** Multi agent: the models the first message starts a thread each with, side by side. */
-  const multi = isNew && draft.start?.models !== undefined;
+  const multi = isNew && team === undefined && draft.start?.models !== undefined;
   const chosen = multi ? pickModels(models, draft.start?.models ?? [], usable) : [];
-  /** What the message starts: a thread with each chosen model, else one with the model. */
-  const starting = multi && chosen.length > 0 ? chosen : model ? [model] : [];
+  /** What the message starts: a thread with each chosen model, else one with the model or team's lead. */
+  const starting = team
+    ? teamModel
+      ? [teamModel]
+      : []
+    : multi && chosen.length > 0
+      ? chosen
+      : model
+        ? [model]
+        : [];
   // A mode a starting model's harness can't run here is offered disabled; the pick stays with the
   // draft, for when that model is swapped out.
   const limit = accessLimit(
@@ -171,7 +190,7 @@ export function useStartChoices({
   /** Multi agent on, starting from the model picked so far with its list open to add more, or off, back to the first one picked. */
   const setMulti = (on: boolean) => {
     if (on) {
-      pickForDraft({ models: model ? [modelKey(model)] : [] });
+      pickForDraft({ models: model ? [modelKey(model)] : [], team: undefined });
       onOpenModels();
       return;
     }
@@ -185,7 +204,17 @@ export function useStartChoices({
   };
   const setModelId = (value: string) => {
     setDefaultModel(value);
-    pickForDraft({ model: value });
+    pickForDraft({ model: value, team: undefined });
+  };
+  /** A team in place of the model, or back to the model with none. */
+  const setTeam = (picked: Team | undefined) => {
+    if (picked === undefined) return pickForDraft({ team: undefined });
+    updateDraft(draftKey, (current) => {
+      const start = startOf(current);
+      if (start === undefined) return current;
+      const { models: _, ...rest } = start;
+      return { ...current, start: { ...rest, team: picked.id } };
+    });
   };
   /** A level picked by hand: on Auto, the one the thread falls back to. */
   const setEffort = (value: ReasoningEffort) => {
@@ -204,6 +233,10 @@ export function useStartChoices({
     models,
     model,
     isNew,
+    teams: offersTeams ? teams : undefined,
+    team,
+    leadRole,
+    setTeam,
     multi,
     starting,
     limit,

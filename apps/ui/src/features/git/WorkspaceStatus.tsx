@@ -476,25 +476,25 @@ export function WorkspaceStatusBody({
     if (busy) return false;
     setBusy(true);
     setNote(undefined);
-    try {
-      const answer = await run({ payload: { threadId, command, refreshCheckout: false } });
-      // A read shows its answer in place; only a change says how it went.
-      if (answer.note && command.action !== "diff" && command.action !== "list")
-        setNote({ text: answer.note, error: false });
-      if (answer.checkouts) setCheckouts(answer.checkouts);
-      if (command.action === "cleanup")
-        setCheckouts((current) =>
-          current?.filter((checkout) => !samePath(checkout.path, command.targetPath ?? "")),
-        );
-      if (answer.diff !== undefined) setDiff({ text: answer.diff, revision: answer.revision ?? "" });
-      if (command.action !== "diff" && command.action !== "list") refreshWorkspace(registry, threadId, false);
-      return true;
-    } catch (error) {
-      setNote({ text: error instanceof Error ? error.message : String(error), error: true });
-      return false;
-    } finally {
-      setBusy(false);
-    }
+    const answer = await run({ payload: { threadId, command, refreshCheckout: false } }).catch(
+      (error: unknown) => {
+        setNote({ text: error instanceof Error ? error.message : String(error), error: true });
+        return undefined;
+      },
+    );
+    setBusy(false);
+    if (answer === undefined) return false;
+    // A read shows its answer in place; only a change says how it went.
+    if (answer.note && command.action !== "diff" && command.action !== "list")
+      setNote({ text: answer.note, error: false });
+    if (answer.checkouts) setCheckouts(answer.checkouts);
+    if (command.action === "cleanup")
+      setCheckouts((current) =>
+        current?.filter((checkout) => !samePath(checkout.path, command.targetPath ?? "")),
+      );
+    if (answer.diff !== undefined) setDiff({ text: answer.diff, revision: answer.revision ?? "" });
+    if (command.action !== "diff" && command.action !== "list") refreshWorkspace(registry, threadId, false);
+    return true;
   };
 
   const showCheckouts = () => {

@@ -23,6 +23,7 @@ export * from "./spend.ts";
 export * from "./sync.ts";
 export * from "./syncBytes.ts";
 export * from "./tasks.ts";
+export * from "./teams.ts";
 export * from "./todos.ts";
 export * from "./turnFiles.ts";
 export * from "./usage.ts";

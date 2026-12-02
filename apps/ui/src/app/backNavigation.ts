@@ -24,12 +24,14 @@ export function useBackNavigation(depth: number, back: () => void) {
   const pushed = useRef(depthOf(history.state));
   /** Set while the window moves through the history itself, so the event that causes isn't a Back. */
   const settling = useRef(false);
+  const settleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const stepBack = useEffectEvent(back);
 
   const settle = (steps: number) => {
     settling.current = true;
     // An out-of-range trip gets no answer; don't swallow the next real Back waiting for one.
-    setTimeout(() => {
+    clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => {
       settling.current = false;
     }, SETTLE_MS);
     history.go(steps);
@@ -72,6 +74,9 @@ export function useBackNavigation(depth: number, back: () => void) {
       }
     };
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      clearTimeout(settleTimer.current);
+    };
   }, []);
 }

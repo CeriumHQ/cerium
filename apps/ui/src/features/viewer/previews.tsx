@@ -211,7 +211,13 @@ export const relativeTarget = (src: string, path: string): string | undefined =>
   if (/^[a-z][a-z\d+.-]*:|^\/\/|^#/i.test(src)) return undefined;
   const parts = src.startsWith("/") ? [] : path.split("/").slice(0, -1);
   const [target = ""] = src.split(/[?#]/);
-  for (const part of decodeURI(target).split("/")) {
+  let decoded = target;
+  try {
+    decoded = decodeURI(target);
+  } catch {
+    // A lone `%` is left as written.
+  }
+  for (const part of decoded.split("/")) {
     if (part === "" || part === ".") continue;
     if (part === "..") {
       if (parts.length === 0) return undefined;

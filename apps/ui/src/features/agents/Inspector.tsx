@@ -1,5 +1,5 @@
 import { Button } from "@base-ui/react/button";
-import type { AccessMode } from "@cerium/protocol";
+import type { AccessMode, TeamRole } from "@cerium/protocol";
 import {
   ArrowLeft,
   Check,
@@ -20,11 +20,14 @@ import {
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { use, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { settingsAtom } from "../../backend/atoms.ts";
 import { ProviderLogo } from "../../components/ProviderLogo.tsx";
 import { ProviderMark } from "../../components/ProviderMark.tsx";
+import { AgentRoleLabel } from "../teams/TeamParts.tsx";
+import { roleModelLabel, rolesWaiting, ThreadTeamContext } from "../teams/teams.ts";
+import { useModels } from "../composer/models.ts";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { IconButton } from "../../components/ui/IconButton.tsx";
 import { ScrollArea } from "../../components/ui/ScrollArea.tsx";
@@ -124,11 +127,17 @@ export function Inspector({
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
   }, []);
+  const stopAllKeys = useShortcut("stop-all");
+  const agentsKeys = useShortcut("toggle-agents");
+  const team = use(ThreadTeamContext);
+  const models = useModels();
   const lead = agents.find((agent) => agent.parentId === undefined);
   if (lead === undefined) return null;
   const children = agents.filter((agent) => agent.parentId === lead.id);
   const selected = agents.find((agent) => agent.id === selectedId) ?? lead;
-  const solo = children.length === 0;
+  // A team's roles the lead hasn't started yet wait under the agents, so the whole team shows.
+  const waiting = team ? rolesWaiting(team, agents) : [];
+  const solo = children.length === 0 && waiting.length === 0;
   const isActiveChild = (agent: AgentSummary) => {
     const state = displayState(agent);
     return state === "running" || state === "queued" || state === "needsYou";
@@ -168,8 +177,6 @@ export function Inspector({
   const counts = statusCounts(agents);
   const scope = stopAllScope(agents);
   const canStopAll = onStopAll !== undefined && (scope.agents > 0 || scope.approvals > 0);
-  const stopAllKeys = useShortcut("stop-all");
-  const agentsKeys = useShortcut("toggle-agents");
 
   return (
     <div ref={root} className="flex h-full flex-col">
@@ -216,7 +223,15 @@ export function Inspector({
                   selected={selected.id === child.id}
                   onSelect={pick}
                   actions={actions}
-                  branch={index === activeChildren.length - 1 ? "last" : "middle"}
+                  branch={index === activeChildren.length - 1 && waiting.length === 0 ? "last" : "middle"}
+                />
+              ))}
+              {waiting.map((role, index) => (
+                <WaitingRow
+                  key={role.id}
+                  role={role}
+                  model={roleModelLabel(models, role)}
+                  last={index === waiting.length - 1}
                 />
               ))}
             </ul>
@@ -324,8 +339,8 @@ function AgentRow({
           ) : null}
           <span className="flex w-full min-w-0 items-center gap-2">
             <ProviderMark provider={agent.provider} size="sm" />
-            <span className="shrink-0 font-medium text-fg-primary">
-              {agent.parentId === undefined ? "Lead" : agent.role}
+            <span className="min-w-0 shrink-0 font-medium text-fg-primary">
+              <AgentRoleLabel agent={agent} fallback={agent.parentId === undefined ? "Lead" : agent.role} />
             </span>
             <span className="min-w-0 flex-1 truncate text-fg-tertiary">{agent.model}</span>
             <ContextRing context={agent.context} />
@@ -347,6 +362,26 @@ function AgentRow({
           ) : null}
         </Button>
       </AgentMenuArea>
+    </li>
+  );
+}
+
+/** A role of the thread's team that has no agent yet: where it will join the tree, and on what. */
+function WaitingRow({ role, model, last }: { role: TeamRole; model: string; last: boolean }) {
+  return (
+    <li
+      title={`${role.name} · ${model} · the lead hasn't started it yet`}
+      className="relative flex h-8 items-center gap-2 pr-2 pl-7 text-meta text-fg-tertiary max-md:h-11 max-md:text-[14px]"
+    >
+      <span className={`absolute left-[15px] w-px bg-line-strong ${last ? "top-0 h-4" : "inset-y-0"}`} />
+      <span className="absolute top-4 left-[15px] h-px w-2 bg-line-strong" />
+      <ProviderMark provider={role.provider} size="sm" className="opacity-50" />
+      <span className="shrink-0 font-medium text-fg-secondary">{role.name}</span>
+      <span className="min-w-0 flex-1 truncate">{model}</span>
+      <span className="flex shrink-0 items-center gap-1.5 text-caption max-md:text-[12px]">
+        <span className="size-1.5 rounded-full border border-dashed border-fg-tertiary" />
+        Not started
+      </span>
     </li>
   );
 }
@@ -462,7 +497,11 @@ function AgentDetails({
             className="truncate text-body font-medium text-fg-primary max-md:text-[15px]"
             title={agent.model}
           >
-            {bare ? agent.model : agent.parentId === undefined ? "Lead" : agent.role}
+            {bare ? (
+              agent.model
+            ) : (
+              <AgentRoleLabel agent={agent} fallback={agent.parentId === undefined ? "Lead" : agent.role} />
+            )}
           </p>
           {tuned === "" ? null : (
             <p className="truncate text-meta text-fg-tertiary max-md:text-[13px]">{tuned}</p>

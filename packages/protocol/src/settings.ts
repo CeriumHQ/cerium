@@ -6,6 +6,7 @@ import { ComputerUseSettings, defaultComputerUse } from "./computerUse.ts";
 import { ProviderId } from "./ids.ts";
 import { AccessMode, LimitPolicy } from "./orchestration.ts";
 import { PromptsSettings } from "./savedPrompts.ts";
+import { defaultTeams, TeamsSettings } from "./teams.ts";
 
 /**
  * The model agents ask through the bus's `ask_advisor` when they are stuck. It
@@ -166,6 +167,7 @@ const SettingsFields = Schema.Struct({
   limits: LimitSettings,
   computerUse: ComputerUseSettings,
   disabledProviders: DisabledProviders,
+  teams: TeamsSettings,
 });
 
 /**
@@ -200,6 +202,8 @@ export const Settings = Schema.Struct({
   disabledProviders: DisabledProviders.pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(defaultDisabledProviders)),
   ),
+  /** Read as its default from a backend that predates it, which has none (`RPC_VERSION` 64). */
+  teams: TeamsSettings.pipe(Schema.withDecodingDefaultKey(Effect.succeed(defaultTeams))),
 });
 export type Settings = typeof Settings.Type;
 
@@ -222,4 +226,5 @@ export const defaultSettings: Settings = {
   limits: defaultLimits,
   computerUse: defaultComputerUse,
   disabledProviders: defaultDisabledProviders,
+  teams: defaultTeams,
 };

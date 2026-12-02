@@ -11,17 +11,28 @@ interface TooltipProps extends Omit<BaseTooltip.Trigger.Props, "render" | "child
   /** Keyboard shortcut shown after the label, spelled as lib/keys.ts reads it. */
   readonly shortcut?: string;
   readonly side?: "top" | "bottom" | "left" | "right";
+  /** Room for a card's worth of content rather than a line. */
+  readonly wide?: boolean;
   readonly children: ReactElement;
 }
 
 /** Wraps a single focusable element; the element is rendered as the trigger. */
-export function Tooltip({ label, shortcut, side = "bottom", children, ...trigger }: TooltipProps) {
+export function Tooltip({
+  label,
+  shortcut,
+  side = "bottom",
+  wide = false,
+  children,
+  ...trigger
+}: TooltipProps) {
   return (
     <BaseTooltip.Root>
       <BaseTooltip.Trigger {...trigger} render={children} />
       <BaseTooltip.Portal>
         <BaseTooltip.Positioner side={side} sideOffset={6}>
-          <BaseTooltip.Popup className="flex max-w-72 origin-(--transform-origin) items-center gap-2 rounded-md border border-line-subtle bg-surface-overlay px-2 py-1 text-meta text-fg-primary shadow-overlay backdrop-blur-xl transition-[opacity,scale] duration-150 ease-out-soft data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
+          <BaseTooltip.Popup
+            className={`flex ${wide ? "max-w-96 px-2.5 py-2" : "max-w-72 px-2 py-1"} origin-(--transform-origin) items-center gap-2 rounded-md border border-line-subtle bg-surface-overlay text-meta text-fg-primary shadow-overlay backdrop-blur-xl transition-[opacity,scale] duration-150 ease-out-soft data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0`}
+          >
             {label}
             {shortcut ? (
               <kbd className="font-sans text-caption text-fg-tertiary">{keyLabel(shortcut)}</kbd>

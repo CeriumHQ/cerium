@@ -257,11 +257,10 @@ function ConnectionCard({
       await onRetry();
     } catch {
       // The card stays up while the line is still down; there's nothing more to say.
-    } finally {
-      const left = RETRY_MIN_MS - (Date.now() - started);
-      if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
-      if (live.current) setRetrying(false);
     }
+    const left = RETRY_MIN_MS - (Date.now() - started);
+    if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
+    if (live.current) setRetrying(false);
   };
   const machine = "machine" in status ? status.machine : undefined;
   const detail = connectionDetail(status);

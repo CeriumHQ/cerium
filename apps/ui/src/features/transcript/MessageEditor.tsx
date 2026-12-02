@@ -22,7 +22,7 @@ export function MessageEditor({
   onSend: (message: OutgoingMessage) => Promise<boolean>;
   onCancel: () => void;
 }) {
-  const [text, setText] = useState(block.text.trim());
+  const [text, setText] = useState(() => block.text.trim());
   const [sending, setSending] = useState(false);
   const sendKey = useAtomValue(sendKeyAtom);
   const changed = text.trim() !== block.text.trim();
@@ -35,7 +35,7 @@ export function MessageEditor({
       text: text.trim(),
       attachments: block.attachments,
       mentions: block.mentions.filter((mention) => text.includes(mentionToken(mention))),
-    });
+    }).catch(() => false);
     // Sent, the editor gives way to the new message; refused, the text stays to try again.
     if (!sent) setSending(false);
   };

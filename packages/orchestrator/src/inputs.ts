@@ -8,6 +8,7 @@ import type {
   ModelSpeed,
   ProviderId,
   ReasoningEffort,
+  Team,
   ThreadId,
   ThreadMode,
   WorkspaceChoice,
@@ -31,6 +32,8 @@ export interface CreateThreadInput {
   readonly runId?: string;
   /** What the thread does when its harness's limit runs out; absent follows the setting for all threads. */
   readonly onLimit?: LimitPolicy;
+  /** The team the thread starts with, as the user picked it; `lead` runs its lead role's model. */
+  readonly team?: Team;
   readonly lead: {
     readonly provider: ProviderId;
     readonly model: string;

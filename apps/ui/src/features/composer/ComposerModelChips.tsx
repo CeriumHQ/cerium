@@ -4,6 +4,7 @@ import { AsyncResult } from "effect/reactivity";
 import { ProviderLogo } from "../../components/ProviderLogo.tsx";
 import { providerName } from "../threads/model.ts";
 import { contextLabel, ContextRing } from "../agents/ContextMeter.tsx";
+import { teamUnready } from "../teams/teams.ts";
 import { MAX_AGENTS, modelKey, switchTo } from "./models.ts";
 import { ModelPicker, ModelsPicker } from "./ModelPicker.tsx";
 import {
@@ -139,6 +140,9 @@ export function startModelChip({
     setWorkplace,
     model,
     setModelId,
+    teams,
+    team,
+    setTeam,
   } = start;
   // A new thread's model and effort, the same chip; on Auto, the level picked is its fallback.
   const newEffortShown: EffortPick | undefined = activeEffort
@@ -201,11 +205,22 @@ export function startModelChip({
       // Shared with multi agent's menu, so switching between them keeps the menu open.
       open={modelsOpen}
       onOpenChange={setModelsOpen}
-      effort={newEffortChoice}
-      effortShown={newEffortShown}
-      speed={newSpeedChoice}
-      speedShown={activeSpeed}
+      // A team's roles run at their own efforts and speeds, set in Settings → Teams.
+      effort={team ? undefined : newEffortChoice}
+      effortShown={team ? undefined : newEffortShown}
+      speed={team ? undefined : newSpeedChoice}
+      speedShown={team ? undefined : activeSpeed}
       several={several}
+      teams={
+        teams
+          ? {
+              teams,
+              active: team?.id,
+              unready: (each) => teamUnready(each, target.available, start.models),
+              onPick: setTeam,
+            }
+          : undefined
+      }
       onPick={(picked) => setModelId(modelKey(picked))}
     />
   );
