@@ -1,7 +1,7 @@
 import type { AgentSession, SessionOptions } from "@cerium/harness";
 import { NodeServices } from "@effect/platform-node";
 import { describe, expect, it } from "@effect/vitest";
-import { Effect, FileSystem, Stream } from "effect";
+import { Effect, FileSystem, Option, Stream } from "effect";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -64,7 +64,6 @@ describe.skipIf(process.platform === "win32")("Antigravity adapter over ACP", ()
     Effect.runPromise(
       Effect.gen(function* () {
         const { adapter, cwd } = yield* fixture();
-        expect(adapter).not.toHaveProperty("usage");
         expect(yield* adapter.probe).toMatchObject({
           _tag: "HarnessInstalled",
           version: "1.5.12",
@@ -208,4 +207,44 @@ describe.skipIf(process.platform === "win32")("Antigravity adapter over ACP", ()
         });
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     ));
+});
+
+describe.skipIf(process.platform === "win32")("Antigravity account usage", () => {
+  it.each(["agy-usage", "agy-fixture"])("reads quota through %s's supported command", (name) =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const { adapter } = yield* fixture(name);
+        const { meters, plan } = Option.getOrThrow(yield* adapter.usage);
+        expect(plan).toBeUndefined();
+        expect(meters).toEqual([
+          {
+            label: "Weekly limit \u00b7 Gemini Models",
+            usedPercent: expect.any(Number),
+            resetsAt: Date.parse("2026-12-08T10:34:05Z"),
+            windowMinutes: 10_080,
+          },
+          {
+            label: "5-hour limit \u00b7 Gemini Models",
+            usedPercent: 100,
+            resetsAt: Date.parse("2026-12-03T02:01:55Z"),
+            windowMinutes: 300,
+          },
+          { label: "Weekly limit \u00b7 Claude and GPT models", usedPercent: 0, windowMinutes: 10_080 },
+        ]);
+        expect(meters[0]?.usedPercent).toBeCloseTo(0.4);
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    ),
+  );
+
+  it.each([
+    ["agy-usage-signed-out", { _tag: "HarnessUnavailable", reason: "loggedOut" }],
+    ["agy-usage-invalid", { _tag: "HarnessFailure", message: expect.stringContaining("unexpected") }],
+  ] as const)("handles %s without showing misleading quota", (name, error) =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const { adapter } = yield* fixture(name);
+        expect(yield* Effect.flip(adapter.usage)).toMatchObject(error);
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    ),
+  );
 });

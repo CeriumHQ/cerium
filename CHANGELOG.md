@@ -6,6 +6,10 @@ All notable changes to Cerium are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Settings → Limits shows Google Antigravity quota again using the official Antigravity CLI, including the remaining five-hour and weekly allowances for each model group.
+
 ## [0.23.0] - 2026-12-02
 
 ### Added

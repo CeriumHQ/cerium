@@ -5,8 +5,67 @@ import { basename } from "node:path";
 
 const args = process.argv.slice(2);
 const scenario = basename(process.argv[1]);
+const modern = scenario.startsWith("agy-usage");
 if (args[0] === "--version") {
-  console.log(scenario === "agy-old" ? "1.4.9" : "1.5.12");
+  console.log(scenario === "agy-old" ? "1.4.9" : modern ? "1.5.22" : "1.5.12");
+  process.exit(0);
+}
+if (args[0] === "usage" || args[0] === "-p") {
+  assert.deepEqual(args, modern ? ["usage", "--json"] : ["-p", "/usage", "--output-format", "json"]);
+  assert.equal(process.stdin.isTTY, undefined);
+  if (scenario === "agy-usage-signed-out") {
+    console.error(
+      "Error: Please sign in to view account usage. Launch the CLI without arguments to sign in.",
+    );
+    process.exit(1);
+  }
+  if (scenario === "agy-usage-invalid") {
+    console.log(JSON.stringify({ status: "SUCCESS", response: "No quota data" }));
+    process.exit(0);
+  }
+  console.log(
+    JSON.stringify({
+      status: "SUCCESS",
+      response: "Gemini Models\tWeekly Limit Remaining\t100%\t2026-12-08T10:34:05Z\n",
+      num_turns: 0,
+      command: {
+        name: "usage",
+        data: {
+          groups: [
+            {
+              name: "Gemini Models",
+              buckets: [
+                {
+                  name: "Weekly Limit Remaining",
+                  window: "weekly",
+                  remaining_fraction: 0.996,
+                  reset_time: "2026-12-08T10:34:05Z",
+                },
+                {
+                  name: "Five Hour Limit Remaining",
+                  window: "5h",
+                  remaining_fraction: 0,
+                  reset_time: "2026-12-03T02:01:55Z",
+                },
+              ],
+            },
+            {
+              name: "Claude and GPT models",
+              buckets: [
+                {
+                  name: "Weekly Limit Remaining",
+                  window: "weekly",
+                  remaining_fraction: 1,
+                  reset_time: "1970-01-01T00:00:00Z",
+                },
+                { name: "Five Hour Limit Remaining", window: "5h", disabled: true },
+              ],
+            },
+          ],
+        },
+      },
+    }),
+  );
   process.exit(0);
 }
 assert.equal(args[0], "acp");

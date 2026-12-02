@@ -25,6 +25,7 @@ import {
   loginRequired,
 } from "./probe.ts";
 import { antigravityTranslator, startAntigravitySession } from "./session.ts";
+import { readAntigravityUsage } from "./usage.ts";
 
 /** Defaults to finding the user's `agy` on PATH. A caller may supply its absolute path instead. */
 export const makeAntigravityAdapter = (executable?: string) =>
@@ -76,7 +77,7 @@ export const makeAntigravityAdapter = (executable?: string) =>
         });
       }
       if (status.auth._tag === "LoggedOut") return yield* loginRequired();
-      return { executable: status.executablePath, models };
+      return { executable: status.executablePath, version: status.version, models };
     });
 
     return {
@@ -97,6 +98,10 @@ export const makeAntigravityAdapter = (executable?: string) =>
       manifest: antigravityManifest,
       probe: fresh.pipe(Effect.map(({ status }) => status)),
       listModels: ready.pipe(Effect.map(({ models }) => models)),
+      usage: ready.pipe(
+        Effect.flatMap(({ executable, version }) => readAntigravityUsage(executable, version)),
+        Effect.provide(platform),
+      ),
       listSessions: history.pipe(
         Effect.flatMap((acp) => listAcpSessions(acp)),
         Effect.scoped,
