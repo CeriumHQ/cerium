@@ -32,6 +32,10 @@ All notable changes to Cerium are recorded here. The format follows
 
 - Grok Build sessions start again on Grok 1.0.97: its background shell now requires the task output and cancellation tools in Cerium's curated session profile.
 
+### Fixed
+
+- A successful background push now resumes the agent so it can continue with steps like opening a pull request, without waiting for another user message.
+
 ## [0.21.0] - 2026-11-30
 
 ### Added

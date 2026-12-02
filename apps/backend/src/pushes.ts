@@ -654,16 +654,13 @@ export class Pushes extends Context.Service<
           yield* FiberMap.run(runners, id, run(id, agentId, args, settled));
           const outcome = yield* Deferred.await(settled).pipe(Effect.timeoutOption(ANSWER_WITHIN));
           if (Option.isNone(outcome)) {
-            // The agent hears how it went once the hook is done.
+            // Either result can unblock the agent's next step, even if its turn already ended.
             yield* FiberMap.run(
               publishing,
               `${id}:answer`,
               Deferred.await(settled).pipe(
-                Effect.flatMap((done) =>
-                  done.stage === "pushed"
-                    ? orchestrator.notify(agentId, outcomeNote(done))
-                    : orchestrator.wake(agentId, outcomeNote(done)).pipe(Effect.ignore),
-                ),
+                Effect.flatMap((done) => orchestrator.wake(agentId, outcomeNote(done))),
+                Effect.ignore,
               ),
             );
             return { status: "checking", pushId: id, note: outcomeNote(record) } satisfies PushAnswer;
