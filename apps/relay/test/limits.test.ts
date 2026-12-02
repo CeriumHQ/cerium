@@ -101,6 +101,9 @@ describe("the relay's rate limits", () => {
     // Reads don't use up a device's connections.
     expect(await send(limits, () => connect("laptop"), 3)).toBeUndefined();
     expect((await send(limits, () => connect("laptop"), 1))?.status).toBe(429);
+    // Account export/deletion count against the device limit too.
+    expect(await send(limits, () => fromDevice("/api/account/export", "tablet"), 3)).toBeUndefined();
+    expect((await send(limits, () => fromDevice("/api/account", "tablet"), 1))?.status).toBe(429);
   });
 
   it("caps an address's credentialed requests, however many devices they claim", async () => {

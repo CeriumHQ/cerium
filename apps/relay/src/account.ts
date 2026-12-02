@@ -40,6 +40,7 @@ import { drizzle, type DrizzleSqliteDODatabase } from "drizzle-orm/durable-sqlit
 import { migrate } from "drizzle-orm/durable-sqlite/migrator";
 import { Option, Schema } from "effect";
 
+import { exportAccountSnapshot, wipeAccountData } from "./accountData.ts";
 import { directory } from "./admission.ts";
 import migrations from "../migrations/migrations.js";
 import { exchangeAssistantToken } from "./assistantTokens.ts";
@@ -1248,5 +1249,31 @@ export class Account extends DurableObject<Env> {
     }
     const removed = this.db.delete(tables.assistants).where(eq(tables.assistants.id, grantId)).run();
     return removed.rowsWritten > 0 ? done : refused(404, "That app isn't connected anymore.");
+  }
+
+  /** Exports every user-facing record kept in the relay for this account as JSON. */
+  async exportData(credential: Credential): Promise<Outcome | string> {
+    const actor = this.row(credential.deviceId);
+    if (actor === undefined || !(await this.verify(actor, credential))) {
+      return refused(401, "This device isn't signed in to the account.");
+    }
+    return JSON.stringify(exportAccountSnapshot(this.db, Date.now()), null, 2);
+  }
+
+  /** Permanently deletes all synced data for this account and disconnects every device. */
+  async deleteAccount(credential: Credential): Promise<Outcome> {
+    const actor = this.row(credential.deviceId);
+    if (actor === undefined || !(await this.verify(actor, credential))) {
+      return refused(401, "This device isn't signed in to the account.");
+    }
+    for (const [id, call] of this.pending) {
+      this.pending.delete(id);
+      call.settle({ _tag: "Refused", message: "The account's synced data was deleted." });
+    }
+    for (const socket of this.ctx.getWebSockets()) signOut(socket, "removed");
+    wipeAccountData(this.db);
+    this.cached = undefined;
+    await directory(this.env).forget(credential.accountId);
+    return done;
   }
 }

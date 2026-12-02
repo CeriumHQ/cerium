@@ -12,6 +12,8 @@
 - Guide: Auto-fix failing GitHub Actions in a clean worktree: https://cerium.nonlooped.xyz/guides/fix-failing-github-actions-ci-worktree/
 - Guide: Have Codex review Claude Code's changes before you commit: https://cerium.nonlooped.xyz/guides/codex-review-claude-code-diffs/
 - Privacy: https://cerium.nonlooped.xyz/privacy/
+- Terms: https://cerium.nonlooped.xyz/terms/
+- Third-party notices: https://cerium.nonlooped.xyz/THIRD_PARTY_NOTICES.txt
 - Source code (Apache-2.0): https://github.com/CeriumHQ/cerium
 
 ## What makes Cerium different

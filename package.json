@@ -23,6 +23,8 @@
     "package": "bun run build:desktop && bun run --cwd apps/desktop package",
     "verify": "bun run check && bun run typecheck && bun run test --run",
     "lint:workflows": "node scripts/lint-workflows.ts",
+    "notices": "node scripts/generate-third-party-notices.ts",
+    "notices:check": "node scripts/generate-third-party-notices.ts --check",
     "vendor:effect": "node scripts/vendor-effect.ts",
     "prepare": "effect-tsgo patch --typescript --oxlint && vp config --hooks --no-agent",
     "dev": "node scripts/dev.ts",

@@ -141,6 +141,19 @@ describe("the desktop vault", () => {
       expect(await vault({ type: "vault", id: "4", op: "write", value: null })).not.toHaveProperty("error");
       expect(storage.files.has(join("vault", "account.json"))).toBe(false);
       expect(storage.files.has(join("vault", "account.bin"))).toBe(false);
+      expect(await vault({ type: "vault", id: "5", op: "protection" })).toMatchObject({ value: "file" });
+    });
+  });
+
+  it("reports encrypted protection on Developer ID macOS builds and non-macOS platforms", async () => {
+    await withPlatform("darwin", async () => {
+      storage.macDeveloperId.mockResolvedValue(true);
+      const vault = createVault(storage.macDeveloperId);
+      expect(await vault({ type: "vault", id: "1", op: "protection" })).toMatchObject({ value: "encrypted" });
+    });
+    await withPlatform("win32", async () => {
+      const vault = createVault(storage.macDeveloperId);
+      expect(await vault({ type: "vault", id: "2", op: "protection" })).toMatchObject({ value: "encrypted" });
     });
   });
 

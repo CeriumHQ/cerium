@@ -58,6 +58,7 @@ describe("saving and removing the key", () => {
         Layer.succeed(EffortRouterKey, {
           read: Effect.sync(() => stored),
           write: (key) => Effect.sync(() => void (stored = key)),
+          protection: Effect.succeed("file" as const),
         }),
       ),
       Layer.provide(
@@ -77,7 +78,9 @@ describe("saving and removing the key", () => {
       const router = yield* EffortRouter;
       const settings = yield* UserSettings;
       assert.isFalse((yield* settings.get).effortRouter.enabled);
-      assert.strictEqual((yield* router.save("  sk-or-test-abcd  ")).key?.last4, "abcd");
+      const saved = yield* router.save("  sk-or-test-abcd  ");
+      assert.strictEqual(saved.key?.last4, "abcd");
+      assert.strictEqual(saved.protection, "file");
       assert.isTrue((yield* settings.get).effortRouter.enabled);
       assert.isTrue(yield* router.decider.ready);
       assert.isUndefined((yield* router.remove).key);

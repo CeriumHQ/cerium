@@ -10,6 +10,7 @@ import { useState } from "react";
 import { accountAtom, assistantsAtom, disconnectAssistant } from "../../backend/atoms.ts";
 import { machineAtom } from "../../backend/machine.ts";
 import { WEB } from "../../backend/target.ts";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog.tsx";
 import { SelectItem, SelectPopup, SelectRoot, SelectTrigger } from "../../components/ui/Select.tsx";
 import { accessLabel } from "../agents/model.ts";
 import { copyText } from "../transcript/menus.ts";
@@ -96,6 +97,7 @@ export function AssistantSettings({ onOpen }: { onOpen?: () => void }) {
 /** Whether the driven computer takes assistants' calls, and what access their threads start with. */
 function AssistantRows() {
   const { value, saved, save, error } = useSetting("assistants", defaultSettings.assistants);
+  const [confirmEnable, setConfirmEnable] = useState(false);
   return (
     <>
       <SettingsRow
@@ -105,7 +107,10 @@ function AssistantRows() {
         control={(labelledBy) => (
           <SettingsSwitch
             checked={value.enabled}
-            onCheckedChange={(on) => save({ ...value, enabled: on })}
+            onCheckedChange={(on) => {
+              if (on) setConfirmEnable(true);
+              else save({ ...value, enabled: false });
+            }}
             disabled={saved === undefined}
             labelledBy={labelledBy}
           />
@@ -136,6 +141,14 @@ function AssistantRows() {
           )}
         />
       ) : null}
+      <ConfirmDialog
+        open={confirmEnable}
+        onOpenChange={setConfirmEnable}
+        title="Allow remote MCP on this computer?"
+        description="Any MCP app connected to your Cerium account will be able to list saved projects on this computer, start threads at the chosen access level, and message agents in active threads. You remain responsible for actions triggered by connected apps."
+        confirmLabel="Allow remote MCP"
+        onConfirm={() => save({ ...value, enabled: true })}
+      />
     </>
   );
 }

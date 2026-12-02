@@ -182,6 +182,7 @@ export class EffortRouter extends Context.Service<
 
       const status = Effect.gen(function* () {
         const key = yield* currentKey;
+        const protection = vault.protection === undefined ? undefined : yield* vault.protection;
         const routed = yield* store
           .listEventsByTag("EffortRouted")
           .pipe(Effect.mapError(failed("Couldn't read what the router spent.")));
@@ -193,7 +194,11 @@ export class EffortRouter extends Context.Service<
           ),
           yield* Clock.currentTimeMillis,
         );
-        return { ...(key === undefined ? {} : { key: { last4: last4(key) } }), ...spend };
+        return {
+          ...(key === undefined ? {} : { key: { last4: last4(key) } }),
+          ...(protection === undefined ? {} : { protection }),
+          ...spend,
+        };
       });
 
       const setEnabled = (enabled: boolean) =>

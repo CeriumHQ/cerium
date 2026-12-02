@@ -29,6 +29,10 @@ export class Admission extends DurableObject<Env> {
     this.ctx.storage.kv.put(`account/${accountId}`, true);
   }
 
+  forget(accountId: AccountId): void {
+    this.ctx.storage.kv.delete(`account/${accountId}`);
+  }
+
   async account(accountId: AccountId): Promise<"known" | "missing" | "busy"> {
     if (this.ctx.storage.kv.get(`account/${accountId}`) === true) return "known";
     if (!this.spend("account-lookups", 12)) return "busy";
@@ -49,9 +53,13 @@ export class Admission extends DurableObject<Env> {
 
 export const directory = (env: Env) => env.ADMISSION.getByName("directory");
 
-// Existence is permanent. Cache only positive directory entries to keep ordinary device traffic
-// local to the Worker; an account still authenticates every request, including after revocation.
+// Cache positive directory entries to keep ordinary device traffic local to the Worker; an account
+// still authenticates every request, and full account deletion evicts it here as well.
 const knownAccounts = new WeakMap<Env, Set<AccountId>>();
+
+export const forgetKnownAccount = (env: Env, accountId: AccountId): void => {
+  knownAccounts.get(env)?.delete(accountId);
+};
 
 export const admittedAccount = async (env: Env, token: Credential | GrantToken) => {
   const { accountId, secret } = token;

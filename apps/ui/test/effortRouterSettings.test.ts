@@ -1,7 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import { advisorModelHint } from "../src/features/settings/advisorModel.ts";
-import { OPENROUTER_KEYS_URL, routerHint } from "../src/features/settings/effortRouterModel.ts";
+import {
+  keyStorageHint,
+  OPENROUTER_KEYS_URL,
+  routerHint,
+} from "../src/features/settings/effortRouterModel.ts";
 
 describe("effort router hint", () => {
   const base = { enabled: false, hasKey: false, local: true, machineName: undefined } as const;
@@ -32,6 +36,32 @@ describe("effort router hint", () => {
 
   it("links to OpenRouter's own key page", () => {
     expect(new URL(OPENROUTER_KEYS_URL).hostname).toBe("openrouter.ai");
+  });
+});
+
+describe("effort router key storage hint", () => {
+  it("claims encryption only when the vault reports OS-encrypted storage", () => {
+    expect(keyStorageHint({ protection: "encrypted", hasKey: false })).toEqual({
+      text: "Kept encrypted in your system keychain and sent only to OpenRouter.",
+      attention: false,
+    });
+    expect(keyStorageHint({ protection: "encrypted", hasKey: true })).toBeUndefined();
+  });
+
+  it("warns about unencrypted file storage both before and after saving", () => {
+    const before = keyStorageHint({ protection: "file", hasKey: false });
+    expect(before?.attention).toBe(true);
+    expect(before?.text).toContain("unencrypted");
+    const after = keyStorageHint({ protection: "file", hasKey: true });
+    expect(after?.attention).toBe(true);
+    expect(after?.text).toContain("unencrypted");
+  });
+
+  it("avoids claiming encryption when protection is unknown", () => {
+    const unknown = keyStorageHint({ protection: undefined, hasKey: false });
+    expect(unknown?.attention).toBe(false);
+    expect(unknown?.text.toLowerCase()).not.toContain("encrypted");
+    expect(keyStorageHint({ protection: undefined, hasKey: true })).toBeUndefined();
   });
 });
 

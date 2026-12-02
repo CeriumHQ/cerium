@@ -251,12 +251,18 @@ export const MoveChatToWorkPayload = Schema.Struct({
 });
 export type MoveChatToWorkPayload = typeof MoveChatToWorkPayload.Type;
 
+/** How a machine protects a stored secret: OS keychain/DPAPI, or a user-only (0600) plain file. */
+export const SecretProtection = Schema.Literals(["encrypted", "file"]);
+export type SecretProtection = typeof SecretProtection.Type;
+
 /**
  * The effort router's key and what it has spent. The key is never sent back: only its last four
  * characters, so the user can tell which one is saved.
  */
 export const EffortRouterStatus = Schema.Struct({
   key: Schema.optionalKey(Schema.Struct({ last4: Schema.String })),
+  /** How this machine protects the saved key; absent from backends that predate reporting it. */
+  protection: Schema.optionalKey(SecretProtection),
   /** What the router's decisions cost since the start of this month, in the machine's time zone. */
   monthUsd: Schema.Finite,
   /** Current calendar month's spending extrapolated at its elapsed usage rate. */
@@ -992,6 +998,10 @@ export const DeviceRpcs = RpcGroup.make(
   }),
   /** Disconnects one of them: its tokens stop working at once. */
   Rpc.make("DisconnectAssistant", { payload: { id: Schema.NonEmptyString }, error: CeriumError }),
+  /** Downloads every user-facing record kept in the relay for this account as JSON. */
+  Rpc.make("ExportAccountData", { success: Schema.String, error: CeriumError }),
+  /** Permanently deletes all synced data in the relay for this account and signs out all devices. */
+  Rpc.make("DeleteAccountData", { error: CeriumError }),
   /**
    * Every thread of the account and what has been seen of them, now and after every change.
    * Empty while this device isn't signed in.
@@ -1053,9 +1063,10 @@ export const DeviceRpcs = RpcGroup.make(
    */
   Rpc.make("WatchNotifications", { success: ThreadNotification, stream: true }),
   /**
-   * Checks an OpenRouter key with one decision and keeps it, encrypted, for the effort router. Only a
-   * desktop's own window saves one: through the relay the key would pass readable. Refused by a
-   * browser.
+   * Checks an OpenRouter key with one decision and saves it for the effort router (encrypted in the
+   * system keychain on signed builds, or in a user-only file on unsigned macOS builds and headless
+   * hosts). Only a desktop's own window saves one: through the relay the key would pass readable.
+   * Refused by a browser.
    */
   Rpc.make("SaveEffortRouterKey", {
     payload: { key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)) },

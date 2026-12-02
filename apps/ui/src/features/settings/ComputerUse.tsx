@@ -11,6 +11,7 @@ import {
   openComputerPermissions,
   stopComputerUse,
 } from "../../backend/computerUse.ts";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog.tsx";
 import { messageOf } from "../terminal/model.ts";
 import {
   SettingsList,
@@ -34,6 +35,8 @@ export function ComputerUseSettings() {
   const offered = useAtomValue(computerUseOfferedAtom);
   const status = AsyncResult.getOrElse(useAtomValue(computerUseAtom), () => undefined);
   const { value, saved, save, error } = useSetting("computerUse", defaultComputerUse);
+  const [confirmEnable, setConfirmEnable] = useState(false);
+  const [confirmPhysical, setConfirmPhysical] = useState(false);
 
   if (!offered) {
     return (
@@ -58,7 +61,10 @@ export function ComputerUseSettings() {
           control={(labelledBy) => (
             <SettingsSwitch
               checked={value.enabled}
-              onCheckedChange={(enabled) => save({ ...value, enabled })}
+              onCheckedChange={(enabled) => {
+                if (enabled) setConfirmEnable(true);
+                else save({ ...value, enabled: false });
+              }}
               disabled={saved === undefined || (unsupported && !value.enabled)}
               labelledBy={labelledBy}
             />
@@ -71,7 +77,10 @@ export function ComputerUseSettings() {
             control={(labelledBy) => (
               <SettingsSwitch
                 checked={value.physicalInput}
-                onCheckedChange={(physicalInput) => save({ ...value, physicalInput })}
+                onCheckedChange={(physicalInput) => {
+                  if (physicalInput) setConfirmPhysical(true);
+                  else save({ ...value, physicalInput: false });
+                }}
                 disabled={saved === undefined}
                 labelledBy={labelledBy}
               />
@@ -84,6 +93,22 @@ export function ComputerUseSettings() {
         {value.enabled && status?.permission === "needed" ? <PermissionRow /> : null}
       </SettingsList>
       {status !== undefined && status.sessions.length > 0 ? <InUse status={status} /> : null}
+      <ConfirmDialog
+        open={confirmEnable}
+        onOpenChange={setConfirmEnable}
+        title="Let agents use this computer?"
+        description="Agents will be able to inspect open windows, capture screenshots, and act in desktop apps (asking first unless running on Auto or Full access). Close sensitive apps before using computer use — you remain responsible for supervising agent actions and following third-party app and service terms."
+        confirmLabel="Enable computer use"
+        onConfirm={() => save({ ...value, enabled: true })}
+      />
+      <ConfirmDialog
+        open={confirmPhysical}
+        onOpenChange={setConfirmPhysical}
+        title="Allow real mouse and keyboard input?"
+        description="Agents will be able to move your physical pointer and send real keystrokes across your desktop, which can trigger actions in any focused window. Only enable this when you can supervise what agents are doing."
+        confirmLabel="Allow physical input"
+        onConfirm={() => save({ ...value, physicalInput: true })}
+      />
     </ComputerUsePage>
   );
 }

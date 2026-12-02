@@ -27,7 +27,15 @@ export async function manifest(version?: string) {
 
 export async function stage(directory: string, version?: string) {
   await mkdir(directory, { recursive: true });
-  for (const path of ["dist", "migrations", "ui", "README.md", "LICENSE", "bin/cerium-host.mjs"]) {
+  for (const path of [
+    "dist",
+    "migrations",
+    "ui",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "bin/cerium-host.mjs",
+  ]) {
     await cp(join(root, path), join(directory, path), { recursive: true });
   }
   await writeFile(join(directory, "package.json"), JSON.stringify(await manifest(version), null, 2) + "\n");

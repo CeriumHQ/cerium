@@ -314,6 +314,10 @@ export class Account extends Context.Service<
     >;
     /** Disconnects an assistant from the account: it can do nothing more. */
     disconnectAssistant(id: string): Effect.Effect<void, AccountError>;
+    /** Exports every user-facing record stored in the relay for this account as JSON. */
+    readonly exportAccountData: Effect.Effect<string, AccountError>;
+    /** Permanently deletes all synced relay data for this account and signs out locally. */
+    readonly deleteAccountData: Effect.Effect<void, AccountError>;
     /** What the relay says from now on, for as long as the scope lasts. */
     readonly relayEvents: Effect.Effect<PubSub.Subscription<RelayEvent>, never, Scope.Scope>;
     /** Another machine's thread from the cloud copy, undecoded. */
@@ -950,6 +954,19 @@ export class Account extends Context.Service<
             sendAuthenticated(
               HttpClientRequest.delete(`${relay}/api/assistants/${encodeURIComponent(id)}`),
             ).pipe(Effect.asVoid),
+          exportAccountData: Effect.gen(function* () {
+            const response = yield* sendAuthenticated(HttpClientRequest.get(`${relay}/api/account/export`));
+            return yield* response.text.pipe(
+              Effect.mapError(
+                () => new AccountError({ message: "Cerium's cloud sent an export Cerium couldn't read." }),
+              ),
+            );
+          }),
+          deleteAccountData: Effect.gen(function* () {
+            yield* sendAuthenticated(HttpClientRequest.delete(`${relay}/api/account`));
+            yield* FiberHandle.clear(session);
+            yield* forget();
+          }),
           relayEvents: PubSub.subscribe(tunnelEvents),
           readThread: (machine, threadId, page) =>
             Effect.gen(function* () {

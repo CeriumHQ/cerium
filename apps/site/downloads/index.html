@@ -120,14 +120,15 @@
             <summary>First launch &amp; verification</summary>
             <ul class="first-launch-notes pane">
               <li>
-                Windows and macOS builds aren't code-signed yet. Confirm SmartScreen on Windows, or allow
-                Cerium in System Settings → Privacy &amp; Security on macOS.
-              </li>
-              <li>Linux AppImage requires <code>libfuse2</code>.</li>
-              <li>
-                Verify any download:
+                Verify any download's SLSA build provenance first:
                 <code>gh attestation verify &lt;file&gt; -R CeriumHQ/cerium</code>
               </li>
+              <li>
+                Windows and macOS builds aren't code-signed yet. After verifying provenance, confirm
+                SmartScreen on Windows, or allow Cerium once in System Settings → Privacy &amp; Security on
+                macOS.
+              </li>
+              <li>Linux AppImage requires <code>libfuse2</code>.</li>
             </ul>
           </details>
         </div>
@@ -295,7 +296,9 @@ cerium-host service install</code></pre>
               <li><a href="https://github.com/CeriumHQ/cerium">GitHub</a></li>
               <li><a href="https://github.com/CeriumHQ/cerium/blob/main/LICENSE">Apache 2.0 license</a></li>
               <li><a href="https://github.com/CeriumHQ/cerium/blob/main/SECURITY.md">Security</a></li>
+              <li><a href="/THIRD_PARTY_NOTICES.txt">Third-party notices</a></li>
               <li><a href="/privacy/">Privacy</a></li>
+              <li><a href="/terms/">Terms</a></li>
             </ul>
           </div>
         </nav>

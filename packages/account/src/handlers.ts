@@ -73,6 +73,8 @@ export const deviceHandlers = <W, N, K, B, O = never>(own: {
         RemoveDevice: ({ deviceId }) => account.remove(deviceId).pipe(Effect.mapError(refuse)),
         ListAssistants: () => account.assistants.pipe(Effect.mapError(refuse)),
         DisconnectAssistant: ({ id }) => account.disconnectAssistant(id).pipe(Effect.mapError(refuse)),
+        ExportAccountData: () => account.exportAccountData.pipe(Effect.mapError(refuse)),
+        DeleteAccountData: () => account.deleteAccountData.pipe(Effect.mapError(refuse)),
         WatchAccountThreads: () => cloud.accountThreads,
         CloudThreadEvents: ({ machine, threadId }) =>
           cloud.cloudEvents(machine, threadId).pipe(Effect.mapError(refuse)),

@@ -122,10 +122,10 @@ cerium-host ui
 Download the [latest stable release](https://github.com/CeriumHQ/cerium/releases/latest) or visit [cerium.nonlooped.xyz/downloads](https://cerium.nonlooped.xyz/downloads/):
 
 - **Linux (x64):** Native `.deb` (Ubuntu/Debian), `.rpm` (Fedora/RHEL), or self-updating AppImage (`chmod +x Cerium-*.AppImage`, needs `libfuse2` / `libfuse2t64` on Ubuntu 24.04+).
-- **Windows 11 (x64):** `Cerium-Setup-<version>-x64.exe` _(unsigned indie build; confirm SmartScreen if prompted, or use `cerium-host ui` above)_.
-- **macOS (Apple silicon):** `Cerium-<version>-arm64.dmg` _(unnotarized indie build: open once, then allow in **System Settings → Privacy & Security**, or run `xattr -cr /Applications/Cerium.app`)_.
+- **Windows 11 (x64):** `Cerium-Setup-<version>-x64.exe` _(currently an unsigned indie build; verify its build provenance below before confirming SmartScreen, or use `cerium-host ui` above)_.
+- **macOS (Apple silicon):** `Cerium-<version>-arm64.dmg` _(currently an unnotarized ad-hoc indie build; verify its build provenance below before allowing it once in **System Settings → Privacy & Security**)_.
 
-Every desktop build and CLI archive is compiled in public GitHub Actions with a verifiable [SLSA build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations):
+Every desktop build and CLI archive is compiled in public GitHub Actions with a verifiable [SLSA build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations). Verify any download before bypassing OS Gatekeeper or SmartScreen warnings:
 
 ```sh
 gh attestation verify <downloaded-file> -R CeriumHQ/cerium
@@ -147,7 +147,7 @@ Over SSH, `cerium-host login` automatically switches to manual code handoff (`--
 
 ## Works with the harnesses you already pay for
 
-Install any of these locally and sign in as usual. Cerium detects them automatically, never reads your tokens or API keys, and puts no proxy in front of your providers.
+Install any of these locally and sign in as usual. Cerium detects them automatically, never reads your provider tokens or API keys, and puts no proxy in front of your providers. Your use of each harness remains subject to that provider's own Terms of Service and subscription rules.
 
 | Harness            | Integration                           | Sign-in                                     |
 | ------------------ | ------------------------------------- | ------------------------------------------- |
@@ -205,9 +205,9 @@ bun run verify   # format, lint, typecheck, and tests
 
 ## Privacy, security & license
 
-- **Local-first, zero telemetry:** Threads stay in local SQLite and each harness talks directly to its own provider. No usage analytics.
-- **Optional remote sync:** Only used if you sign in to steer machines from your phone; TLS protects each connection to the relay, which stores synced thread history, drafts, and tasks and forwards live requests ([Privacy Policy](https://cerium.nonlooped.xyz/privacy/)).
-- **Scrubbed crash reports:** Anonymous crash reports are scrubbed before sending ([`apps/desktop/src/scrub.ts`](apps/desktop/src/scrub.ts)) and can be turned off in **Settings → General**.
-- **Apache 2.0:** Free and open source under the [Apache License 2.0](LICENSE). Contributions welcome ([CONTRIBUTING.md](CONTRIBUTING.md)); report vulnerabilities privately via [GitHub Security Advisories](https://github.com/CeriumHQ/cerium/security/advisories/new) ([SECURITY.md](SECURITY.md)).
+- **Local-first, no usage analytics:** Threads stay in local SQLite and each harness talks directly to its own provider. No usage analytics or ad tracking.
+- **Optional remote sync:** Only used if you sign in to steer machines from your phone; TLS protects each connection to the relay, which stores synced thread history, drafts, and tasks (not end-to-end encrypted) and forwards live requests ([Privacy Policy](https://cerium.nonlooped.xyz/privacy/) · [Terms of Service](https://cerium.nonlooped.xyz/terms/)).
+- **Scrubbed crash reports:** Anonymous crash reports are on by default in packaged desktop builds, scrubbed before sending ([`apps/desktop/src/scrub.ts`](apps/desktop/src/scrub.ts)), and can be turned off in **Settings → General**.
+- **Apache 2.0:** Free and open source under the [Apache License 2.0](LICENSE) with bundled third-party attributions in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Contributions welcome ([CONTRIBUTING.md](CONTRIBUTING.md)); report vulnerabilities privately via [GitHub Security Advisories](https://github.com/CeriumHQ/cerium/security/advisories/new) ([SECURITY.md](SECURITY.md)).
 
 <sub>Cerium is an independent project, not affiliated with or endorsed by Anthropic, OpenAI, Anysphere, Anomaly, Meta, Google, GitHub, xAI, or Cognition.</sub>

@@ -46,7 +46,7 @@ interface Check {
 const deviceOf = (request: Request, resource: string | undefined): Credential | undefined =>
   resource === "connect"
     ? credentialFromProtocols(request.headers.get("Sec-WebSocket-Protocol"))
-    : resource === "sync" || resource === "devices" || resource === "assistants"
+    : resource === "sync" || resource === "devices" || resource === "assistants" || resource === "account"
       ? parseCredential(bearer(request) ?? "")
       : undefined;
 
