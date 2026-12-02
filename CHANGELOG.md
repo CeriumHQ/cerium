@@ -6,6 +6,10 @@ All notable changes to Cerium are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Added subtle motion to task completion, review cards, What's New, commit feedback, and the pull request and issue lists.
+
 ## [0.23.1] - 2026-12-02
 
 ### Fixed
