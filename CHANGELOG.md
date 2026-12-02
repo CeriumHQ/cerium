@@ -6,35 +6,34 @@ All notable changes to Cerium are recorded here. The format follows
 
 ## [Unreleased]
 
-### Removed
-
-- The Roster settings page and its hand-maintained model priorities, uses and speeds are removed. Teams are now the way to curate which models work together: team roles start without asking, while other delegated models ask for approval even when their harness offers them. Model mentions, reviews, assistants and usage-limit failover choose from the models the enabled harnesses offer, preferring another harness for reviews and failover.
-
 ### Added
 
 - Teams: named sets of roles you define, each mapped to a model with its own effort and speed (for example Planning → Fable 5.2, Design → Opus 5.5, Prose/Copywriting → Gemini 4 Neon, Final Review → GPT 6.2 Astra). Build them in **Settings → Teams**, choose which role leads and which only read, then pick a team from the **Teams** tab in the model menu. The message starts one thread on one checkout, led by the lead role, which is briefed on every role and hands each one its part. Specialists start without asking, at the effort you set, and build on each other's changes; read-only roles review the checkout before the lead reports back. Agents are named by their role in the transcript and the Agents panel, roles not started yet wait there, and the message box shows the team with a breakdown on hover. A team whose harness can't run, or whose model is no longer offered, says so instead of starting.
-- The message box now understands Markdown as you write. `**bold**`, `*italic*`, `` `code` ``, `~~strikethrough~~`, links, headings, quotes, lists and fenced code blocks are styled in place, with their markers dimmed. Shift+Enter in a list starts the next item (`2.` after `1.`, `- [ ]` after a task); on an empty item it ends the list instead, and Tab or Shift+Tab indents or outdents the item. Typing `*`, `_`, `~` or `` ` `` over selected text wraps it, and pasting a link over selected words makes a Markdown link. Inside an unclosed ``` block, Enter starts a new line; Ctrl+Enter still sends.
-- Pasting more than 100 lines or 5,000 characters attaches the text as a file named for what it holds (`.log`, `.json`, `.diff`, `.ts`, `.py`, `.csv` and more), shown with its line count. **Paste as text instead** on the tile puts it back in the message, Ctrl+Shift+V pastes inline, and **Settings → Keyboard → Attach long pastes as files** turns it off.
-- Adding a project, choosing where to clone, and moving a chat into work now use a built-in folder browser instead of a typed path or the system file picker. It reads folders on the computer being driven, so it works the same in the browser, the desktop app and on remote machines. Clicking a folder opens it and the action button chooses the folder that is open; you can filter, type or paste a path (`~` works), reveal hidden folders by typing `.`, spot git repositories at a glance, and create a new folder.
-- Added an in-app GitHub repository link in Settings (under **General → About** and the Settings sidebar footer).
-- Added `/llms.txt`, two guide pages (`/guides/claude-code-and-codex/` and `/guides/multi-agent-ade/`), updated SEO metadata and `sitemap.xml`, and switched `@ceriumhq/host` npm release publishing to OIDC Trusted Publishing with provenance.
 - Added hosted Terms of Service (`/terms/`), self-service relay data export (`GET /api/account/export`) and full synced-account deletion (`DELETE /api/account`) in **Settings → Sign-in**, confirmation dialogs before enabling Computer Use, physical input, and Remote MCP, and generated complete third-party license notices bundled across the desktop app, CLI packages, and website.
 
 ### Changed
 
 - Updated the Privacy Policy (`/privacy/`), homepage, README, SECURITY.md, and CONTRIBUTING.md to document every outbound network service (including optional OpenRouter effort routing and Discord Rich Presence), retention schedules, legal bases, contributor provenance rules, and SLSA build verification ahead of unsigned OS prompts.
 
+### Removed
+
+- The Roster settings page and its hand-maintained model priorities, uses and speeds are removed. Teams are now the way to curate which models work together: team roles start without asking, while other delegated models ask for approval even when their harness offers them. Model mentions, reviews, assistants and usage-limit failover choose from the models the enabled harnesses offer, preferring another harness for reviews and failover.
+
 ### Fixed
 
 - Effort router settings now report accurately when a build stores the OpenRouter key in a user-only (`0600`) plain file (unsigned macOS builds and headless hosts) instead of OS keychain encryption, and require explicit confirmation before saving a key unencrypted.
-
-### Fixed
-
 - Grok Build sessions start again on Grok 1.0.97: its background shell now requires the task output and cancellation tools in Cerium's curated session profile.
-
-### Fixed
-
 - A successful background push now resumes the agent so it can continue with steps like opening a pull request, without waiting for another user message.
+
+## [0.22.0] - 2026-12-01
+
+### Added
+
+- The message box now understands Markdown as you write. `**bold**`, `*italic*`, `` `code` ``, `~~strikethrough~~`, links, headings, quotes, lists and fenced code blocks are styled in place, with their markers dimmed. Shift+Enter in a list starts the next item (`2.` after `1.`, `- [ ]` after a task); on an empty item it ends the list instead, and Tab or Shift+Tab indents or outdents the item. Typing `*`, `_`, `~` or `` ` `` over selected text wraps it, and pasting a link over selected words makes a Markdown link. Inside an unclosed ``` block, Enter starts a new line; Ctrl+Enter still sends.
+- Pasting more than 100 lines or 5,000 characters attaches the text as a file named for what it holds (`.log`, `.json`, `.diff`, `.ts`, `.py`, `.csv` and more), shown with its line count. **Paste as text instead** on the tile puts it back in the message, Ctrl+Shift+V pastes inline, and **Settings → Keyboard → Attach long pastes as files** turns it off.
+- Adding a project, choosing where to clone, and moving a chat into work now use a built-in folder browser instead of a typed path or the system file picker. It reads folders on the computer being driven, so it works the same in the browser, the desktop app and on remote machines. Clicking a folder opens it and the action button chooses the folder that is open; you can filter, type or paste a path (`~` works), reveal hidden folders by typing `.`, spot git repositories at a glance, and create a new folder.
+- Added an in-app GitHub repository link in Settings (under **General → About** and the Settings sidebar footer).
+- Added `/llms.txt`, two guide pages (`/guides/claude-code-and-codex/` and `/guides/multi-agent-ade/`), updated SEO metadata and `sitemap.xml`, and switched `@ceriumhq/host` npm release publishing to OIDC Trusted Publishing with provenance.
 
 ## [0.21.0] - 2026-11-30
 
