@@ -1,9 +1,9 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
-import { teamLead, type ModelInfo, type ModelSpeed, type ProviderId, type Team } from "@cerium/protocol";
+import { type ModelInfo, type ModelSpeed, type ProviderId, type Team } from "@cerium/protocol";
 import { useAtom } from "@effect/atom-react";
-import { Check, ChevronDown, Crown, Eye, GitFork, Search, Star, Users, Zap } from "lucide-react";
+import { Check, ChevronDown, GitFork, Search, Star, Zap } from "lucide-react";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { ProviderLogo } from "../../components/ProviderLogo.tsx";
@@ -14,7 +14,8 @@ import { triggerClass } from "../../components/ui/Select.tsx";
 import { Tooltip } from "../../components/ui/Tooltip.tsx";
 import { keyLabel, primaryHeld } from "../../lib/keys.ts";
 import { useShortcut } from "../../lib/shortcuts.ts";
-import { RoleBadge, TeamBreakdown, TeamLogos } from "../teams/TeamParts.tsx";
+import { settingsGlyphs } from "../settings/glyphs.tsx";
+import { roleTag, TeamBreakdown, TeamLogos } from "../teams/TeamParts.tsx";
 import { roleModelLabel } from "../teams/teams.ts";
 import { providerName } from "../threads/model.ts";
 import { favoriteModelsAtom, toggleFavorite } from "./favorites.ts";
@@ -136,6 +137,8 @@ function useBrowse(
   /** The tab picked since the menu opened; until then the starred models when they hold the one in
    * use, else its harness. */
   const [picked, setPicked] = useState<Tab>();
+  /** The team the pointer or keyboard was last on, which the side shows. */
+  const [pointed, setPointed] = useState<string>();
   const activePicked =
     picked === "favorites" || picked === "teams" || (picked !== undefined && available.has(picked))
       ? picked
@@ -187,6 +190,8 @@ function useBrowse(
     visibleProviders,
     byKey,
     teamsById,
+    pointed: pointed === undefined ? undefined : teamsById.get(pointed),
+    setPointed,
     groups: [...teamGroup(teams?.teams ?? []), ...grouped(listed)],
     shown,
     /** The rows in the order shown: Ctrl 1 to 9 pick the first nine, Ctrl 0 the tenth. */
@@ -200,6 +205,7 @@ function useBrowse(
     reset: () => {
       setQuery("");
       setPicked(undefined);
+      setPointed(undefined);
     },
   };
 }
@@ -266,9 +272,9 @@ export function ModelPicker({
     >
       {activeTeam ? (
         <>
-          <TeamLogos team={activeTeam} size="md" max={3} />
+          <TeamLogos team={activeTeam} max={3} />
           <span className="truncate font-medium text-fg-primary max-[22.5rem]:hidden">{activeTeam.name}</span>
-          <span className="shrink-0 rounded-full bg-accent-soft px-1.5 text-caption leading-4 font-medium text-accent-text max-md:hidden">
+          <span className="shrink-0 text-fg-tertiary tabular-nums max-md:hidden">
             {activeTeam.roles.length} roles
           </span>
         </>
@@ -333,6 +339,9 @@ export function ModelPicker({
       }}
       onOpenChangeComplete={(open) => {
         if (!open) browse.reset();
+      }}
+      onItemHighlighted={(key) => {
+        if (key !== undefined && browse.teamsById.has(key)) browse.setPointed(key);
       }}
       autoHighlight
     >
@@ -545,7 +554,7 @@ function MenuPopup({
   const empty = browse.searching
     ? "No model matches."
     : browse.tab === "teams"
-      ? "Make a team of roles in Settings → Teams"
+      ? "No teams yet. Make one in Settings → Teams."
       : browse.tab === "favorites"
         ? "Star a model to keep it here"
         : browse.visibleProviders.length === 0
@@ -555,7 +564,10 @@ function MenuPopup({
   // On the Teams tab the side shows the team in place of the model's effort and speed.
   const teamSide =
     browse.teams && browse.tab === "teams" && !browse.searching
-      ? (browse.teams.teams.find((team) => team.id === browse.teams?.active) ?? browse.teams.teams[0] ?? null)
+      ? (browse.pointed ??
+        browse.teams.teams.find((team) => team.id === browse.teams?.active) ??
+        browse.teams.teams[0] ??
+        null)
       : undefined;
   const wide = teamSide !== undefined || tunes;
   // With a rail or a side panel the menu keeps one height, so switching tab or model doesn't move it.
@@ -694,7 +706,10 @@ function MenuPopup({
   );
 }
 
-/** The Teams tab's side: the team picked, or the first, role by role; or what a team is, with none. */
+/**
+ * The Teams tab's side, where a model's effort and speed would be: the team the pointer is on, else
+ * the one picked or the first, role by role; or what a team is, with none.
+ */
 function TeamSide({
   team,
   models,
@@ -702,47 +717,38 @@ function TeamSide({
   readonly team: Team | null;
   readonly models: ReadonlyArray<ModelInfo>;
 }) {
+  const hint = "One thread, one checkout";
   return (
-    <div className="flex w-52 shrink-0 flex-col gap-2.5 overflow-y-auto overscroll-contain border-l border-line-subtle bg-surface-sunken/40 px-3 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:w-auto max-md:shrink max-md:border-t max-md:border-l-0">
+    <div className="flex w-52 shrink-0 flex-col gap-1.5 overflow-y-auto overscroll-contain border-l border-line-subtle bg-surface-sunken/40 px-2 pt-2.5 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:w-auto max-md:shrink max-md:border-t max-md:border-l-0">
       {team === null ? (
-        <p className="text-caption leading-relaxed text-fg-tertiary">
-          A team maps roles you name to models. One thread starts, led by its lead role, and the others work
-          in the same checkout.
+        <p className="px-1.5 text-caption leading-relaxed text-fg-tertiary">
+          A team gives each kind of work its own model. Make one in Settings → Teams.
         </p>
       ) : (
         <>
-          <span className="text-meta text-fg-tertiary">{team.name}</span>
-          <ul className="flex flex-col gap-2">
-            {team.roles.map((role) => (
-              <li key={role.id} className="flex min-w-0 flex-col gap-1">
-                <span className="flex min-w-0 items-center gap-1">
-                  <RoleBadge team={team} role={role} />
-                  {role.id === teamLead(team)?.id ? (
-                    <Crown
-                      size={11}
-                      strokeWidth={2}
-                      className="shrink-0 text-attention-text"
-                      aria-label="Lead"
-                    />
-                  ) : role.review ? (
-                    <Eye
-                      size={11}
-                      strokeWidth={2}
-                      className="shrink-0 text-fg-tertiary"
-                      aria-label="Reviews"
-                    />
-                  ) : null}
-                </span>
-                <span className="flex min-w-0 items-center gap-1.5 pl-1 text-caption text-fg-secondary">
-                  <ProviderLogo provider={role.provider} size={11} />
-                  <span className="truncate">{roleModelLabel(models, role)}</span>
-                </span>
-              </li>
-            ))}
+          <span className="truncate px-1.5 text-caption font-medium text-fg-tertiary select-none">
+            {team.name}
+          </span>
+          <ul className="flex flex-col gap-px">
+            {team.roles.map((role) => {
+              const tag = roleTag(team, role);
+              return (
+                <li key={role.id} className="flex min-w-0 flex-col gap-0.5 rounded-md px-1.5 py-1">
+                  <span className="flex min-w-0 items-baseline gap-2 text-meta text-fg-primary">
+                    <span className="min-w-0 flex-1 truncate">{role.name}</span>
+                    {tag ? <span className="shrink-0 text-caption text-fg-tertiary">{tag}</span> : null}
+                  </span>
+                  <span className="flex min-w-0 items-center gap-1.5 text-caption text-fg-tertiary">
+                    <ProviderLogo provider={role.provider} size={11} />
+                    <span className="truncate">{roleModelLabel(models, role)}</span>
+                  </span>
+                </li>
+              );
+            })}
           </ul>
-          <p className="mt-auto text-caption leading-relaxed text-fg-tertiary">
-            One thread, one checkout. Each role runs at the effort set in Settings → Teams.
-          </p>
+          <span className="mt-auto truncate px-1.5 pt-1 text-caption text-fg-tertiary select-none">
+            {hint}
+          </span>
         </>
       )}
     </div>
@@ -812,7 +818,7 @@ function Rail({
             {tab === "favorites" ? (
               <Star size={15} strokeWidth={1.75} className="fill-current" />
             ) : tab === "teams" ? (
-              <Users size={15} strokeWidth={1.75} />
+              <settingsGlyphs.teams size={16} strokeWidth={1.75} />
             ) : (
               <ProviderLogo
                 provider={tab}
@@ -831,8 +837,8 @@ const railLabel = (tab: Tab) =>
   tab === "favorites" ? "Favorites" : tab === "teams" ? "Teams" : providerName[tab];
 
 /**
- * A team in the list: its harnesses and name over its roles. Picking it starts one thread the team
- * works in together; a team that can't start here says why.
+ * A team in the list, drawn as a model's row is: its name, and its harnesses' marks where a model
+ * would name its shortcut. A team that can't start here says why in their place.
  */
 function TeamRow({ team, browse }: { readonly team: Team; readonly browse: Browse }) {
   const unready = browse.teams?.unready(team);
@@ -840,18 +846,19 @@ function TeamRow({ team, browse }: { readonly team: Team; readonly browse: Brows
     <Combobox.Item
       value={teamKey(team)}
       disabled={unready !== undefined}
-      className="group/item flex min-h-12 cursor-default items-center gap-2.5 rounded-md py-1.5 pr-2.5 pl-2 text-body text-fg-secondary outline-none select-none data-disabled:opacity-45 data-highlighted:bg-surface-hover data-highlighted:text-fg-primary data-selected:text-fg-primary"
+      className="group/item flex h-8 cursor-default items-center gap-2 rounded-md pr-2 pl-2 text-body text-fg-secondary outline-none select-none data-disabled:opacity-40 data-highlighted:bg-surface-hover data-highlighted:text-fg-primary data-selected:text-fg-primary max-md:h-11 max-md:text-[15px]"
     >
-      <TeamLogos team={team} size="md" max={3} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate font-medium text-fg-primary">{team.name}</span>
-        <span className="truncate text-caption text-fg-tertiary">
-          {unready ?? team.roles.map((role) => role.name).join(" · ")}
-        </span>
-      </span>
+      <span className="min-w-0 flex-1 truncate group-data-selected/item:font-medium">{team.name}</span>
       <Combobox.ItemIndicator className="shrink-0 text-fg-secondary">
         <Check size={13} strokeWidth={2.25} />
       </Combobox.ItemIndicator>
+      {unready ? (
+        <span className="shrink-0 text-caption text-fg-tertiary">{unready}</span>
+      ) : (
+        <span className="opacity-70 transition-opacity group-data-highlighted/item:opacity-100 group-data-selected/item:opacity-100">
+          <TeamLogos team={team} size={12} />
+        </span>
+      )}
     </Combobox.Item>
   );
 }

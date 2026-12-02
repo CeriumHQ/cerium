@@ -1,4 +1,3 @@
-import { AgentRoleLabel } from "../teams/TeamParts.tsx";
 import { Button } from "@base-ui/react/button";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { promptName, type ModelSpeed, type ProviderId, type ReasoningEffort } from "@cerium/protocol";
@@ -528,7 +527,7 @@ export function SpawnCard({
     >
       <ProviderMark provider={block.provider} className="max-md:row-span-2 max-md:row-start-1" />
       <span className="min-w-0 truncate text-body font-medium text-fg-primary max-md:col-start-2 max-md:row-start-1 max-md:text-[15px]">
-        <AgentRoleLabel agent={{ role: block.role, parentId: "lead" }} fallback={block.role} />
+        {block.role}
       </span>
       <span className="flex min-w-0 items-baseline gap-2 text-meta max-md:col-start-2 max-md:row-start-2 max-md:text-[13px]">
         <span className="shrink-0 text-fg-secondary">{block.model}</span>

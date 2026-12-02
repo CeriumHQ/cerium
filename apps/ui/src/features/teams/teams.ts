@@ -1,6 +1,8 @@
 import {
   teamLead,
   teamProblem,
+  teamRoleOf,
+  teamSpecialists,
   type ModelInfo,
   type ProviderId,
   type Team,
@@ -11,6 +13,7 @@ import { AsyncResult } from "effect/reactivity";
 import { createContext } from "react";
 
 import { settingsAtom } from "../../backend/atoms.ts";
+import { providerName } from "../threads/model.ts";
 
 // Teams as the window reads them: the user's teams from the driven machine's settings, what each role
 // runs, and the team of the thread on screen.
@@ -23,19 +26,6 @@ export const useTeams = (): ReadonlyArray<Team> =>
 
 /** The team a thread started with, for what draws its agents (transcript, inspector, composer). */
 export const ThreadTeamContext = createContext<Team | undefined>(undefined);
-
-/**
- * A role's own hue, from its place on the team, so each category keeps one colour wherever it shows.
- * Spread round the wheel from a warm start; lightness and chroma read on both light and dark.
- */
-export const roleHue = (team: Team, role: Pick<TeamRole, "id">): string => {
-  const at = Math.max(
-    0,
-    team.roles.findIndex((each) => each.id === role.id),
-  );
-  const hue = (28 + at * 67) % 360;
-  return `oklch(0.72 0.14 ${hue})`;
-};
 
 /** The model a role runs, as its harness lists it; absent while the harness hasn't listed it. */
 export const roleModel = (models: ReadonlyArray<ModelInfo>, role: TeamRole): ModelInfo | undefined =>
@@ -61,8 +51,15 @@ export const teamUnready = (team: Team, available: ReadonlySet<ProviderId>): str
   const problem = teamProblem(team);
   if (problem !== undefined) return problem;
   const off = team.roles.find((role) => !available.has(role.provider));
-  return off === undefined ? undefined : `${off.name} needs a harness that isn't ready`;
+  return off === undefined ? undefined : `Needs ${providerName[off.provider]}`;
 };
+
+/** The roles the lead hasn't handed work to yet, in the team's order. */
+export const rolesWaiting = (
+  team: Team,
+  agents: ReadonlyArray<{ readonly role: string; readonly parentId?: string | undefined }>,
+): ReadonlyArray<TeamRole> =>
+  teamSpecialists(team).filter((role) => !agents.some((agent) => teamRoleOf(team, agent)?.id === role.id));
 
 /** A new id for a team or role. */
 export const newTeamId = (): string => crypto.randomUUID();

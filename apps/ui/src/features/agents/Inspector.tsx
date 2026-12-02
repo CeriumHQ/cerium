@@ -1,5 +1,5 @@
 import { Button } from "@base-ui/react/button";
-import type { AccessMode } from "@cerium/protocol";
+import type { AccessMode, TeamRole } from "@cerium/protocol";
 import {
   ArrowLeft,
   Check,
@@ -20,12 +20,14 @@ import {
 } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { use, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { settingsAtom } from "../../backend/atoms.ts";
 import { ProviderLogo } from "../../components/ProviderLogo.tsx";
 import { ProviderMark } from "../../components/ProviderMark.tsx";
-import { AgentRoleLabel, TeamStrip } from "../teams/TeamParts.tsx";
+import { AgentRoleLabel } from "../teams/TeamParts.tsx";
+import { roleModelLabel, rolesWaiting, ThreadTeamContext } from "../teams/teams.ts";
+import { useModels } from "../composer/models.ts";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { IconButton } from "../../components/ui/IconButton.tsx";
 import { ScrollArea } from "../../components/ui/ScrollArea.tsx";
@@ -127,11 +129,15 @@ export function Inspector({
   }, []);
   const stopAllKeys = useShortcut("stop-all");
   const agentsKeys = useShortcut("toggle-agents");
+  const team = use(ThreadTeamContext);
+  const models = useModels();
   const lead = agents.find((agent) => agent.parentId === undefined);
   if (lead === undefined) return null;
   const children = agents.filter((agent) => agent.parentId === lead.id);
   const selected = agents.find((agent) => agent.id === selectedId) ?? lead;
-  const solo = children.length === 0;
+  // A team's roles the lead hasn't started yet wait under the agents, so the whole team shows.
+  const waiting = team ? rolesWaiting(team, agents) : [];
+  const solo = children.length === 0 && waiting.length === 0;
   const isActiveChild = (agent: AgentSummary) => {
     const state = displayState(agent);
     return state === "running" || state === "queued" || state === "needsYou";
@@ -205,13 +211,6 @@ export function Inspector({
         />
       </header>
 
-      <TeamStrip
-        agents={agents.map((agent) => ({
-          role: agent.role,
-          parentId: agent.parentId,
-          working: displayState(agent) === "running",
-        }))}
-      />
       <ScrollArea className="flex-1">
         {solo ? null : (
           <div className="flex flex-col gap-1 p-1.5">
@@ -224,7 +223,15 @@ export function Inspector({
                   selected={selected.id === child.id}
                   onSelect={pick}
                   actions={actions}
-                  branch={index === activeChildren.length - 1 ? "last" : "middle"}
+                  branch={index === activeChildren.length - 1 && waiting.length === 0 ? "last" : "middle"}
+                />
+              ))}
+              {waiting.map((role, index) => (
+                <WaitingRow
+                  key={role.id}
+                  role={role}
+                  model={roleModelLabel(models, role)}
+                  last={index === waiting.length - 1}
                 />
               ))}
             </ul>
@@ -355,6 +362,26 @@ function AgentRow({
           ) : null}
         </Button>
       </AgentMenuArea>
+    </li>
+  );
+}
+
+/** A role of the thread's team that has no agent yet: where it will join the tree, and on what. */
+function WaitingRow({ role, model, last }: { role: TeamRole; model: string; last: boolean }) {
+  return (
+    <li
+      title={`${role.name} · ${model} · the lead hasn't started it yet`}
+      className="relative flex h-8 items-center gap-2 pr-2 pl-7 text-meta text-fg-tertiary max-md:h-11 max-md:text-[14px]"
+    >
+      <span className={`absolute left-[15px] w-px bg-line-strong ${last ? "top-0 h-4" : "inset-y-0"}`} />
+      <span className="absolute top-4 left-[15px] h-px w-2 bg-line-strong" />
+      <ProviderMark provider={role.provider} size="sm" className="opacity-50" />
+      <span className="shrink-0 font-medium text-fg-secondary">{role.name}</span>
+      <span className="min-w-0 flex-1 truncate">{model}</span>
+      <span className="flex shrink-0 items-center gap-1.5 text-caption max-md:text-[12px]">
+        <span className="size-1.5 rounded-full border border-dashed border-fg-tertiary" />
+        Not started
+      </span>
     </li>
   );
 }
