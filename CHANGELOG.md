@@ -13,6 +13,7 @@ All notable changes to Cerium are recorded here. The format follows
 
 ### Changed
 
+- CLI: `ws` is updated to 8.23.0 to address a high-severity denial-of-service security alert.
 - Updated the Privacy Policy (`/privacy/`), homepage, README, SECURITY.md, and CONTRIBUTING.md to document every outbound network service (including optional OpenRouter effort routing and Discord Rich Presence), retention schedules, legal bases, contributor provenance rules, and SLSA build verification ahead of unsigned OS prompts.
 
 ### Removed

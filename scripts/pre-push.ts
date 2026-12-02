@@ -1,8 +1,9 @@
 // Runs before every `git push`, from .vite-hooks/pre-push, which `bun install` sets up.
-// Direct pushes to `main` run the full local gate (`bun run verify`, commit-message lint, and
-// workflow linters when `.github/` changed). Pushes to feature/PR branches run the fast gate
-// (commit-message lint, `bun run check`, and workflow linters when `.github/` changed) so branches
-// push in seconds and offload typecheck + 3-OS tests to GitHub Actions. Each check runs even when
+// Direct pushes to `main` run the full local gate (`bun run verify`, commit-message lint,
+// third-party notice validation, and workflow linters when `.github/` changed). Pushes to feature/PR
+// branches run the fast gate (commit-message lint, third-party notice validation, `bun run check`,
+// and workflow linters when `.github/` changed) so branches push in seconds and offload typecheck +
+// 3-OS tests to GitHub Actions. Each check runs even when
 // an earlier one fails, so one push reports every problem. Verify checks the working tree, which
 // can hold another thread's unfinished work.
 //
@@ -38,6 +39,18 @@ export const pushesMain = (ranges: readonly Pushed[]): boolean =>
 /** Whether a push changing these paths needs the workflow linters. */
 export const touchesWorkflows = (paths: readonly string[]): boolean =>
   paths.some((path) => path.startsWith(".github/"));
+
+/** Whether a push changing these paths can change the generated third-party notices. */
+export const touchesThirdPartyNotices = (paths: readonly string[]): boolean =>
+  paths.some(
+    (path) =>
+      path === "bun.lock" ||
+      path === "THIRD_PARTY_NOTICES.md" ||
+      path === "apps/site/public/THIRD_PARTY_NOTICES.txt" ||
+      path === "scripts/generate-third-party-notices.ts" ||
+      path.startsWith("patches/") ||
+      /(?:^|\/)package\.json$/.test(path),
+  );
 
 /**
  * The environment without the repository git hands its hooks (`git rev-parse --local-env-vars`).
@@ -92,6 +105,7 @@ if (import.meta.main) {
   let passed = true;
   if (ranges.length > 0) {
     let workflows = false;
+    let notices = false;
     for (const { base, head } of ranges) {
       const diffBase = inHistory(base) ? base : mergeBase(head);
       passed =
@@ -100,9 +114,11 @@ if (import.meta.main) {
           diffBase ?? base,
           head,
         ]) && passed;
-      workflows ||=
-        diffBase === undefined || touchesWorkflows(git("diff", "--name-only", diffBase, head).split("\n"));
+      const paths = diffBase === undefined ? [] : git("diff", "--name-only", diffBase, head).split("\n");
+      workflows ||= diffBase === undefined || touchesWorkflows(paths);
+      notices ||= diffBase === undefined || touchesThirdPartyNotices(paths);
     }
+    if (notices) passed = run("Third-party notices", "bun run notices:check", []) && passed;
     if (workflows) passed = run("Workflows", "bun run lint:workflows", []) && passed;
     passed = pushesMain(ranges)
       ? run("Verify", "bun run verify", []) && passed
