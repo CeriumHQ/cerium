@@ -5,7 +5,9 @@
 // Usage:
 //   node scripts/generate-third-party-notices.ts         # regenerate notices
 //   node scripts/generate-third-party-notices.ts --check # fail if out of date
+//   node scripts/generate-third-party-notices.ts --stage # regenerate and stage notices
 
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -323,13 +325,17 @@ export const renderThirdPartyNotices = (root: string = repoRoot): string => {
   return sections.join("\n");
 };
 
-const targets = [
-  join(repoRoot, "THIRD_PARTY_NOTICES.md"),
-  join(repoRoot, "apps", "site", "public", "THIRD_PARTY_NOTICES.txt"),
-];
+export const noticeTargets = ["THIRD_PARTY_NOTICES.md", "apps/site/public/THIRD_PARTY_NOTICES.txt"] as const;
+
+const targets = noticeTargets.map((file) => join(repoRoot, ...file.split("/")));
+
+export const stageThirdPartyNotices = (root: string = repoRoot): void => {
+  execFileSync("git", ["add", "--", ...noticeTargets], { cwd: root, stdio: "inherit" });
+};
 
 if (import.meta.main) {
   const check = process.argv.includes("--check");
+  const stage = process.argv.includes("--stage");
   const expected = renderThirdPartyNotices(repoRoot);
   if (check) {
     const stale = targets.filter((file) => !existsSync(file) || readFileSync(file, "utf8") !== expected);
@@ -342,6 +348,7 @@ if (import.meta.main) {
     }
   } else {
     for (const file of targets) writeFileSync(file, expected, "utf8");
+    if (stage) stageThirdPartyNotices(repoRoot);
     console.log(`Updated ${targets.length} third-party notice files.`);
   }
 }

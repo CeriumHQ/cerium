@@ -15,6 +15,19 @@ hooks {
         glob = List("**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx}")
         check = "bun run lint -- {{files}}"
       }
+      ["notices"] {
+        depends = "format"
+        glob = List(
+          "**/package.json",
+          "bun.lock",
+          "patches/**",
+          "scripts/generate-third-party-notices.ts",
+          "THIRD_PARTY_NOTICES.md",
+          "apps/site/public/THIRD_PARTY_NOTICES.txt"
+        )
+        check = "bun run notices:check"
+        fix = "node scripts/generate-third-party-notices.ts --stage"
+      }
     }
   }
   ["pre-push"] {

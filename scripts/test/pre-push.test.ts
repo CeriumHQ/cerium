@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { pushedRanges, pushesMain, withoutRepository } from "../pre-push.ts";
+import { pushedRanges, pushesMain, touchesThirdPartyNotices, withoutRepository } from "../pre-push.ts";
 
 const sha = (digit: string) => digit.repeat(40);
 
@@ -20,6 +20,21 @@ describe("pre-push", () => {
     expect(pushesMain(ranges)).toBe(true);
     expect(pushesMain([ranges[1]!])).toBe(false);
     expect(pushedRanges("")).toEqual([]);
+  });
+
+  it("spots changes that can regenerate third-party notices", () => {
+    for (const path of [
+      "package.json",
+      "apps/cli/package.json",
+      "bun.lock",
+      "patches/app-builder-lib@26.17.0.patch",
+      "scripts/generate-third-party-notices.ts",
+      "THIRD_PARTY_NOTICES.md",
+      "apps/site/public/THIRD_PARTY_NOTICES.txt",
+    ]) {
+      expect(touchesThirdPartyNotices([path])).toBe(true);
+    }
+    expect(touchesThirdPartyNotices(["apps/cli/src/main.ts", "docs/package.json.md"])).toBe(false);
   });
 
   it("runs the checks outside the repository git ran the hook for", () => {
