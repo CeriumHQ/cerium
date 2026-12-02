@@ -140,16 +140,22 @@ jobs:
           chmod +x "$RUNNER_TEMP/offline/curl"
           for target in $TARGETS; do
             # Each target gets its own install, since an install keeps an existing bootstrap runtime.
-            # Under arch -x86_64 the installer sees an x64 Mac and starts that archive through Rosetta.
+            # The x64 Mac archive runs as on an Intel Mac: under arch -x86_64, through Rosetta.
             arch=${target#*-}
-            export CERIUM_HOST_DIR="$RUNNER_TEMP/installed host $target"
+            emulate=()
             if [ "$RUNNER_OS" = macOS ] && [ "$arch" = x64 ] && [ "$(uname -m)" = arm64 ]; then
-              PATH="$RUNNER_TEMP/offline:$PATH" /usr/bin/arch -x86_64 sh apps/site/public/install.sh --version "$VERSION"
-            else
-              PATH="$RUNNER_TEMP/offline:$PATH" sh apps/site/public/install.sh --version "$VERSION"
+              emulate=(/usr/bin/arch -x86_64)
             fi
-            test "$("$HOME/.local/bin/cerium-host" --version)" = "$VERSION"
-            test "$("$CERIUM_HOST_DIR/runtime/bin/node" -p process.arch)" = "$arch"
+            export CERIUM_HOST_DIR="$RUNNER_TEMP/installed host $target"
+            "${emulate[@]}" env PATH="$RUNNER_TEMP/offline:$PATH" sh apps/site/public/install.sh --version "$VERSION"
+            reported=$("${emulate[@]}" "$HOME/.local/bin/cerium-host" --version) ||
+              { echo "::error::The installed $target host exited with $?"; exit 1; }
+            [ "$reported" = "$VERSION" ] ||
+              { echo "::error::The installed $target host reports '$reported', not $VERSION"; exit 1; }
+            runtime=$("${emulate[@]}" "$CERIUM_HOST_DIR/runtime/bin/node" -p process.arch) ||
+              { echo "::error::The installed $target runtime exited with $?"; exit 1; }
+            [ "$runtime" = "$arch" ] ||
+              { echo "::error::The installed $target runtime is $runtime, not $arch"; exit 1; }
           done
       - name: Install and start the Windows archive
         if: runner.os == 'Windows'
