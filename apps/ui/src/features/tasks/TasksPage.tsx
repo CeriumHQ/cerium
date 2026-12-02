@@ -2,15 +2,17 @@ import { Button } from "@base-ui/react/button";
 import { Checkbox } from "@base-ui/react/checkbox";
 import { useAtom } from "@effect/atom-react";
 import { ArrowUpRight, Check, FolderOpen, Plus, Text, Trash2, X } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 
 import { useCompact } from "../../app/compact.ts";
+import { Reveal } from "../../components/Reveal.tsx";
 import { Disclosure } from "../../components/ui/Disclosure.tsx";
 import { buttonClass } from "../../components/ui/Button.tsx";
 import { IconButton } from "../../components/ui/IconButton.tsx";
 import { InlineSelect } from "../../components/ui/InlineSelect.tsx";
 import { ScrollArea } from "../../components/ui/ScrollArea.tsx";
 import { Tooltip } from "../../components/ui/Tooltip.tsx";
+import { useArrivals, useChanged, useLingering } from "../../lib/motion.ts";
 import { shortAgo } from "../../lib/time.ts";
 import { useMinute } from "../../lib/useMinute.ts";
 import { ProjectPicker } from "../composer/ProjectPicker.tsx";
@@ -97,9 +99,20 @@ export function TaskList({
     setTitle("");
     if (handOff) onHandOff(task);
   };
-  const tick = (id: string, checked: boolean) => {
-    setStore((latest) => tickTask(latest, id, checked, Date.now()));
-  };
+  const { settling, tick } = useSettlingTicks((id, checked) =>
+    setStore((latest) => tickTask(latest, id, checked, Date.now())),
+  );
+  const row = (task: Task) => (
+    <TaskRow
+      task={task}
+      done={settling.get(task.id) ?? task.doneAt !== undefined}
+      selected={task.id === selected}
+      onSelect={() => onSelect(task.id)}
+      onTick={tick}
+      threads={threads}
+      onOpenThread={onOpenThread}
+    />
+  );
 
   return (
     <div className="mx-auto flex w-full max-w-[640px] flex-col px-6 pt-10 pb-12 max-md:px-3 max-md:pt-1">
@@ -166,38 +179,97 @@ export function TaskList({
         />
       </label>
 
-      <ul className="flex flex-col">
-        {open.map((task) => (
-          <TaskRow
-            key={task.id}
-            task={task}
-            selected={task.id === selected}
-            onSelect={() => onSelect(task.id)}
-            onTick={tick}
-            threads={threads}
-            onOpenThread={onOpenThread}
-          />
-        ))}
-      </ul>
+      {/* Another project's tasks are another list: they replace these rather than arrive. */}
+      <TaskRows key={String(project)} tasks={open} row={row} className="flex flex-col" />
 
-      {done.length > 0 ? (
-        <Disclosure summary="Done" hint={String(done.length)} className="mt-4 px-1">
-          <ul className="-mx-1 flex flex-col">
-            {done.map((task) => (
-              <TaskRow
-                key={task.id}
-                task={task}
-                selected={task.id === selected}
-                onSelect={() => onSelect(task.id)}
-                onTick={tick}
-                threads={threads}
-                onOpenThread={onOpenThread}
-              />
-            ))}
-          </ul>
-        </Disclosure>
-      ) : null}
+      <Reveal appear={false}>
+        {done.length > 0 ? (
+          <Disclosure summary="Done" hint={String(done.length)} className="mt-4 px-1">
+            <TaskRows tasks={done} row={row} className="-mx-1 flex flex-col" />
+          </Disclosure>
+        ) : null}
+      </Reveal>
     </div>
+  );
+}
+
+/** How long a ticked task stays where it was, ticked, before it moves to its new list. */
+const SETTLE_MS = 380;
+
+/**
+ * Ticks that wait a moment before they land: the check fills and the title is struck through where
+ * the task stands, then it leaves for the other list. Ticking it again meanwhile takes the tick back,
+ * and leaving the page lands any still waiting. Without motion, ticks land at once.
+ */
+function useSettlingTicks(land: (id: string, checked: boolean) => void) {
+  const [settling, setSettling] = useState<ReadonlyMap<string, boolean>>(new Map());
+  const timers = useRef(new Map<string, { readonly timer: number; readonly checked: boolean }>());
+  const landNow = useEffectEvent(land);
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      for (const [id, { timer, checked }] of pending) {
+        clearTimeout(timer);
+        landNow(id, checked);
+      }
+      pending.clear();
+    };
+  }, []);
+  const settle = (id: string, checked: boolean | undefined) =>
+    setSettling((current) => {
+      const next = new Map(current);
+      if (checked === undefined) next.delete(id);
+      else next.set(id, checked);
+      return next;
+    });
+  const tick = (id: string, checked: boolean) => {
+    const waiting = timers.current.get(id);
+    if (waiting !== undefined) {
+      clearTimeout(waiting.timer);
+      timers.current.delete(id);
+      settle(id, undefined);
+      return;
+    }
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      land(id, checked);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      timers.current.delete(id);
+      land(id, checked);
+      settle(id, undefined);
+    }, SETTLE_MS);
+    timers.current.set(id, { timer, checked });
+    settle(id, checked);
+  };
+  return { settling, tick };
+}
+
+/**
+ * A list of tasks whose rows fold in as they arrive and fold away as they leave, so the rest close
+ * the gap instead of jumping. The rows it first shows are simply there.
+ */
+function TaskRows({
+  tasks,
+  row,
+  className,
+}: {
+  tasks: ReadonlyArray<Task>;
+  row: (task: Task) => ReactNode;
+  className: string;
+}) {
+  const [rows, release] = useLingering(tasks, (task) => task.id);
+  const arrived = useArrivals(tasks.map((task) => task.id));
+  return (
+    <ul className={className}>
+      {rows.map(({ key, item, present }) => (
+        <li key={key}>
+          <Reveal appear={arrived(key)} onGone={() => release(key)}>
+            {present ? row(item) : null}
+          </Reveal>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -210,6 +282,7 @@ function TaskCheck({
   onTick: (done: boolean) => void;
   label: string;
 }) {
+  const ticked = useChanged(done);
   return (
     <Checkbox.Root
       checked={done}
@@ -219,7 +292,8 @@ function TaskCheck({
     >
       <span className="grid size-4 place-items-center rounded-full border-[1.5px] border-line-strong transition-colors group-hover:border-fg-tertiary group-focus-visible:border-fg-secondary group-data-checked:border-accent group-data-checked:bg-accent max-md:size-5">
         <Checkbox.Indicator className="text-accent-fg data-unchecked:hidden">
-          <Check size={10} strokeWidth={3} />
+          {/* A tick made here draws itself in; one that was already there is simply there. */}
+          <Check size={10} strokeWidth={3} className={ticked ? "draw-check" : undefined} />
         </Checkbox.Indicator>
       </span>
     </Checkbox.Root>
@@ -228,6 +302,7 @@ function TaskCheck({
 
 function TaskRow({
   task,
+  done,
   selected,
   onSelect,
   onTick,
@@ -235,13 +310,14 @@ function TaskRow({
   onOpenThread,
 }: {
   task: Task;
+  /** Ticked, including a tick still waiting to land. */
+  done: boolean;
   selected: boolean;
   onSelect: () => void;
   onTick: (id: string, done: boolean) => void;
 } & TaskThreadAccess) {
-  const done = task.doneAt !== undefined;
   return (
-    <li
+    <div
       className={`group/row flex min-h-10 items-center gap-1.5 rounded-lg pl-1.5 transition-colors max-md:min-h-12 ${
         selected ? "bg-surface-selected" : "hover:bg-surface-hover"
       }`}
@@ -270,7 +346,7 @@ function TaskRow({
         ) : null}
       </Button>
       <TaskThreadLinks task={task} threads={threads} onOpenThread={onOpenThread} />
-    </li>
+    </div>
   );
 }
 

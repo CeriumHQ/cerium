@@ -1,7 +1,7 @@
 import { Accordion } from "@base-ui/react/accordion";
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowUp, Check, ChevronDown, Minus, Plus, X, type LucideIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 
 import { dialogBackdropClass } from "../../components/ui/FormDialog.tsx";
 import { ScrollArea } from "../../components/ui/ScrollArea.tsx";
@@ -39,6 +39,8 @@ export function WhatsNew({
   const fresh = changes.filter((change) => unseen.has(change.id));
   const earlier = changes.filter((change) => !unseen.has(change.id));
   const [shown, setShown] = useState(EARLIER);
+  /** Where the rows "Show more" last brought in start: those rise into place as they come. */
+  const [grown, setGrown] = useState<number>();
   const named = version !== "dev" ? `Cerium ${version}` : undefined;
   const summary =
     fresh.length > 0
@@ -48,7 +50,11 @@ export function WhatsNew({
     <Dialog.Root
       open={open}
       onOpenChange={onOpenChange}
-      onOpenChangeComplete={(now) => now || setShown(EARLIER)}
+      onOpenChangeComplete={(now) => {
+        if (now) return;
+        setShown(EARLIER);
+        setGrown(undefined);
+      }}
     >
       <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdropClass} />
@@ -85,7 +91,11 @@ export function WhatsNew({
                     title={fresh.length > 0 ? "Earlier" : undefined}
                     changes={earlier.slice(0, shown)}
                     more={earlier.length - shown}
-                    onMore={() => setShown((count) => count + MORE)}
+                    grown={grown}
+                    onMore={() => {
+                      setGrown(shown);
+                      setShown((count) => count + MORE);
+                    }}
                   />
                 ) : null}
               </div>
@@ -102,20 +112,28 @@ function Section({
   changes,
   fresh = false,
   more = 0,
+  grown,
   onMore,
 }: {
   readonly title: string | undefined;
   readonly changes: ReadonlyArray<Change>;
   readonly fresh?: boolean;
   readonly more?: number;
+  /** The first of the rows "Show more" just brought in. */
+  readonly grown?: number | undefined;
   readonly onMore?: () => void;
 }) {
   return (
     <section className="flex flex-col">
       {title ? <h3 className="px-3 pb-1.5 text-meta font-medium text-fg-tertiary">{title}</h3> : null}
       <Accordion.Root multiple className="flex flex-col">
-        {changes.map((change) => (
-          <Row key={change.id} change={change} fresh={fresh} />
+        {changes.map((change, index) => (
+          <Row
+            key={change.id}
+            change={change}
+            fresh={fresh}
+            entrance={fresh ? { index } : grown !== undefined && index >= grown ? "arrive" : undefined}
+          />
         ))}
       </Accordion.Root>
       {more > 0 && onMore ? (
@@ -137,8 +155,30 @@ const CLAMPED = 120;
 const rowClass =
   "grid w-full grid-cols-[1rem_minmax(0,1fr)_0.875rem] items-start gap-x-3 rounded-lg px-3 py-2 text-left";
 
-function Row({ change, fresh }: { readonly change: Change; readonly fresh: boolean }) {
+/**
+ * How a row comes in: what's new rises into place in turn as the panel opens, after the panel itself;
+ * rows "Show more" brings rise together; the rest are simply there.
+ */
+type Entrance = { readonly index: number } | "arrive" | undefined;
+
+const entranceOf = (entrance: Entrance) =>
+  entrance === undefined
+    ? {}
+    : entrance === "arrive"
+      ? { className: "arrive" }
+      : { className: "rise-in", style: { "--i": entrance.index } as CSSProperties };
+
+function Row({
+  change,
+  fresh,
+  entrance,
+}: {
+  readonly change: Change;
+  readonly fresh: boolean;
+  readonly entrance: Entrance;
+}) {
   const { icon: Icon, label } = KINDS[change.kind];
+  const { className: enters = "", style } = entranceOf(entrance);
   const mark = (
     <span className={`flex h-5 items-center ${fresh ? "text-accent-text" : "text-fg-tertiary"}`}>
       <Icon size={14} strokeWidth={2} aria-hidden="true" />
@@ -148,7 +188,7 @@ function Row({ change, fresh }: { readonly change: Change; readonly fresh: boole
   // A headline past two lines folds too, so a long one without detail doesn't run on either.
   if (change.detail === undefined && change.headline.length <= CLAMPED) {
     return (
-      <div className={`${rowClass} text-body leading-5 text-fg-primary`}>
+      <div style={style} className={`${rowClass} ${enters} text-body leading-5 text-fg-primary`}>
         {mark}
         <span>
           <Inline text={change.headline} />
@@ -157,7 +197,7 @@ function Row({ change, fresh }: { readonly change: Change; readonly fresh: boole
     );
   }
   return (
-    <Accordion.Item>
+    <Accordion.Item style={style} className={enters}>
       <Accordion.Header className="m-0">
         <Accordion.Trigger
           className={`group ${rowClass} text-body leading-5 text-fg-primary transition-colors hover:bg-surface-hover data-panel-open:bg-surface-hover`}
