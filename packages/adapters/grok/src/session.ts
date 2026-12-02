@@ -23,8 +23,16 @@ import { PROVIDER, failure } from "./manifest.ts";
 import { makeGrokTasks } from "./tasks.ts";
 import { grokTranslator, toolName } from "./translate.ts";
 
-const READ_TOOLS = ["read_file", "list_dir", "grep"];
-const CODING_TOOLS = ["run_terminal_cmd", "run_terminal_command", "search_replace", "write", "todo_write"];
+const PROFILE_READ_TOOLS = ["read_file", "list_dir", "grep"];
+const READ_TOOLS = [...PROFILE_READ_TOOLS, "get_task_output"];
+const CODING_TOOLS = [
+  "run_terminal_cmd",
+  "run_terminal_command",
+  "search_replace",
+  "write",
+  "todo_write",
+  "kill_task",
+];
 const HOOK_ID = "cerium-pre-tool-use";
 /** Grok waits 300 seconds for the hook; an unanswered approval is denied before then. */
 const APPROVAL_TIMEOUT = "240 seconds";
@@ -66,13 +74,15 @@ export const startGrokSession = Effect.fn("GrokAdapter.startSession")(function* 
 
   // ACP ignores several tool-filtering flags from the interactive CLI. Curate the actual session
   // profile so the model never receives native agent, workflow, question or planning tools.
-  const tools: unknown[] = READ_TOOLS.map((name) => ({ id: `GrokBuild:${name}` }));
+  const tools: unknown[] = PROFILE_READ_TOOLS.map((name) => ({ id: `GrokBuild:${name}` }));
   if (mcpServers.length > 0 || (!readOnly && options.includeUserMcpServers)) {
     tools.push({ id: "GrokBuild:search_tool" }, { id: "GrokBuild:use_tool" });
   }
   if (!readOnly) {
     tools.push(
       { id: "GrokBuild:run_terminal_cmd", params: { enabled_background: true } },
+      { id: "GrokBuild:get_task_output" },
+      { id: "GrokBuild:kill_task" },
       { id: "GrokBuild:search_replace" },
       { id: "OpenCode:write" },
       { id: "GrokBuild:todo_write" },

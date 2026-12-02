@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
 
-// An ACP peer shaped like the installed Grok 1.0.70. It asserts the client contract before replying.
+// An ACP peer shaped like the installed Grok 1.0.97. It asserts the client contract before replying.
 if (process.argv.includes("--version")) {
-  console.log("grok 1.0.70 (fixture) [stable]");
+  console.log("grok 1.0.97 (fixture) [stable]");
   process.exit(0);
 }
 const args = process.argv.slice(2);
@@ -149,9 +149,11 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
       assert.equal(params._meta.autoMode, false);
       assert.equal(params._meta["x.ai/restore_code"], false);
       assert.equal(params._meta.agentProfile.injectDefaultTools, false);
-      assert(!params._meta.agentProfile.toolConfig.tools.some(({ id }) => id.includes("task")));
+      const tools = params._meta.agentProfile.toolConfig.tools.map(({ id }) => id);
+      assert.equal(tools.includes("GrokBuild:get_task_output"), !resumed);
+      assert.equal(tools.includes("GrokBuild:kill_task"), !resumed);
       assert.equal(
-        params._meta.agentProfile.toolConfig.tools.some(({ id }) => id.includes("run_terminal")),
+        tools.some((id) => id.includes("run_terminal")),
         !resumed,
       );
       assert.equal(process.env.GROK_SANDBOX, resumed ? "read-only" : "workspace");
