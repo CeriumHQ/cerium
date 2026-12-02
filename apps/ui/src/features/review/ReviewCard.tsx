@@ -3,11 +3,13 @@ import type { ThreadId } from "@cerium/protocol";
 import type { ReviewFinding, ReviewRecord, ReviewTarget } from "@cerium/rpc";
 import { useAtomSet } from "@effect/atom-react";
 import { ChevronRight, Glasses, LoaderCircle, Send, Undo2, X } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 
 import { resolveReviewFinding, stopReview } from "../../backend/reviews.ts";
 import { ProviderLogo } from "../../components/ProviderLogo.tsx";
+import { Reveal } from "../../components/Reveal.tsx";
 import { Tooltip } from "../../components/ui/Tooltip.tsx";
+import { useChanged, useLingering } from "../../lib/motion.ts";
 import { useMessageBox } from "../composer/messageBox.ts";
 import { useModelLabel, useThreadReviews } from "./hooks.ts";
 import {
@@ -160,7 +162,7 @@ function Snippet({ finding }: { finding: ReviewFinding }) {
 function FindingRow({ placed, actions }: { placed: PlacedFinding; actions: FindingActions }) {
   const { finding } = placed;
   return (
-    <li className="flex gap-2.5 border-t border-line-subtle px-3 py-2.5 first:border-t-0">
+    <div className="flex gap-2.5 border-t border-line-subtle px-3 py-2.5 group-first/finding:border-t-0">
       <SeverityDot severity={finding.severity} />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex min-w-0 flex-col">
@@ -181,7 +183,7 @@ function FindingRow({ placed, actions }: { placed: PlacedFinding; actions: Findi
           <FindingButtons placed={placed} actions={actions} />
         </div>
       </div>
-    </li>
+    </div>
   );
 }
 
@@ -241,14 +243,10 @@ export function ReviewCard({
   const actions = useFindingActions(threadId);
   const labelOf = useModelLabel();
   const stop = useAtomSet(stopReview, { mode: "promise" });
-  const [showResolved, setShowResolved] = useState(false);
   if (review === undefined) return null;
 
   const who = reviewerName(review.reviewer, labelOf, true);
   const open = review.findings.filter((finding) => finding.state === "open");
-  const sent = review.findings.filter((finding) => finding.state === "sent").length;
-  const dismissed = review.findings.filter((finding) => finding.state === "dismissed");
-  const resolved = review.findings.filter((finding) => finding.state !== "open");
   const place = (finding: ReviewFinding): PlacedFinding => ({ review, finding });
 
   const status =
@@ -305,69 +303,155 @@ export function ReviewCard({
           {review.message}
         </p>
       ) : null}
-      {review.summary === undefined || review.state !== "done" ? null : (
-        <p className="border-t border-line-subtle px-3 py-2 text-meta leading-relaxed text-fg-secondary">
-          <Prose text={review.summary} />
-        </p>
-      )}
-      {open.length === 0 ? null : (
-        <ul className="border-t border-line-subtle">
-          {open.map((finding) => (
-            <FindingRow key={finding.id} placed={place(finding)} actions={actions} />
-          ))}
-        </ul>
-      )}
-      {resolved.length === 0 ? null : (
-        <div className="border-t border-line-subtle">
-          <Button
-            onClick={() => setShowResolved(!showResolved)}
-            aria-expanded={showResolved}
-            className="flex h-8 w-full cursor-default items-center gap-1 px-3 text-left text-meta text-fg-tertiary outline-none hover:bg-surface-hover hover:text-fg-secondary focus-visible:bg-surface-hover"
-          >
-            <ChevronRight
-              size={12}
-              strokeWidth={2}
-              aria-hidden
-              className={`shrink-0 transition-transform duration-150 ${showResolved ? "rotate-90" : ""}`}
-            />
-            {[
-              sent > 0 ? `${sent} sent` : undefined,
-              dismissed.length > 0 ? `${dismissed.length} dismissed` : undefined,
-            ]
-              .filter((part) => part !== undefined)
-              .join(" · ")}
-          </Button>
-          {showResolved ? (
-            <ul>
-              {resolved.map((finding) => (
-                <li key={finding.id} className="flex items-center gap-2.5 py-1 pr-1.5 pl-3">
-                  <SeverityDot severity={finding.severity} centred />
-                  <span className="min-w-0 flex-1 truncate text-meta text-fg-tertiary" title={finding.title}>
-                    {finding.title}
-                  </span>
-                  <span className="shrink-0 text-caption text-fg-tertiary">
-                    {finding.state === "sent" ? "Sent" : "Dismissed"}
-                  </span>
-                  <Tooltip label="Show it again with the open findings">
-                    <Button
-                      onClick={() => actions.reopen(place(finding))}
-                      aria-label="Reopen"
-                      className={action}
-                    >
-                      <Undo2 size={12} strokeWidth={1.75} />
-                    </Button>
-                  </Tooltip>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      )}
-      {review.state === "done" && review.findings.length === 0 && review.summary === undefined ? (
+      <ReviewBody key={review.id} review={review} actions={actions} />
+    </section>
+  );
+}
+
+/** Where the second and later findings of a review just done come in, each a beat after the last. */
+const FINDING_AT_MS = 120;
+const FINDING_STEP_MS = 50;
+/** Findings past this many come in with the last of them, so a long review isn't kept waiting. */
+const FINDING_STEPS = 3;
+
+/**
+ * A review's summary and findings. When the review finishes in view, the summary writes itself out
+ * and the findings unroll under it one after another; when it was done already, they're simply there.
+ * A finding sent or dismissed folds away as the rest close up, and one brought back folds in again.
+ */
+function ReviewBody({ review, actions }: { review: ReviewRecord; actions: FindingActions }) {
+  const [showResolved, setShowResolved] = useState(false);
+  const done = review.state === "done";
+  const landed = useChanged(done) && done;
+  // Kept the same while the findings are, so the lists below only move when they change.
+  const open = useMemo(
+    () => review.findings.filter((finding) => finding.state === "open"),
+    [review.findings],
+  );
+  const resolved = useMemo(
+    () => review.findings.filter((finding) => finding.state !== "open"),
+    [review.findings],
+  );
+  const sent = resolved.filter((finding) => finding.state === "sent").length;
+  const dismissed = resolved.length - sent;
+  const [openRows, releaseOpen] = useLingering(open, (finding) => finding.id);
+  const [resolvedRows, releaseResolved] = useLingering(resolved, (finding) => finding.id);
+  // The findings the review came with, all at once as it finished: those unroll in turn, or are simply
+  // there if it was done already. One that leaves and comes back folds in like any arrival.
+  const [came, setCame] = useState<ReadonlySet<string>>(() => new Set(open.map((finding) => finding.id)));
+  const [wasDone, setWasDone] = useState(done);
+  if (done !== wasDone) {
+    setWasDone(done);
+    if (done) setCame(new Set(open.map((finding) => finding.id)));
+  }
+  const release = (key: string) => {
+    releaseOpen(key);
+    setCame((current) => new Set([...current].filter((id) => id !== key)));
+  };
+  const unrolling = landed ? openRows.filter(({ key }) => came.has(key)).map(({ key }) => key) : [];
+  const place = (finding: ReviewFinding): PlacedFinding => ({ review, finding });
+  return (
+    <>
+      {/* The card grows to take what the review landed with as it writes in. */}
+      <Reveal appear={false}>
+        {done && (review.summary !== undefined || openRows.length > 0) ? (
+          <div>
+            {review.summary === undefined ? null : (
+              <p className="border-t border-line-subtle px-3 py-2 text-meta leading-relaxed text-fg-secondary">
+                <span className={`block ${landed ? "write-in" : ""}`}>
+                  <Prose text={review.summary} />
+                </span>
+              </p>
+            )}
+            {openRows.length === 0 ? null : (
+              <ul className="border-t border-line-subtle">
+                {openRows.map(({ key, item: finding, present }) => {
+                  const turn = unrolling.indexOf(key);
+                  const unrolls = turn !== -1;
+                  const at =
+                    (review.summary === undefined ? 0 : FINDING_AT_MS) +
+                    Math.min(turn, FINDING_STEPS) * FINDING_STEP_MS;
+                  return (
+                    <li key={key} className="group/finding">
+                      <Reveal appear={!came.has(key)} onGone={() => release(key)}>
+                        {present ? (
+                          <div
+                            style={unrolls ? ({ "--write-delay": `${at}ms` } as CSSProperties) : undefined}
+                            className={unrolls ? "unroll step-entrance" : undefined}
+                          >
+                            <FindingRow placed={place(finding)} actions={actions} />
+                          </div>
+                        ) : null}
+                      </Reveal>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        ) : null}
+      </Reveal>
+      <Reveal appear={false}>
+        {resolved.length === 0 ? null : (
+          <div className="border-t border-line-subtle">
+            <Button
+              onClick={() => setShowResolved(!showResolved)}
+              aria-expanded={showResolved}
+              className="flex h-8 w-full cursor-default items-center gap-1 px-3 text-left text-meta text-fg-tertiary outline-none hover:bg-surface-hover hover:text-fg-secondary focus-visible:bg-surface-hover"
+            >
+              <ChevronRight
+                size={12}
+                strokeWidth={2}
+                aria-hidden
+                className={`shrink-0 transition-transform duration-150 ${showResolved ? "rotate-90" : ""}`}
+              />
+              {[sent > 0 ? `${sent} sent` : undefined, dismissed > 0 ? `${dismissed} dismissed` : undefined]
+                .filter((part) => part !== undefined)
+                .join(" · ")}
+            </Button>
+            <Reveal>
+              {showResolved ? (
+                <ul>
+                  {resolvedRows.map(({ key, item: finding, present }) => (
+                    <li key={key}>
+                      <Reveal onGone={() => releaseResolved(key)}>
+                        {present ? (
+                          <div className="flex items-center gap-2.5 py-1 pr-1.5 pl-3">
+                            <SeverityDot severity={finding.severity} centred />
+                            <span
+                              className="min-w-0 flex-1 truncate text-meta text-fg-tertiary"
+                              title={finding.title}
+                            >
+                              {finding.title}
+                            </span>
+                            <span className="shrink-0 text-caption text-fg-tertiary">
+                              {finding.state === "sent" ? "Sent" : "Dismissed"}
+                            </span>
+                            <Tooltip label="Show it again with the open findings">
+                              <Button
+                                onClick={() => actions.reopen(place(finding))}
+                                aria-label="Reopen"
+                                className={action}
+                              >
+                                <Undo2 size={12} strokeWidth={1.75} />
+                              </Button>
+                            </Tooltip>
+                          </div>
+                        ) : null}
+                      </Reveal>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </Reveal>
+          </div>
+        )}
+      </Reveal>
+      {done && review.findings.length === 0 && review.summary === undefined ? (
         <p className="border-t border-line-subtle px-3 py-2 text-meta text-fg-tertiary">
           Nothing to flag in {plural(review.files.length, "file")}.
         </p>
       ) : null}
-    </section>
+    </>
   );
 }

@@ -145,7 +145,10 @@ describe.skipIf(executable === undefined)("command palette and linked tasks in t
           expect(
             await page.evaluate("document.querySelector('section[aria-label=\"Linked tasks\"] li')"),
           ).toBeNull();
-          expect(await page.evaluate("document.querySelector('[aria-label=\"Linked threads\"]')")).toBeNull();
+          // The task ticked done folds out of the open list before it's gone.
+          await expect
+            .poll(() => page.evaluate("document.querySelector('[aria-label=\"Linked threads\"]') === null"))
+            .toBe(true);
 
           await activate(page, "#message button");
           expect(

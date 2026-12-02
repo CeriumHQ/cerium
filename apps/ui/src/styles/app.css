@@ -293,6 +293,13 @@ html[data-target="web"] :is(button, [role="button"], [role="treeitem"], a) {
   }
 }
 
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
 @keyframes fade-in {
   from {
     opacity: 0;
@@ -490,6 +497,15 @@ html:active-view-transition-type(launch)::view-transition-new(root) {
     .arrive[data-from-box] {
       translate: 0 18px;
     }
+  }
+
+  /*
+   * One of a few rows that rise into place in turn as their panel opens, such as what's new after an
+   * update. `--i` is its place; past the seventh they come with the seventh, so a long list isn't
+   * kept waiting, and the first waits for the panel to scale in.
+   */
+  .rise-in {
+    animation: rise-in 320ms var(--ease-out-soft) calc(120ms + min(var(--i, 0), 6) * 40ms) both;
   }
 
   /*
