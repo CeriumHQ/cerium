@@ -61,6 +61,7 @@ jobs:
       web: ${{ steps.changes.outputs.web }}
       cli: ${{ steps.changes.outputs.cli }}
       cli_all: ${{ steps.changes.outputs.cli_all }}
+      cli_macos: ${{ steps.changes.outputs.cli_macos }}
       package_linux: ${{ steps.changes.outputs.package_linux }}
       package_windows: ${{ steps.changes.outputs.package_windows }}
       package_macos: ${{ steps.changes.outputs.package_macos }}
@@ -237,11 +238,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Main-bound PRs run the Mac test suite before merging. Main also smoke-tests the shipped Mac app.
+  # Main-bound PRs run the Mac test suite before merging. When the Mac app is packaged too, its job
+  # runs these tests instead, so a run waits for one scarce macOS runner rather than two.
   test-macos:
     name: Test (macOS)
     needs: plan
-    if: ${{ needs.plan.outputs.test_macos == 'true' }}
+    if: ${{ needs.plan.outputs.test_macos == 'true' && needs.plan.outputs.package_macos != 'true' }}
     runs-on: macos-15
     timeout-minutes: 20
     steps:
@@ -305,6 +307,7 @@ jobs:
       version: ${{ needs.plan.outputs.version }}
       keep: ${{ needs.plan.outputs.release != '' }}
       all-targets: ${{ needs.plan.outputs.cli_all == 'true' }}
+      macos: ${{ needs.plan.outputs.cli_macos == 'true' }}
 
   # The merge queue smoke-tests every shipped package on its native runner.
   package-linux:
@@ -361,12 +364,14 @@ jobs:
           # Only published nightlies report crashes; check-only packages only verify packaging.
           sentry-dsn: ${{ needs.plan.outputs.release != '' && vars.SENTRY_DSN || '' }}
 
+  # Also runs the Mac tests when the plan has them, so the two share one macOS runner. Packaging
+  # still runs when a test fails, as it did in its own job.
   package-macos:
     name: Package (macOS Arm64)
     needs: plan
     if: ${{ needs.plan.outputs.package_macos == 'true' }}
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: write
       id-token: write
@@ -375,10 +380,36 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - id: setup
+        uses: ./.github/actions/setup
         with:
-          filter: "!@cerium/relay !@cerium/site"
-      - uses: ./.github/actions/package
+          # The tests need the whole workspace; packaging alone leaves out the relay and site.
+          filter: ${{ needs.plan.outputs.test_macos != 'true' && '!@cerium/relay !@cerium/site' || '' }}
+      - id: test
+        name: Test
+        if: needs.plan.outputs.test_macos == 'true'
+        run: node scripts/ci-tests.ts
+        env:
+          TEST_FILTERS: ${{ needs.plan.outputs.tests }}
+          CERIUM_BROWSER_LOGS: ${{ runner.temp }}/browser-logs
+      - name: Save verified per-file timings
+        if: needs.plan.outputs.test_macos == 'true' && needs.plan.outputs.tests == '[]'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-file-times-${{ runner.os }}
+          path: ${{ runner.temp }}/test-file-times.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Keep the browser's logs
+        if: ${{ failure() && steps.test.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-logs-macOS
+          path: ${{ runner.temp }}/browser-logs
+          if-no-files-found: ignore
+          retention-days: 7
+      - if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        uses: ./.github/actions/package
         with:
           version: ${{ needs.plan.outputs.version }}
           release: ${{ needs.plan.outputs.release }}
@@ -429,7 +460,7 @@ jobs:
               elif . == "typecheck" then result($plan.typecheck)
               elif . == "test-linux" then result($plan.test_linux)
               elif . == "test-windows" then result($plan.test_windows)
-              elif . == "test-macos" then result($plan.test_macos)
+              elif . == "test-macos" then result(if $plan.package_macos == "true" then "false" else $plan.test_macos end)
               elif . == "web" then result($plan.web_job)
               elif . == "package-cli" then result($plan.cli)
               elif . == "package-linux" then result($plan.package_linux)
@@ -437,7 +468,8 @@ jobs:
               elif . == "package-macos" then result($plan.package_macos)
               else "success" end;
             ([$plan.lint_workflows, $plan.typecheck, $plan.test_linux, $plan.test_windows, $plan.test_macos,
-              $plan.web_job, $plan.cli, $plan.cli_all, $plan.package_linux, $plan.package_windows, $plan.package_macos]
+              $plan.web_job, $plan.cli, $plan.cli_all, $plan.cli_macos, $plan.package_linux, $plan.package_windows,
+              $plan.package_macos]
               | all(flag)) and
             ($plan.web == "full" or $plan.web == "site") and
             $plan.deploy == "none" and

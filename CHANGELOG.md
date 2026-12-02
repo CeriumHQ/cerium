@@ -6,6 +6,8 @@ All notable changes to Cerium are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-02
+
 ### Added
 
 - Teams: named sets of roles you define, each mapped to a model with its own effort and speed (for example Planning → Fable 5.2, Design → Opus 5.5, Prose/Copywriting → Gemini 4 Neon, Final Review → GPT 6.2 Astra). Build them in **Settings → Teams**, choose which role leads and which only read, then pick a team from the **Teams** tab in the model menu. The message starts one thread on one checkout, led by the lead role, which is briefed on every role and hands each one its part. Specialists start without asking, at the effort you set, and build on each other's changes; read-only roles review the checkout before the lead reports back. Agents are named by their role in the transcript and the Agents panel, roles not started yet wait there, and the message box shows the team with a breakdown on hover. A team whose harness can't run, or whose model is no longer offered, says so instead of starting.

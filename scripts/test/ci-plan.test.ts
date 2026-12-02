@@ -317,6 +317,32 @@ describe("job planning", () => {
     expect(linux).toMatchObject({ packageLinux: true, packageWindows: false, packageMacos: false });
   });
 
+  it("leaves macOS to the PR and nightly on a push to main", () => {
+    const push = planJobs({
+      event: "push",
+      changes: changes("apps/desktop/src/macUpdates.ts", "apps/cli/scripts/package.ts"),
+      sinceDeployment: [],
+    });
+    expect(push).toMatchObject({
+      testMacos: false,
+      cli: true,
+      cliAll: true,
+      cliMacos: false,
+      packageMacos: false,
+    });
+    const pr = planJobs({
+      event: "pull_request",
+      baseRef: "main",
+      changes: changes("apps/desktop/src/macUpdates.ts", "apps/cli/scripts/package.ts"),
+    });
+    expect(pr).toMatchObject({ testMacos: true, cliAll: true, cliMacos: true, packageMacos: true });
+    expect(planJobs({ event: "schedule", publish: true })).toMatchObject({
+      testMacos: true,
+      cliMacos: true,
+      packageMacos: true,
+    });
+  });
+
   it("runs a relay-only change on Linux only since Worker tests are platform-independent", () => {
     const plan = planJobs({ event: "merge_group", changes: changes("apps/relay/src/index.ts") });
     expect(plan).toMatchObject({
