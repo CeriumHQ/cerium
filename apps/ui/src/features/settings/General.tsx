@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 import { WEB } from "../../backend/target.ts";
 import { RemoteUpdateSection } from "./RemoteUpdateSettings.tsx";
 import { accountAtom } from "../../backend/atoms.ts";
-import { machineAtom, type DrivenMachine } from "../../backend/machine.ts";
+import { machineAtom } from "../../backend/machine.ts";
 import {
   onMac,
   onWindows,
@@ -78,9 +78,6 @@ export function GeneralSettings() {
     void bridge?.crashReports?.().then(setCrashReports, () => undefined);
   }, [bridge]);
 
-  if (WEB) return <WebGeneralSettings machine={machine} />;
-  const openChromiumNotices = bridge?.openChromiumNotices;
-  const openThirdPartyNotices = bridge?.openThirdPartyNotices;
   const startup = account?._tag === "SignedIn" && bridge?.startAtLogin !== undefined;
   const awake = account?._tag === "SignedIn" && bridge?.keepAwake !== undefined;
   const hasEditor = local && bridge?.editors !== undefined;
@@ -88,15 +85,16 @@ export function GeneralSettings() {
   const hasSystem = startup || awake || hasEditor || hasCli;
   const hasCrashReports = crashReports?.available === true;
   const hasData = local || hasCrashReports;
-  const showUpdates = machine !== undefined || bridge?.updates !== undefined;
 
   return (
     <SettingsPage
       title="General"
       action={
-        <Button onClick={() => openWelcome(true)} className={buttonClass({ tone: "quiet", size: "sm" })}>
-          Welcome tour
-        </Button>
+        WEB ? undefined : (
+          <Button onClick={() => openWelcome(true)} className={buttonClass({ tone: "quiet", size: "sm" })}>
+            Welcome tour
+          </Button>
+        )
       }
     >
       {hasSystem ? (
@@ -117,32 +115,40 @@ export function GeneralSettings() {
           </SettingsList>
         </SettingsSection>
       ) : null}
-      {showUpdates ? (
-        machine ? (
-          <RemoteUpdateSection key={machine.id} machine={machine} />
-        ) : (
-          <LocalUpdatesSection />
-        )
+      {!hasSystem && !hasData ? (
+        <SettingsNote>
+          {machine
+            ? `Startup, editor, and storage settings apply on ${machine.name}'s own desktop window.`
+            : "No general settings on this window."}
+        </SettingsNote>
       ) : null}
-      <AboutSection openChromiumNotices={openChromiumNotices} openThirdPartyNotices={openThirdPartyNotices} />
     </SettingsPage>
   );
 }
 
-/**
- * The browser's General: updates for the connected computer and Cerium's About links.
- */
-function WebGeneralSettings({ machine }: { readonly machine: DrivenMachine | undefined }) {
+/** Version, updater (local or remote machine), and legal / repository links. */
+export function AboutSettings() {
+  const machine = useAtomValue(machineAtom);
+  const bridge = shellBridge();
+  const openChromiumNotices = WEB ? undefined : bridge?.openChromiumNotices;
+  const openThirdPartyNotices = WEB ? undefined : bridge?.openThirdPartyNotices;
+
   return (
-    <SettingsPage title="General">
+    <SettingsPage title="Updates & about" description="Version, release channel, updates, and legal notices.">
       {machine ? (
         <RemoteUpdateSection key={machine.id} machine={machine} />
-      ) : (
+      ) : WEB ? (
         <SettingsSection id="updates" title="Updates">
           <SettingsNote>Connect to a computer to check for updates.</SettingsNote>
         </SettingsSection>
+      ) : bridge?.updates !== undefined ? (
+        <LocalUpdatesSection />
+      ) : (
+        <SettingsSection id="updates" title="Updates">
+          <SettingsNote>Updates are managed in the desktop app.</SettingsNote>
+        </SettingsSection>
       )}
-      <AboutSection />
+      <AboutSection openChromiumNotices={openChromiumNotices} openThirdPartyNotices={openThirdPartyNotices} />
     </SettingsPage>
   );
 }

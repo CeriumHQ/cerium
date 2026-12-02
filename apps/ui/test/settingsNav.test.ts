@@ -7,6 +7,7 @@ describe("settings navigation and search index", () => {
     const ids = settingsPages.map((page) => page.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toContain("general");
+    expect(ids).toContain("about");
     expect(ids).toContain("capabilities");
     expect(ids).toContain("projects");
     expect(ids).toContain("usage");
@@ -24,6 +25,14 @@ describe("settings navigation and search index", () => {
       expect(pageIds.has(entry.category)).toBe(true);
     }
 
+    expect(byName.get("Check for updates")).toMatchObject({
+      category: "about",
+      anchor: "updates",
+    });
+    expect(byName.get("Privacy policy")).toMatchObject({
+      category: "about",
+      anchor: "privacy-policy",
+    });
     expect(byName.get("When a limit runs out")).toMatchObject({
       category: "usage",
       tab: "limits",

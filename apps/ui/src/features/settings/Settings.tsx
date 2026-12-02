@@ -10,7 +10,7 @@ import { AccountSettings } from "./Account.tsx";
 import { ThreadSettings } from "./Agents.tsx";
 import { AppearanceSettings } from "./Appearance.tsx";
 import { CapabilitiesSettings } from "./Capabilities.tsx";
-import { GeneralSettings } from "./General.tsx";
+import { AboutSettings, GeneralSettings } from "./General.tsx";
 import { settingsGlyphs, type GlyphProps } from "./glyphs.tsx";
 import { HarnessSettings } from "./Harnesses.tsx";
 import { IntegrationsSettings } from "./Integrations.tsx";
@@ -27,6 +27,7 @@ export type SettingsCategory =
   | "appearance"
   | "notifications"
   | "input"
+  | "about"
   | "threads"
   | "capabilities"
   | "teams"
@@ -65,12 +66,7 @@ const groups: ReadonlyArray<{ readonly label: string; readonly pages: ReadonlyAr
   {
     label: "App",
     pages: [
-      ...page(
-        "general",
-        "General",
-        WEB ? "Updates and about" : "System, storage, updates",
-        settingsGlyphs.general,
-      ),
+      ...page("general", "General", "System, storage and privacy", settingsGlyphs.general, desktop),
       ...page("appearance", "Appearance", "Theme, mode and display", settingsGlyphs.appearance),
       ...page(
         "notifications",
@@ -85,6 +81,7 @@ const groups: ReadonlyArray<{ readonly label: string; readonly pages: ReadonlyAr
         DICTATION ? "Composer, dictation and shortcuts" : "Composer and shortcuts",
         settingsGlyphs.input,
       ),
+      ...page("about", "Updates & about", "Version, channel and notices", settingsGlyphs.updates),
     ],
   },
   {
@@ -188,40 +185,41 @@ const rawIndex: ReadonlyArray<SettingIndexEntry> = [
     keywords: "privacy telemetry diagnostics",
     desktopOnly: true,
   },
-  { name: "Check for updates", category: "general", anchor: "updates", keywords: "version release" },
+  { name: "Welcome tour", category: "general", keywords: "onboarding guide", desktopOnly: true },
+  // Updates & about
+  { name: "Check for updates", category: "about", anchor: "updates", keywords: "version release" },
   {
     name: "Update channel",
-    category: "general",
+    category: "about",
     anchor: "update-channel",
     keywords: "stable nightly beta",
     desktopOnly: true,
   },
   {
     name: "Download automatically",
-    category: "general",
+    category: "about",
     anchor: "auto-download",
     keywords: "updates background",
     desktopOnly: true,
   },
   {
     name: "What's new",
-    category: "general",
+    category: "about",
     anchor: "updates",
     keywords: "changelog releases",
     desktopOnly: true,
   },
-  { name: "Welcome tour", category: "general", keywords: "onboarding guide", desktopOnly: true },
   {
     name: "GitHub repository",
-    category: "general",
+    category: "about",
     anchor: "github-repo",
     keywords: "source code issues about",
   },
-  { name: "Privacy policy", category: "general", anchor: "privacy-policy", keywords: "about legal" },
-  { name: "Terms of Service", category: "general", anchor: "terms", keywords: "about legal" },
+  { name: "Privacy policy", category: "about", anchor: "privacy-policy", keywords: "about legal" },
+  { name: "Terms of Service", category: "about", anchor: "terms", keywords: "about legal" },
   {
     name: "Third-party notices",
-    category: "general",
+    category: "about",
     anchor: "third-party-notices",
     keywords: "licenses open source chromium about",
   },
@@ -790,6 +788,8 @@ function SettingsContent({
       return <NotificationSettings />;
     case "input":
       return <InputSettings />;
+    case "about":
+      return <AboutSettings />;
     case "threads":
       return <ThreadSettings harnesses={harnesses} {...open("harnesses")} />;
     case "capabilities":
