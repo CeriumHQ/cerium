@@ -1,9 +1,13 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import type { AgentId, Team } from "@cerium/protocol";
 import { makeFakeAdapter } from "@cerium/harness/testing";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 
-import { Orchestrator } from "../src/index.ts";
+import { Orchestrator, UserSettings } from "../src/index.ts";
 import { recordEvents, testLayer } from "./fakes.ts";
 
 const team: Team = {
@@ -45,6 +49,7 @@ describe("Teams", () => {
       assert.include(prompt, "as **Planning** (Owns the plan)");
       assert.include(prompt, "- **Design** (provider: claude, model: sonnet, effort: medium, speed: fast)");
       assert.include(prompt, "never pass `worktree: true`");
+      assert.include(prompt, "work in a specialist's category goes to that specialist");
       assert.include(prompt, "have **Final Review** review the shared checkout");
     }).pipe(Effect.provide(testLayer([claude.adapter])), Effect.scoped);
   });
@@ -105,5 +110,65 @@ describe("Teams", () => {
       });
       assert.strictEqual(outcome._tag, "PendingApproval");
     }).pipe(Effect.provide(testLayer([claude.adapter])), Effect.scoped);
+  });
+
+  it.live("runs a role at the effort the user set, over the one its lead asks for", () => {
+    const claude = makeFakeAdapter("claude");
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator;
+      const { lead } = yield* startTeamThread;
+      const outcome = yield* orchestrator.spawn(lead.id, {
+        role: "Design",
+        model: "sonnet",
+        effort: "max",
+        prompt: "Lay out the page",
+      });
+      assert.strictEqual(outcome._tag, "Spawned");
+      const designer = yield* orchestrator.agent(
+        outcome._tag === "Spawned" ? outcome.agentId : ("" as AgentId),
+      );
+      assert.strictEqual(designer.effort, "medium");
+    }).pipe(Effect.provide(testLayer([claude.adapter])), Effect.scoped);
+  });
+
+  it.live("asks again for a role whose harness the user has since turned off", () => {
+    const claude = makeFakeAdapter("claude");
+    const codex = makeFakeAdapter("codex");
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator;
+      const { lead } = yield* startTeamThread;
+      yield* (yield* UserSettings).update({ disabledProviders: ["codex"] });
+      const outcome = yield* orchestrator.spawn(lead.id, {
+        role: "Final Review",
+        provider: "codex",
+        model: "gpt-6-astra",
+        prompt: "Review the checkout",
+      });
+      assert.strictEqual(outcome._tag, "PendingApproval");
+    }).pipe(Effect.provide(testLayer([claude.adapter, codex.adapter])), Effect.scoped);
+  });
+
+  it.live("keeps a thread's team across a restart", () => {
+    const database = join(mkdtempSync(join(tmpdir(), "cerium-team-")), "cerium.db");
+    const layer = () => testLayer([makeFakeAdapter("claude").adapter], { database });
+    return Effect.gen(function* () {
+      const { lead } = yield* startTeamThread.pipe(Effect.provide(layer()), Effect.scoped);
+      yield* Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator;
+        const [thread] = (yield* orchestrator.listThreads).filter((each) => each.id === lead.threadId);
+        assert.deepStrictEqual(thread?.team, team);
+        const { waitFor } = yield* recordEvents;
+        yield* orchestrator.sendUserMessage(lead.id, "Carry on");
+        yield* waitFor((events) =>
+          events.find((event) => event.agentId === lead.id && event.payload._tag === "TurnCompleted"),
+        );
+        const outcome = yield* orchestrator.spawn(lead.id, {
+          role: "Design",
+          model: "sonnet",
+          prompt: "Lay out the page",
+        });
+        assert.strictEqual(outcome._tag, "Spawned");
+      }).pipe(Effect.provide(layer()), Effect.scoped);
+    });
   });
 });

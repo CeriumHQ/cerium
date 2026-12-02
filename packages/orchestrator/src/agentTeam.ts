@@ -253,9 +253,13 @@ export const makeAgentTeam = (ctx: OrchestratorContext, sessions: AgentSessions)
     }
     // A specialist of the team the user started the thread with starts without asking, on its own
     // model, as its category, in the thread's one checkout, and only reads when it reviews.
+    // The role's own effort wins over the lead's, as the user set it; a harness the user has since
+    // turned off asks again.
     const team = threadTeams.get(lead.info.threadId);
     const role = team === undefined ? undefined : teamRoleFor(team, request);
-    if (role !== undefined && adapters.has(role.provider)) {
+    const off = role === undefined ? false : (yield* settings.get).disabledProviders.includes(role.provider);
+    if (role !== undefined && !off && adapters.has(role.provider)) {
+      const effort = role.effort ?? request.effort;
       const { worktree: _, ...shared } = request;
       const launched = yield* launchChild(
         lead,
@@ -263,7 +267,7 @@ export const makeAgentTeam = (ctx: OrchestratorContext, sessions: AgentSessions)
         {
           provider: role.provider,
           model: role.model,
-          ...((request.effort ?? role.effort) ? { effort: request.effort ?? role.effort } : {}),
+          ...(effort ? { effort } : {}),
           ...(role.speed ? { speed: role.speed } : {}),
         },
       );

@@ -3,7 +3,6 @@ import {
   defaultTeams,
   OFFERED_PROVIDERS,
   teamLead,
-  teamProblem,
   type ModelInfo,
   type ProviderId,
   type Team,
@@ -24,7 +23,7 @@ import {
 import { ModelPicker } from "../composer/ModelPicker.tsx";
 import { effortFor, modelKey, speedFor, useModels } from "../composer/models.ts";
 import { roleTag } from "../teams/TeamParts.tsx";
-import { newTeamId, roleModel } from "../teams/teams.ts";
+import { newTeamId, roleModel, teamUnready } from "../teams/teams.ts";
 import type { HarnessIndicator } from "../threads/Sidebar.tsx";
 import { readyProviders } from "./ModelGroups.tsx";
 import { SettingsCard, SettingsNote, SettingsPage } from "./parts.tsx";
@@ -180,8 +179,8 @@ export function TeamsSettings({
       ) : teams.length === 0 ? (
         <SettingsCard className="flex items-center gap-4 py-3 pr-3 pl-4 max-md:flex-col max-md:items-start">
           <p className="min-w-0 flex-1 text-body leading-relaxed text-fg-tertiary">
-            No teams yet. Start from Planning, Design, Copy and Review on your harnesses' models, then make it
-            your own.
+            No teams yet. The example gives Planning, Design, Copy and Final Review each a model you can run;
+            change any of it after.
           </p>
           <span className="flex shrink-0 items-center gap-1.5">
             <Button
@@ -280,7 +279,7 @@ function TeamCard({
   onDuplicate: () => void;
   onRemove: () => void;
 }) {
-  const problem = teamProblem(team);
+  const problem = teamUnready(team, ready, models);
   const lead = teamLead(team);
   const setRoles = (roles: ReadonlyArray<TeamRole>) => {
     const kept = roles.some((role) => role.id === team.lead);
@@ -431,7 +430,7 @@ function RoleRow({
           className="h-6 w-full text-meta text-fg-tertiary focus:text-fg-secondary"
         />
       </div>
-      <span className="flex shrink-0 items-center gap-1 max-md:order-last max-md:basis-full">
+      <span className="flex shrink-0 items-center gap-1 max-md:order-last max-md:-ml-2 max-md:basis-full">
         <ModelPicker
           variant="select"
           side="bottom"

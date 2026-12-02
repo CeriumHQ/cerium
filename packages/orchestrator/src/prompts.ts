@@ -193,7 +193,7 @@ const teamPrompt = (team: Team) => {
       ? [
           "Its specialists, each started without asking the user:",
           ...specialists.map(roleLine),
-          "Hand each category's work to its specialist with `spawn_agent`, passing the category as `role` exactly as written above and its `model` and `provider`; Cerium starts it on its own model, effort and speed. Use `continue_agent` to give the same specialist its next task so it keeps its context. Do the work of your own category yourself.",
+          "Hand each category's work to its specialist with `spawn_agent`, passing the category as `role` exactly as written above and its `model` and `provider`; Cerium starts it on its own model, effort and speed. Use `continue_agent` to give the same specialist its next task so it keeps its context. Do the work of your own category yourself, and only that: work in a specialist's category goes to that specialist, not to you and not to other threads or agents in the checkout, even when it looks small.",
           "The whole team works on this thread's single checkout: never pass `worktree: true` to a specialist. Each builds directly on the others' changes, so run dependent steps in order (for example plan, then build, then copy), and run specialists side by side only on disjoint files. Tell each one what the others already changed.",
           ...(reviews.length > 0
             ? [

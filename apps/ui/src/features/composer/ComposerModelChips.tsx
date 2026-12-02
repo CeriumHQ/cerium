@@ -216,7 +216,7 @@ export function startModelChip({
           ? {
               teams,
               active: team?.id,
-              unready: (each) => teamUnready(each, target.available),
+              unready: (each) => teamUnready(each, target.available, start.models),
               onPick: setTeam,
             }
           : undefined

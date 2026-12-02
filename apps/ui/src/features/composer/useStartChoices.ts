@@ -128,7 +128,7 @@ export function useStartChoices({
   /** Teams start work threads: one thread, led by the team's lead role, the other roles under it. */
   const offersTeams = isNew && target.mode === "work";
   const team: Team | undefined = offersTeams
-    ? teams.find((each) => each.id === draft.start?.team && teamUnready(each, usable) === undefined)
+    ? teams.find((each) => each.id === draft.start?.team && teamUnready(each, usable, models) === undefined)
     : undefined;
   const leadRole = team ? teamLead(team) : undefined;
   const teamModel = leadRole ? roleModel(models, leadRole) : undefined;

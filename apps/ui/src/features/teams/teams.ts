@@ -42,16 +42,24 @@ export const teamProviders = (team: Team): ReadonlyArray<ProviderId> => {
   return [...new Set(ordered.map((role) => role.provider))];
 };
 
-/** A team the model menu can start: it has a lead, its names are distinct and every harness can run. */
-export const teamReady = (team: Team, available: ReadonlySet<ProviderId>): boolean =>
-  teamProblem(team) === undefined && team.roles.every((role) => available.has(role.provider));
-
-/** What keeps a team from starting here, said in the model menu; absent when it can start. */
-export const teamUnready = (team: Team, available: ReadonlySet<ProviderId>): string | undefined => {
+/**
+ * What keeps a team from starting here, said in the model menu; absent when it can. A role whose
+ * harness has listed its models but not the role's waits for the user to pick another in Settings.
+ */
+export const teamUnready = (
+  team: Team,
+  available: ReadonlySet<ProviderId>,
+  models: ReadonlyArray<ModelInfo>,
+): string | undefined => {
   const problem = teamProblem(team);
   if (problem !== undefined) return problem;
   const off = team.roles.find((role) => !available.has(role.provider));
-  return off === undefined ? undefined : `Needs ${providerName[off.provider]}`;
+  if (off !== undefined) return `Needs ${providerName[off.provider]}`;
+  const gone = team.roles.find(
+    (role) =>
+      models.some((model) => model.provider === role.provider) && roleModel(models, role) === undefined,
+  );
+  return gone === undefined ? undefined : `${gone.name}'s model is gone`;
 };
 
 /** The roles the lead hasn't handed work to yet, in the team's order. */
