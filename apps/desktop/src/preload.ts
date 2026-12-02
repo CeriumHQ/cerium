@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld("cerium", {
   reportCrash: (report: unknown): void => ipcRenderer.send("cerium:report-crash", report),
   openLogs: (): Promise<void> => ipcRenderer.invoke("cerium:open-logs"),
   openChromiumNotices: (): Promise<void> => ipcRenderer.invoke("cerium:open-chromium-notices"),
+  openThirdPartyNotices: (): Promise<void> => ipcRenderer.invoke("cerium:open-third-party-notices"),
   // Empty for a file that only exists in memory, such as a pasted screenshot.
   pathForFile: (file: File): string | undefined => webUtils.getPathForFile(file) || undefined,
   revealPath: (path: string): Promise<void> => ipcRenderer.invoke("cerium:reveal-path", path),

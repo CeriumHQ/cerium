@@ -10,6 +10,8 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import {
   accountAtom,
   cancelSignIn,
+  deleteAccountData,
+  exportAccountData,
   removeDevice,
   renameDevice,
   signIn,
@@ -19,6 +21,7 @@ import {
 import { openSignIn, signInHref } from "../../backend/signIn.ts";
 import { WEB } from "../../backend/target.ts";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog.tsx";
+import { download } from "../transcript/artifactExport.ts";
 import {
   MenuGroup,
   MenuGroupLabel,
@@ -41,7 +44,18 @@ import {
 } from "../account/model.ts";
 import { DeviceIcon } from "../account/DeviceIcon.tsx";
 import { TitleField } from "../threads/Rename.tsx";
-import { SettingsCard, SettingsNote, SettingsPage } from "./parts.tsx";
+import {
+  SettingsCard,
+  SettingsList,
+  SettingsNote,
+  SettingsPage,
+  SettingsRow,
+  SettingsSection,
+} from "./parts.tsx";
+import { RowButton } from "./ToolRow.tsx";
+
+const PRIVACY_URL = "https://cerium.nonlooped.xyz/privacy/";
+const TERMS_URL = "https://cerium.nonlooped.xyz/terms/";
 
 type SignedIn = Extract<AccountState, { _tag: "SignedIn" }>;
 
@@ -68,7 +82,10 @@ export function AccountSettings() {
       {account === undefined ? (
         <SettingsCard className="px-4 py-6 text-body text-fg-tertiary">Checking…</SettingsCard>
       ) : account._tag === "SignedIn" ? (
-        <AccountCard account={account} />
+        <>
+          <AccountCard account={account} />
+          <SyncedDataSection live={account.connection === "online"} />
+        </>
       ) : (
         <SignInCard account={account} />
       )}
@@ -170,7 +187,26 @@ function SignInCard({ account }: { account: Exclude<AccountState, SignedIn> }) {
             {starting ? "Opening your browser…" : "Sign in"}
           </Button>
           <p className="text-meta text-fg-tertiary">
-            Google, GitHub, X or email. Cerium never sees your password.
+            Google, GitHub, X or email. Cerium never sees your password. Synced data is not end-to-end
+            encrypted — see{" "}
+            <a
+              href={PRIVACY_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="text-fg-secondary underline-offset-2 hover:underline"
+            >
+              Privacy
+            </a>{" "}
+            and{" "}
+            <a
+              href={TERMS_URL}
+              target="_blank"
+              rel="noreferrer"
+              className="text-fg-secondary underline-offset-2 hover:underline"
+            >
+              Terms
+            </a>
+            .
           </p>
           {shownError ? <p className="w-full text-meta text-error-text">{shownError}</p> : null}
         </div>
@@ -300,6 +336,88 @@ function AccountCard({ account }: { account: SignedIn }) {
         }}
       />
     </SettingsCard>
+  );
+}
+
+/** Exporting or permanently erasing every synced record stored on the relay for this account. */
+function SyncedDataSection({ live }: { readonly live: boolean }) {
+  const runExport = useAtomSet(exportAccountData, { mode: "promise" });
+  const runDelete = useAtomSet(deleteAccountData, { mode: "promise" });
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string>();
+  const [deleting, setDeleting] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string>();
+
+  const exportData = () => {
+    setExporting(true);
+    setExportError(undefined);
+    void runExport({ payload: undefined }).then(
+      (json) => {
+        setExporting(false);
+        download(new Blob([json], { type: "application/json; charset=utf-8" }), "cerium-account-export.json");
+      },
+      (failure: unknown) => {
+        setExporting(false);
+        setExportError(messageOf(failure));
+      },
+    );
+  };
+
+  const deleteData = () => {
+    setDeleting(true);
+    setDeleteError(undefined);
+    void runDelete({ payload: undefined }).then(
+      () => {
+        setDeleting(false);
+      },
+      (failure: unknown) => {
+        setDeleting(false);
+        setDeleteError(messageOf(failure));
+      },
+    );
+  };
+
+  return (
+    <SettingsSection
+      title="Your synced data"
+      description="Synced threads, drafts, tasks, devices, push subscriptions, and connected remote MCP apps held by Cerium's relay."
+    >
+      <SettingsList>
+        <SettingsRow
+          label="Export synced data"
+          hint="Downloads a JSON copy of everything stored for your account on the relay."
+          error={exportError}
+          control={() => (
+            <RowButton onClick={exportData} disabled={!live || exporting || deleting}>
+              {exporting ? "Exporting…" : "Export JSON"}
+            </RowButton>
+          )}
+        />
+        <SettingsRow
+          label="Delete synced data"
+          hint="Erases all synced relay records and signs out every device. Local SQLite threads on your computers stay untouched."
+          error={deleteError}
+          control={() => (
+            <Button
+              onClick={() => setConfirmDelete(true)}
+              disabled={!live || deleting || exporting}
+              className={buttonClass({ tone: "danger", size: "sm" })}
+            >
+              {deleting ? "Deleting…" : "Delete…"}
+            </Button>
+          )}
+        />
+      </SettingsList>
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title="Delete all synced relay data?"
+        description="This permanently erases your profile, devices, synced threads and events, drafts, tasks, push subscriptions, and connected remote MCP grants from Cerium's relay, and signs out every device. Threads kept locally in SQLite on your computers are not affected."
+        confirmLabel="Delete synced data"
+        onConfirm={deleteData}
+      />
+    </SettingsSection>
   );
 }
 

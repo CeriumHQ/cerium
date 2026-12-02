@@ -28,3 +28,15 @@ Devin) belong to its vendor; if you're unsure where one belongs, report it here 
 An acknowledgement within a few days, then word on whether the problem is confirmed. A confirmed
 problem is fixed privately and released, and the advisory is published once the fix is out, with
 credit to you unless you'd rather stay anonymous. Cerium is a small project with no bug bounty.
+
+## Local secret storage & build verification
+
+- **Credential storage:** On Windows, Linux (with a desktop keyring), and Developer ID-signed macOS
+  builds, Cerium encrypts its own relay sign-in credential and optional OpenRouter effort-router key
+  using the operating system's credential store (`safeStorage`). On unnotarized/ad-hoc macOS builds
+  and headless CLI hosts, those secrets are stored in user-only (`0600`) plain files rather than
+  OS-encrypted keychain storage; Settings indicates when unencrypted file storage is in use.
+- **Build provenance:** Release installers and CLI archives are built in public GitHub Actions with
+  SLSA build provenance attestations (`gh attestation verify <file> -R CeriumHQ/cerium`). Because
+  indie macOS/Windows installers are currently unsigned/unnotarized, verify provenance before
+  bypassing OS security prompts.

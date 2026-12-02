@@ -14,6 +14,7 @@ import {
 } from "../../backend/atoms.ts";
 import { machineAtom } from "../../backend/machine.ts";
 import { WEB } from "../../backend/target.ts";
+import { ConfirmDialog } from "../../components/ui/ConfirmDialog.tsx";
 import { SelectItem, SelectPopup, SelectRoot, SelectTrigger } from "../../components/ui/Select.tsx";
 import { messageOf } from "../terminal/model.ts";
 import {
@@ -25,7 +26,7 @@ import {
   SettingsSection,
   SettingsSwitch,
 } from "./parts.tsx";
-import { OPENROUTER_KEYS_URL, routerHint } from "./effortRouterModel.ts";
+import { keyStorageHint, OPENROUTER_KEYS_URL, routerHint } from "./effortRouterModel.ts";
 import { RowButton } from "./ToolRow.tsx";
 import { useSetting } from "./useSetting.ts";
 
@@ -53,6 +54,7 @@ export function EffortRouterSettings() {
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [keyError, setKeyError] = useState<string>();
+  const [confirmPlainFile, setConfirmPlainFile] = useState(false);
 
   const monthEndsAt = AsyncResult.isSuccess(status) ? status.value.monthEndsAt : undefined;
   useEffect(() => {
@@ -80,7 +82,9 @@ export function EffortRouterSettings() {
   }
   const known = AsyncResult.isSuccess(status) ? status.value : undefined;
   const key = known?.key;
+  const protection = known?.protection;
   const local = !WEB && machine === undefined;
+  const storageHint = local ? keyStorageHint({ protection, hasKey: key !== undefined }) : undefined;
   const switchHint = routerHint({
     enabled: router.enabled,
     hasKey: known === undefined ? undefined : key !== undefined,
@@ -88,12 +92,12 @@ export function EffortRouterSettings() {
     machineName: machine?.name,
   });
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (draft.trim() === "" || busy) return;
+  const performSave = () => {
+    const trimmed = draft.trim();
+    if (trimmed === "" || busy) return;
     setBusy(true);
     setKeyError(undefined);
-    save({ payload: { key: draft.trim() } }).then(
+    save({ payload: { key: trimmed } }).then(
       () => {
         setDraft("");
         setBusy(false);
@@ -106,6 +110,16 @@ export function EffortRouterSettings() {
         setKeyError(messageOf(failure));
       },
     );
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (draft.trim() === "" || busy) return;
+    if (protection === "file") {
+      setConfirmPlainFile(true);
+      return;
+    }
+    performSave();
   };
   const forget = () => {
     setBusy(true);
@@ -173,20 +187,29 @@ export function EffortRouterSettings() {
         <SettingsRow
           label="OpenRouter key"
           hint={
-            key ? undefined : local ? (
-              <>
-                Kept encrypted on this computer and sent only to OpenRouter.{" "}
-                <a
-                  href={OPENROUTER_KEYS_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-0.5 text-fg-secondary transition-colors hover:text-fg-primary"
-                >
-                  Create a key
-                  <ArrowUpRight size={11} strokeWidth={2} aria-hidden="true" />
-                </a>
-              </>
-            ) : (
+            local ? (
+              storageHint === undefined ? undefined : (
+                <>
+                  <span className={storageHint.attention ? "text-attention-text" : undefined}>
+                    {storageHint.text}
+                  </span>
+                  {key ? null : (
+                    <>
+                      {" "}
+                      <a
+                        href={OPENROUTER_KEYS_URL}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-0.5 text-fg-secondary transition-colors hover:text-fg-primary"
+                      >
+                        Create a key
+                        <ArrowUpRight size={11} strokeWidth={2} aria-hidden="true" />
+                      </a>
+                    </>
+                  )}
+                </>
+              )
+            ) : key ? undefined : (
               `Add it in the Cerium app on ${machine?.name ?? "that computer"}.`
             )
           }
@@ -236,6 +259,14 @@ export function EffortRouterSettings() {
           </dl>
         </SettingsCard>
       </SettingsSection>
+      <ConfirmDialog
+        open={confirmPlainFile}
+        onOpenChange={setConfirmPlainFile}
+        title="Save key in an unencrypted file?"
+        description="This build can't use the OS keychain (unsigned macOS or headless host), so your OpenRouter key will be saved in a user-only file (0600) on this computer rather than encrypted storage. Only continue if you're comfortable keeping it there."
+        confirmLabel="Save key"
+        onConfirm={performSave}
+      />
     </EffortRouterPage>
   );
 }
@@ -245,7 +276,7 @@ function EffortRouterPage({ children }: { children: ReactNode }) {
     <SettingsPage
       perMachine
       title="Effort router"
-      description="Before each turn of an agent on Auto, a decision model picks its reasoning effort. It runs on your own OpenRouter key and bills your OpenRouter account."
+      description="Before each turn of an agent on Auto, a decision model picks its reasoning effort from the thread title, branch, and recent turn text. It runs on your own OpenRouter key and bills your OpenRouter account."
     >
       {children}
     </SettingsPage>

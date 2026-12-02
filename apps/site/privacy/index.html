@@ -6,7 +6,7 @@
     <title>Privacy | Cerium</title>
     <meta
       name="description"
-      content="How Cerium handles your data: local SQLite storage, optional remote sync, scrubbed crash reports, and zero analytics."
+      content="How Cerium handles your data: local SQLite storage, optional remote sync, self-service export and deletion, scrubbed crash reports, and no usage analytics."
     />
     <meta name="theme-color" content="#1b1a18" />
     <meta property="og:type" content="website" />
@@ -14,7 +14,7 @@
     <meta property="og:title" content="Privacy | Cerium" />
     <meta
       property="og:description"
-      content="How Cerium handles your data: local SQLite storage, optional remote sync, scrubbed crash reports, and zero analytics."
+      content="How Cerium handles your data: local SQLite storage, optional remote sync, self-service export and deletion, scrubbed crash reports, and no usage analytics."
     />
     <meta property="og:site_name" content="Cerium" />
     <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
@@ -28,7 +28,7 @@
     <meta name="twitter:title" content="Privacy | Cerium" />
     <meta
       name="twitter:description"
-      content="How Cerium handles your data: local SQLite storage, optional remote sync, scrubbed crash reports, and zero analytics."
+      content="How Cerium handles your data: local SQLite storage, optional remote sync, self-service export and deletion, scrubbed crash reports, and no usage analytics."
     />
     <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -61,11 +61,12 @@
 
     <main class="privacy wrap">
       <section class="p-head" aria-labelledby="privacy-title">
-        <p class="p-date">Last updated November 29, 2026</p>
+        <p class="p-date">Last updated December 2, 2026</p>
         <h1 class="display page-title" id="privacy-title">Privacy</h1>
         <p class="lede">
-          Cerium collects no telemetry or usage analytics. Everything stored or sent off your machine is
-          listed below.
+          Cerium collects no usage analytics or ad tracking. Below is what Cerium stores locally, what it
+          syncs if you sign in, how you can export or delete your data, and the network services Cerium and
+          its optional features may contact.
         </p>
       </section>
 
@@ -88,7 +89,7 @@
             </svg>
           </span>
           <h2>Sync is opt-in</h2>
-          <p>Signing in syncs a copy to your account for remote access.</p>
+          <p>Signing in syncs a copy to your account for remote access (not end-to-end encrypted).</p>
         </li>
         <li class="glance-item pane">
           <span class="p-icon" aria-hidden="true">
@@ -97,7 +98,7 @@
             </svg>
           </span>
           <h2>Direct to providers</h2>
-          <p>Each harness connects directly to its own provider.</p>
+          <p>Each harness connects directly to its own provider under that vendor's terms.</p>
         </li>
         <li class="glance-item pane">
           <span class="p-icon" aria-hidden="true">
@@ -107,7 +108,10 @@
             </svg>
           </span>
           <h2>Crash reports you control</h2>
-          <p>Anonymous crash reporting is on by default and can be turned off in Settings.</p>
+          <p>
+            Anonymous scrubbed crash reporting is on by default in packaged desktop builds and can be turned
+            off in Settings.
+          </p>
         </li>
       </ul>
 
@@ -115,22 +119,41 @@
         <nav class="p-toc" aria-label="On this page" data-toc>
           <p class="p-toc-label">On this page</p>
           <ol>
+            <li><a href="#operator">Operator &amp; contact</a></li>
             <li><a href="#account">Optional account &amp; sync</a></li>
-            <li><a href="#removing">Deleting your data</a></li>
-            <li><a href="#reaching-out">Network requests</a></li>
+            <li><a href="#removing">Exporting &amp; deleting data</a></li>
+            <li><a href="#retention">Retention, bases &amp; rights</a></li>
+            <li><a href="#reaching-out">Network services</a></li>
             <li><a href="#website">This website</a></li>
           </ol>
         </nav>
 
         <article class="p-body">
+          <section class="p-section" id="operator" aria-labelledby="operator-title">
+            <h2 class="subtitle" id="operator-title">Operator &amp; contact</h2>
+            <p>
+              <strong>CeriumHQ</strong> operates the Cerium website, web client, and hosted relay at
+              <code>cerium.nonlooped.xyz</code> (the “hosted service”) and acts as the data controller for
+              personal data processed by the hosted service.
+            </p>
+            <p>
+              For privacy questions, data-rights requests, or security concerns, open an issue on
+              <a href="https://github.com/CeriumHQ/cerium/issues">GitHub</a> (or ask there for a private
+              contact), or submit a confidential report through
+              <a href="https://github.com/CeriumHQ/cerium/security/advisories/new"
+                >GitHub Security Advisories</a
+              >. Use of the hosted service is also governed by our <a href="/terms/">Terms of Service</a>.
+            </p>
+          </section>
+
           <section class="p-section" id="account" aria-labelledby="account-title">
             <h2 class="subtitle" id="account-title">Optional account &amp; sync</h2>
             <p>
-              Signing in is optional and only needed to view or steer desktop threads from your phone or
-              another device.
+              Signing in is optional and only needed to view or steer desktop threads from your phone, another
+              device, or a connected remote MCP client.
               <a href="https://clerk.com/legal/privacy">Clerk</a> handles authentication (email and password,
-              Google, GitHub, or X) and receives your name, email address, and profile picture. Cerium never
-              sees your password.
+              Google, GitHub, or X) and receives your name, email address, and profile picture from the
+              identity provider you choose. Cerium never sees your password.
             </p>
 
             <div class="ledger pane">
@@ -138,77 +161,180 @@
               <dl>
                 <div>
                   <dt>Profile</dt>
-                  <dd>Your name, email address, and profile picture from your sign-in provider.</dd>
+                  <dd>
+                    Your Clerk user ID, name, email address, and profile picture from your sign-in provider.
+                  </dd>
                 </div>
                 <div>
                   <dt>Devices</dt>
                   <dd>
-                    Name, platform, Cerium version, update channel, last-seen time, and a hash of the device
-                    key.
+                    Device name, platform, install identifier, Cerium version, update channel, RPC version,
+                    last-seen time, and a cryptographic hash of the device secret.
                   </dd>
                 </div>
                 <div>
-                  <dt>Threads</dt>
+                  <dt>Threads &amp; state</dt>
                   <dd>
-                    Titles, messages, tool calls, and tool results — which can include source code, diffs,
-                    terminal output, and secrets printed by a tool.
+                    Titles, messages, tool calls, tool results, artifact snapshots, file-change batches,
+                    pending remote actions, and per-thread read positions — which can include source code,
+                    diffs, terminal output, and secrets printed by a tool.
                   </dd>
                 </div>
                 <div>
                   <dt>Drafts &amp; tasks</dt>
-                  <dd>Synced drafts, tasks, and per-thread read positions.</dd>
+                  <dd>Synced message drafts and account-wide tasks.</dd>
                 </div>
                 <div>
                   <dt>Notifications</dt>
-                  <dd>Browser push subscriptions, if you enable notifications.</dd>
+                  <dd>
+                    Browser push subscription endpoints, encryption keys, and chosen notification kinds.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Connected MCP apps</dt>
+                  <dd>
+                    If you connect external remote MCP clients: app name, client ID, redirect URI, timestamps,
+                    PKCE challenge, and hashes of authorization codes and OAuth tokens.
+                  </dd>
                 </div>
               </dl>
             </div>
 
             <aside class="callout" aria-labelledby="relay-sees">
-              <h3 id="relay-sees">What the relay can read</h3>
+              <h3 id="relay-sees">What the relay can read — and what not to sync</h3>
               <p>
                 Each device connects over TLS to the relay on
-                <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>. TLS ends at the relay. It
-                can read synced records and the live requests and responses it forwards, including file
-                contents, media, and terminal commands and output. Someone with access to relay storage can
-                read synced content.
+                <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>. TLS ends at the relay:
+                synced content is <strong>not end-to-end encrypted</strong>. The relay can read synced records
+                and live tunneled requests and responses (including file contents, media, and terminal
+                output), and an operator with access to relay storage can read synced content. CeriumHQ does
+                not offer a Business Associate Agreement (BAA) or Data Processing Addendum (DPA) for the free
+                hosted relay; do not sync legally privileged, HIPAA/PCI, or regulated confidential data — stay
+                signed out (local-only mode) or self-host instead.
               </p>
             </aside>
 
-            <p class="promise">Your data is never sold or shared for advertising.</p>
+            <p>
+              <strong>Local secret storage:</strong> On Windows, Linux (with a system keyring), and Developer
+              ID-signed macOS builds, Cerium encrypts its local relay credential and optional OpenRouter key
+              with your OS credential store. On unsigned/ad-hoc macOS builds and headless CLI hosts, those
+              local secrets are stored in user-only (<code>0600</code>) plain files on your machine, which
+              Settings clearly flags before saving an OpenRouter key.
+            </p>
+
+            <p class="promise">
+              Your data is never sold, used to train AI models, or shared for advertising.
+            </p>
           </section>
 
           <section class="p-section" id="removing" aria-labelledby="removing-title">
-            <h2 class="subtitle" id="removing-title">Deleting your data</h2>
+            <h2 class="subtitle" id="removing-title">Exporting &amp; deleting your data</h2>
             <ol class="p-steps">
               <li>
-                <h3>Sign out</h3>
+                <h3>Export your synced relay data</h3>
                 <p>
-                  Signing out clears that device’s local sign-in. When the relay receives the removal request,
-                  it deletes that machine’s synced threads.
+                  Open <kbd>Settings</kbd> → <kbd>Sign-in</kbd> → <kbd>Export synced data</kbd> on any
+                  connected device to download a JSON archive of your relay profile, devices, synced threads
+                  and events, drafts, tasks, read state, push subscriptions, and connected remote MCP apps.
                 </p>
               </li>
               <li>
-                <h3>Signed out offline?</h3>
-                <p>Remove the machine from <kbd>Settings</kbd> → <kbd>Account</kbd> on a connected device.</p>
-              </li>
-              <li>
-                <h3>Drafts &amp; tasks</h3>
-                <p>Account-wide drafts and tasks can be removed separately.</p>
-              </li>
-              <li>
-                <h3>Your entire account</h3>
+                <h3>Delete all synced relay data</h3>
                 <p>
-                  <a href="https://github.com/CeriumHQ/cerium/issues">Open an issue on GitHub</a>
-                  from your signed-in account, or ask there for a private contact.
+                  Open <kbd>Settings</kbd> → <kbd>Sign-in</kbd> → <kbd>Delete synced data</kbd> to immediately
+                  erase all synced records from the relay (profile, devices, threads, events, drafts, tasks,
+                  read state, push subscriptions, and remote MCP grants) and disconnect all devices. Local
+                  threads stored in SQLite on your computers remain untouched.
+                </p>
+              </li>
+              <li>
+                <h3>Remove one machine</h3>
+                <p>
+                  Signing out on a machine (or removing it from <kbd>Settings</kbd> → <kbd>Devices</kbd> on
+                  another connected device) deletes that machine’s synced threads from the relay.
+                </p>
+              </li>
+              <li>
+                <h3>Delete your Clerk sign-in account</h3>
+                <p>
+                  Deleting synced data clears everything stored by Cerium's relay. To also permanently remove
+                  your authentication account held by Clerk (or if you no longer have a connected device),
+                  <a href="https://github.com/CeriumHQ/cerium/issues">open an issue on GitHub</a>
+                  or request a private contact there.
                 </p>
               </li>
             </ol>
           </section>
 
+          <section class="p-section" id="retention" aria-labelledby="retention-title">
+            <h2 class="subtitle" id="retention-title">Retention, legal bases &amp; rights</h2>
+            <div class="ledger pane">
+              <p class="ledger-head">Retention schedule</p>
+              <dl>
+                <div>
+                  <dt>Synced threads &amp; devices</dt>
+                  <dd>
+                    Kept until you delete a thread, remove its machine, or delete your synced relay data.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Deleted draft &amp; task markers</dt>
+                  <dd>Empty deletion tombstones are purged automatically after 30 days.</dd>
+                </div>
+                <div>
+                  <dt>Remote MCP OAuth records</dt>
+                  <dd>
+                    Unredeemed authorization codes expire after 10 minutes; access tokens expire after 1 hour;
+                    active grants remain until you disconnect the app or delete synced data.
+                  </dd>
+                </div>
+                <div>
+                  <dt>Push notifications</dt>
+                  <dd>Queued by browser push vendors for up to 24 hours if your device is offline.</dd>
+                </div>
+                <div>
+                  <dt>Infrastructure &amp; crash logs</dt>
+                  <dd>
+                    Standard HTTP logs and scrubbed crash reports follow Cloudflare's, Clerk's, and Sentry's
+                    default retention periods.
+                  </dd>
+                </div>
+              </dl>
+            </div>
+            <p>
+              <strong>Legal bases:</strong> Where data-protection laws such as the GDPR or UK GDPR apply,
+              CeriumHQ processes data to perform the hosted sync, notification, and remote MCP services you
+              request (contract); based on your consent when you enable optional features such as crash
+              reports, OpenRouter effort routing, Discord Rich Presence, or push notifications; and for
+              legitimate interests in securing, rate-limiting, and diagnosing reliability issues in Cerium.
+            </p>
+            <p>
+              <strong>International transfers:</strong> Our infrastructure subprocessors (Cloudflare, Clerk,
+              and Sentry) operate globally, including in the United States and the European Union. If you sign
+              in or keep crash reporting enabled, data may be processed outside your country under those
+              providers' transfer safeguards.
+            </p>
+            <p>
+              <strong>Your rights:</strong> You may access, export, correct, or delete your synced data using
+              the in-app controls above or by contacting CeriumHQ, and you may withdraw consent for optional
+              features (crash reports, effort router, Discord, remote MCP, or push notifications) at any time
+              in Settings.
+            </p>
+            <p>
+              <strong>Children &amp; security incidents:</strong> The hosted service is not directed to
+              children under 16 (or the minimum digital-consent age in your jurisdiction). If CeriumHQ becomes
+              aware of a confirmed breach affecting personal data stored on the relay, we will investigate
+              promptly and notify affected users and authorities where required by law.
+            </p>
+          </section>
+
           <section class="p-section" id="reaching-out" aria-labelledby="reaching-out-title">
-            <h2 class="subtitle" id="reaching-out-title">Network requests</h2>
+            <h2 class="subtitle" id="reaching-out-title">Network services &amp; subprocessors</h2>
+            <p>
+              Below are the third-party services Cerium's app, hosted relay, and optional features may
+              contact. Local harnesses and external MCP servers you configure connect directly to their
+              respective providers under their own privacy policies.
+            </p>
             <div class="requests">
               <article class="request request-wide pane" aria-labelledby="req-crash">
                 <header class="request-head">
@@ -219,7 +345,7 @@
                 </header>
                 <p>
                   On unexpected failures (UI render errors, backend crashes, unexpected harness exits, or
-                  failed updates), the desktop app sends an anonymized report to Sentry.
+                  failed updates), packaged desktop builds send an anonymized, scrubbed report to Sentry.
                 </p>
                 <div class="compare">
                   <div class="compare-col">
@@ -246,45 +372,104 @@
                 </p>
               </article>
 
-              <article class="request pane" aria-labelledby="req-updates">
+              <article class="request pane" aria-labelledby="req-relay">
                 <header class="request-head">
-                  <h3 id="req-updates">Updates</h3>
-                  <p class="request-to">GitHub · npm</p>
+                  <h3 id="req-relay">Relay, auth &amp; push (opt-in)</h3>
+                  <p class="request-to">
+                    <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a> ·
+                    <a href="https://clerk.com/legal/privacy">Clerk</a> · Browser push
+                  </p>
                 </header>
                 <p>
-                  Cerium checks GitHub Releases on launch and every six hours, downloading updates only when
-                  you choose to install them. Opening <kbd>Settings</kbd> → <kbd>Harnesses</kbd> checks npm
-                  and GitHub for newer CLI versions.
+                  Only used if you sign in. Clerk and your chosen sign-in provider (Google, GitHub, X, or
+                  email) authenticate your session; Cloudflare hosts the relay and Durable Object storage; if
+                  you enable web push alerts, payloads pass through your browser vendor's push service (Apple,
+                  Google, or Mozilla).
+                </p>
+              </article>
+
+              <article class="request pane" aria-labelledby="req-openrouter">
+                <header class="request-head">
+                  <h3 id="req-openrouter">Effort router (opt-in)</h3>
+                  <p class="request-to">
+                    <a href="https://openrouter.ai/privacy">OpenRouter</a> (TypeSafe Jev)
+                  </p>
+                </header>
+                <p>
+                  Off by default until you paste and save your own OpenRouter API key. When enabled for agents
+                  set to Auto effort, Cerium sends thread context (thread title, git branch, and recent
+                  user/agent turn text — not file contents) directly to
+                  <code>openrouter.ai/api/alpha/decisions</code> using your key.
+                </p>
+              </article>
+
+              <article class="request pane" aria-labelledby="req-discord">
+                <header class="request-head">
+                  <h3 id="req-discord">Discord Rich Presence (opt-in)</h3>
+                  <p class="request-to"><a href="https://discord.com/privacy">Discord</a> (local IPC)</p>
+                </header>
+                <p>
+                  Off by default. When enabled in <kbd>Settings</kbd> → <kbd>General</kbd>, Cerium sends your
+                  working state, active agent count, harness names, and (only if you turn on “Name the
+                  project”) the project folder basename to the local Discord app. Thread titles and messages
+                  are never sent.
+                </p>
+              </article>
+
+              <article class="request pane" aria-labelledby="req-harnesses">
+                <header class="request-head">
+                  <h3 id="req-harnesses">Harnesses &amp; remote MCP</h3>
+                  <p class="request-to">Your chosen AI providers</p>
+                </header>
+                <p>
+                  Each installed harness (Claude Code, Codex, Cursor, OpenCode, Muse Code, Antigravity, GitHub
+                  Copilot, Grok Build, Devin) connects directly to its own provider using your credentials. If
+                  you authorize external MCP clients, those apps receive synced thread summaries/messages and
+                  can trigger agents on computers where you enable Remote MCP.
+                </p>
+              </article>
+
+              <article class="request pane" aria-labelledby="req-updates">
+                <header class="request-head">
+                  <h3 id="req-updates">Updates, CLI &amp; computer use</h3>
+                  <p class="request-to">GitHub · npm · nodejs.org</p>
+                </header>
+                <p>
+                  Cerium checks GitHub Releases on launch and every six hours, downloading app updates only
+                  when you choose to install them. Opening <kbd>Settings</kbd> → <kbd>Harnesses</kbd> checks
+                  npm and GitHub for newer CLI versions. Enabling optional Computer Use installs
+                  <code>agent-desktop</code> from GitHub/npm.
                 </p>
               </article>
 
               <article class="request pane" aria-labelledby="req-dictation">
                 <header class="request-head">
-                  <h3 id="req-dictation">Dictation</h3>
+                  <h3 id="req-dictation">Dictation (opt-in)</h3>
                   <p class="request-to">GitHub · Unpkg · Hugging Face</p>
                 </header>
                 <p>
-                  On first use, Cerium downloads the local speech runtime (GitHub Releases, with Unpkg as
-                  fallback) and your chosen Whisper model (Hugging Face). Both are cached locally;
-                  transcription runs entirely on your machine.
+                  On first use, Cerium downloads the local ONNX speech runtime (GitHub Releases, SHA-256
+                  verified, with Unpkg fallback) and your chosen Whisper model (Hugging Face). Audio never
+                  leaves your computer, and Cerium creates no voiceprints or speaker identifiers.
                 </p>
               </article>
 
               <article class="request request-wide pane" aria-labelledby="req-artifacts">
                 <header class="request-head">
-                  <h3 id="req-artifacts">Artifacts</h3>
+                  <h3 id="req-artifacts">Interactive artifacts</h3>
                   <p class="request-to">External HTTPS scripts</p>
                 </header>
                 <p>
-                  Interactive HTML artifacts generated by agents can load external HTTPS scripts (for example,
-                  charting libraries from cdn.jsdelivr.net), which your client fetches when you view them.
+                  Sandboxed interactive HTML artifacts generated by agents can load external HTTPS scripts
+                  (for example, charting libraries from <code>cdn.jsdelivr.net</code>), which your client
+                  fetches when you view them.
                 </p>
               </article>
             </div>
           </section>
 
           <section class="p-section" id="website" aria-labelledby="website-title">
-            <h2 class="subtitle" id="website-title">This website</h2>
+            <h2 class="subtitle" id="website-title">This website &amp; accessibility</h2>
             <ul class="site-facts">
               <li>
                 <h3>No tracking</h3>
@@ -303,6 +488,11 @@
                 <p>Your selected theme is saved only in your browser.</p>
               </li>
             </ul>
+            <p>
+              <strong>Accessibility:</strong> We strive to make Cerium's website and apps accessible and
+              keyboard-navigable. If you encounter an accessibility barrier, please report it on
+              <a href="https://github.com/CeriumHQ/cerium/issues">GitHub Issues</a> so we can fix it.
+            </p>
           </section>
         </article>
       </div>
@@ -351,10 +541,12 @@
               <li>
                 <a href="https://github.com/CeriumHQ/cerium/blob/main/LICENSE">Apache 2.0 license</a>
               </li>
+              <li><a href="/THIRD_PARTY_NOTICES.txt">Third-party notices</a></li>
               <li>
                 <a href="https://github.com/CeriumHQ/cerium/blob/main/SECURITY.md">Security</a>
               </li>
               <li><a href="/privacy/" aria-current="page">Privacy</a></li>
+              <li><a href="/terms/">Terms</a></li>
             </ul>
           </div>
         </nav>

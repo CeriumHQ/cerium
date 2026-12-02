@@ -730,12 +730,21 @@ ipcMain.handle("cerium:open-logs", async () => {
   await shell.openPath(app.getPath("logs"));
 });
 
-/** Open the packaged reader, or Electron's original notices when running from source. */
+/** Open the packaged Chromium notices reader, or Electron's original notices when running from source. */
 ipcMain.handle("cerium:open-chromium-notices", async () => {
   const folder = app.isPackaged
     ? process.resourcesPath
     : join(dirname(process.execPath), mac ? "../../.." : ".");
   const error = await shell.openPath(join(folder, "LICENSES.chromium.html"));
+  if (error) throw new Error(error);
+});
+
+/** Open Cerium's bundled third-party notices file. */
+ipcMain.handle("cerium:open-third-party-notices", async () => {
+  const file = app.isPackaged
+    ? join(process.resourcesPath, "THIRD_PARTY_NOTICES.md")
+    : join(import.meta.dirname, "../../../THIRD_PARTY_NOTICES.md");
+  const error = await shell.openPath(file);
   if (error) throw new Error(error);
 });
 

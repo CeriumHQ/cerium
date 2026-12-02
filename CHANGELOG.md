@@ -13,6 +13,15 @@ All notable changes to Cerium are recorded here. The format follows
 - Adding a project, choosing where to clone, and moving a chat into work now use a built-in folder browser instead of a typed path or the system file picker. It reads folders on the computer being driven, so it works the same in the browser, the desktop app and on remote machines. Clicking a folder opens it and the action button chooses the folder that is open; you can filter, type or paste a path (`~` works), reveal hidden folders by typing `.`, spot git repositories at a glance, and create a new folder.
 - Added an in-app GitHub repository link in Settings (under **General → About** and the Settings sidebar footer).
 - Added `/llms.txt`, two guide pages (`/guides/claude-code-and-codex/` and `/guides/multi-agent-ade/`), updated SEO metadata and `sitemap.xml`, and switched `@ceriumhq/host` npm release publishing to OIDC Trusted Publishing with provenance.
+- Added hosted Terms of Service (`/terms/`), self-service relay data export (`GET /api/account/export`) and full synced-account deletion (`DELETE /api/account`) in **Settings → Sign-in**, confirmation dialogs before enabling Computer Use, physical input, and Remote MCP, and generated complete third-party license notices bundled across the desktop app, CLI packages, and website.
+
+### Changed
+
+- Updated the Privacy Policy (`/privacy/`), homepage, README, SECURITY.md, and CONTRIBUTING.md to document every outbound network service (including optional OpenRouter effort routing and Discord Rich Presence), retention schedules, legal bases, contributor provenance rules, and SLSA build verification ahead of unsigned OS prompts.
+
+### Fixed
+
+- Effort router settings now report accurately when a build stores the OpenRouter key in a user-only (`0600`) plain file (unsigned macOS builds and headless hosts) instead of OS keychain encryption, and require explicit confirmation before saving a key unencrypted.
 
 ## [0.21.0] - 2026-11-30
 

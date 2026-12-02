@@ -17,7 +17,7 @@ type SecretName = "effortRouter";
 interface VaultRequest {
   readonly type: "vault";
   readonly id: string;
-  readonly op: "read" | "write";
+  readonly op: "read" | "write" | "protection";
   readonly name?: SecretName;
   readonly value?: string | null;
 }
@@ -27,7 +27,9 @@ export const isVaultRequest = (message: unknown): message is VaultRequest =>
   message !== null &&
   (message as { type?: unknown }).type === "vault" &&
   typeof (message as { id?: unknown }).id === "string" &&
-  ((message as { op?: unknown }).op === "read" || (message as { op?: unknown }).op === "write") &&
+  ((message as { op?: unknown }).op === "read" ||
+    (message as { op?: unknown }).op === "write" ||
+    (message as { op?: unknown }).op === "protection") &&
   ((message as { name?: unknown }).name === undefined ||
     (message as { name?: unknown }).name === "effortRouter");
 
@@ -142,6 +144,13 @@ export const createVault = (checkMacDeveloperId: () => Promise<boolean> = hasDev
   /** Answers one of the backend's requests; failures come back as a message for the user. */
   return async (request: VaultRequest) => {
     try {
+      if (request.op === "protection") {
+        return {
+          type: "vault",
+          id: request.id,
+          value: (await usePlainMacFile()) ? "file" : "encrypted",
+        };
+      }
       if (request.op === "read") return { type: "vault", id: request.id, value: await read(request.name) };
       await write(request.name, typeof request.value === "string" ? request.value : null);
       return { type: "vault", id: request.id };

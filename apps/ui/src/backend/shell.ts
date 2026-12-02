@@ -65,6 +65,8 @@ export interface ShellBridge {
   readonly openLogs?: () => Promise<void>;
   /** Opens the Chromium notices bundled with this desktop app. */
   readonly openChromiumNotices?: () => Promise<void>;
+  /** Opens Cerium's bundled third-party license notices. */
+  readonly openThirdPartyNotices?: () => Promise<void>;
   /** Whether this build sends anonymous crash reports, and whether the user lets it (`CrashReportsState`). */
   readonly crashReports?: () => Promise<CrashReportsState>;
   readonly setCrashReports?: (enabled: boolean) => Promise<CrashReportsState>;

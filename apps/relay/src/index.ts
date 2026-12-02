@@ -13,7 +13,7 @@ import {
   type CreateLinkResponse,
 } from "@cerium/protocol";
 
-import { admittedAccount, admittedLink, linkBucket } from "./admission.ts";
+import { admittedAccount, admittedLink, forgetKnownAccount, linkBucket } from "./admission.ts";
 import type { Outcome } from "./account.ts";
 import { assistantApproval, assistantRoute } from "./assistants.ts";
 import { clerkUser } from "./clerk.ts";
@@ -169,6 +169,33 @@ const route = async (request: Request, env: Env): Promise<Response> => {
     }
     if (id !== undefined && action === undefined && method === "DELETE")
       return answer(await account.disconnectAssistant(credential, id));
+    return refuse(405, "Not allowed.");
+  }
+
+  // Exporting or deleting every synced record in the account.
+  if (resource === "account") {
+    const credential = parseCredential(bearer(request) ?? "");
+    if (credential === undefined) return refuse(401, "This device isn't signed in.");
+    const account = await admittedAccount(env, credential);
+    if (account === "busy") return tooMany(60);
+    if (account === "missing") return refuse(401, "This device isn't signed in.");
+    if (id === "export" && action === undefined && method === "GET") {
+      const exported = await account.exportData(credential);
+      return typeof exported === "string"
+        ? new Response(exported, {
+            headers: {
+              "Content-Type": "application/json; charset=utf-8",
+              "Cache-Control": "no-store",
+              "Content-Disposition": 'attachment; filename="cerium-account-export.json"',
+            },
+          })
+        : answer(exported);
+    }
+    if (id === undefined && action === undefined && method === "DELETE") {
+      const outcome = await account.deleteAccount(credential);
+      if (outcome.ok) forgetKnownAccount(env, credential.accountId);
+      return answer(outcome);
+    }
     return refuse(405, "Not allowed.");
   }
 

@@ -23,3 +23,4 @@ const migrations = resolve(root, "migrations");
 await rm(migrations, { recursive: true, force: true });
 await cp(resolve(root, "../../packages/store/migrations"), migrations, { recursive: true });
 await copyFile(resolve(root, "../../LICENSE"), resolve(root, "LICENSE"));
+await copyFile(resolve(root, "../../THIRD_PARTY_NOTICES.md"), resolve(root, "THIRD_PARTY_NOTICES.md"));

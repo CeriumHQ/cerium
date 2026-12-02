@@ -2,7 +2,7 @@ import { hashSecret, LINK_LIFETIME_MS, type AccountId, type DeviceId, type LinkI
 import { describe, expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
 
-import { Admission, admittedAccount, admittedLink } from "../src/admission.ts";
+import { Admission, admittedAccount, admittedLink, forgetKnownAccount } from "../src/admission.ts";
 import type { Env } from "../src/env.ts";
 import { Link } from "../src/link.ts";
 import { linkPage } from "../src/linkPage.ts";
@@ -26,6 +26,7 @@ const fixture = () => {
   const kv = {
     get: (key: string) => store.get(key),
     put: (key: string, value: unknown) => store.set(key, value),
+    delete: (key: string) => store.delete(key),
   };
   const state = { storage: { kv } } as unknown as DurableObjectState;
   const account = { hasAccount: vi.fn<() => Promise<boolean>>(async () => true) };
@@ -59,6 +60,10 @@ describe("relay object admission", () => {
       f.account,
     );
     expect(f.account.hasAccount).toHaveBeenCalledTimes(1);
+    f.account.hasAccount.mockResolvedValue(false);
+    f.directory().forget(accountId);
+    forgetKnownAccount(f.env, accountId);
+    expect(await admittedAccount(f.env, credential)).toBe("missing");
   });
 
   it("bounds read-only discovery globally and keeps admitted accounts available when it is busy", async () => {

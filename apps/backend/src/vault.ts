@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
 
-import { Vault, VaultError } from "@cerium/account";
+import { Vault, VaultError, type VaultProtection } from "@cerium/account";
 import { Context, Deferred, Effect, FileSystem, Layer, Path } from "effect";
 
 import type { ParentPort } from "./shell.ts";
 
 // Where the backend keeps its secrets: this machine's Cerium sign-in, Cerium's own credential, and the
-// OpenRouter key the user gave the effort router. The packaged shell encrypts them with Windows' data
-// protection; a development backend keeps them in its data folder as they are.
+// OpenRouter key the user gave the effort router. The packaged shell encrypts them with the OS
+// keychain/DPAPI (or a user-only 0600 file on ad hoc macOS builds); a development or headless
+// backend keeps them in a user-only 0600 file in its data folder.
 
 /** Which of the shell's secrets: absent for the sign-in. */
 type SecretName = "effortRouter";
@@ -16,7 +17,7 @@ type SecretName = "effortRouter";
 export interface VaultRequest {
   readonly type: "vault";
   readonly id: string;
-  readonly op: "read" | "write";
+  readonly op: "read" | "write" | "protection";
   readonly name?: SecretName;
   /** For a write: the new contents, or `null` to forget them. */
   readonly value?: string | null;
@@ -74,6 +75,10 @@ const shellSecret = (port: ParentPort, name: SecretName | undefined): Vault["Ser
   return Vault.of({
     read: ask({ op: "read" }).pipe(Effect.map((reply) => reply.value ?? undefined)),
     write: (value) => ask({ op: "write", value: value ?? null }).pipe(Effect.asVoid),
+    protection: ask({ op: "protection" }).pipe(
+      Effect.map((reply): VaultProtection => (reply.value === "encrypted" ? "encrypted" : "file")),
+      Effect.orElseSucceed((): VaultProtection => "file"),
+    ),
   });
 };
 
@@ -95,6 +100,7 @@ const fileSecret = (file: string, what: string) =>
       .makeDirectory(directory, { recursive: true, mode: 0o700 })
       .pipe(Effect.andThen(process.platform === "win32" ? Effect.void : fs.chmod(directory, 0o700)));
     return Vault.of({
+      protection: Effect.succeed("file" as const),
       read: Effect.gen(function* () {
         if (!(yield* fs.exists(file))) return undefined;
         // Tighten files written by older releases before using the saved credentials.

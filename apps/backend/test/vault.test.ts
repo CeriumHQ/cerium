@@ -17,6 +17,8 @@ it.effect("stores both secrets privately and repairs files from older releases",
     yield* Effect.gen(function* () {
       const signIn = yield* Vault;
       const effort = yield* EffortRouterKey;
+      assert.equal(yield* signIn.protection!, "file");
+      assert.equal(yield* effort.protection!, "file");
       assert.isUndefined(yield* signIn.read);
       yield* signIn.write("first");
       yield* effort.write("key");

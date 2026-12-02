@@ -89,15 +89,16 @@ const main = async () => {
     const who = user.primaryEmailAddress?.emailAddress ?? user.fullName ?? user.username ?? "your account";
     panel.innerHTML = `
       <h1>Allow ${escapeHtml(assistant.name)}?</h1>
-      <p class="lead">It can start threads on your computers that allow remote MCP, send messages to
-        their agents, and read your threads' titles, status and latest messages.</p>
+      <p class="lead">It can list your computers and synced threads, read recent thread messages, and start
+        threads or message agents on computers where you enabled Remote MCP.</p>
       ${assistantCard(assistant)}
       <div class="account">
         <span>Signed in as <strong>${escapeHtml(who)}</strong></span>
         <button type="button" class="link-button" id="switch">Use another account</button>
       </div>
       <p class="caution">Only continue if you just connected Cerium from ${escapeHtml(assistant.site)} yourself.
-        You can disconnect it any time in Cerium: Settings → Remote MCP.</p>
+        You are responsible for actions triggered by connected apps, and you can disconnect it any time in Cerium:
+        Settings → Remote MCP.</p>
       <button type="button" class="button" id="allow" ${busy ? "disabled" : ""}>
         ${busy ? "Allowing…" : "Allow"}
       </button>

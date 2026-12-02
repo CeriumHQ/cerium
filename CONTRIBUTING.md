@@ -43,6 +43,13 @@ bun run lint:workflows
 
 - Every commit message must be a **single Conventional Commits subject line** (`feat(ui): ...`, `fix(cli): ...`) with no body and no trailers. The pre-push hook and CI reject multi-line messages.
 - For user-facing changes, add a bullet under the existing `### Added`, `### Changed`, `### Fixed`, or `### Removed` heading in `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md).
+- If you add, remove, or upgrade runtime dependencies in `apps/ui`, `apps/site`, or bundled backend packages, run `bun run notices` to regenerate `THIRD_PARTY_NOTICES.md`.
+
+## Licensing, provenance & AI-assisted contributions
+
+- All contributions are submitted under the [Apache License 2.0](LICENSE) (see Section 5 of the license).
+- By opening a pull request, you confirm that you have the right to submit the contribution — either as your own original work or under a license compatible with Apache 2.0 with required attributions preserved.
+- AI-assisted contributions are welcome provided you understand, review, and test every line you submit, take responsibility for its correctness and licensing provenance, and disclose substantial AI assistance in your pull request description.
 
 ## Security
 
