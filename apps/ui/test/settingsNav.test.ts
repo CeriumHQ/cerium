@@ -7,6 +7,7 @@ describe("settings navigation and search index", () => {
     const ids = settingsPages.map((page) => page.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toContain("general");
+    expect(ids).toContain("shortcuts");
     expect(ids).toContain("about");
     expect(ids).toContain("capabilities");
     expect(ids).toContain("projects");
@@ -25,6 +26,14 @@ describe("settings navigation and search index", () => {
       expect(pageIds.has(entry.category)).toBe(true);
     }
 
+    expect(byName.get("Send messages with")).toMatchObject({
+      category: "general",
+      anchor: "send-key",
+    });
+    expect(byName.get("Keyboard shortcuts")).toMatchObject({
+      category: "shortcuts",
+      anchor: "shortcuts",
+    });
     expect(byName.get("Check for updates")).toMatchObject({
       category: "about",
       anchor: "updates",

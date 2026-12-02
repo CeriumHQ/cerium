@@ -8,7 +8,7 @@ import { AsyncResult } from "effect/reactivity";
 import { ArrowDown, ArrowUpRight, CircleAlert, RefreshCw, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { WEB } from "../../backend/target.ts";
+import { DICTATION, WEB } from "../../backend/target.ts";
 import { RemoteUpdateSection } from "./RemoteUpdateSettings.tsx";
 import { accountAtom } from "../../backend/atoms.ts";
 import { machineAtom } from "../../backend/machine.ts";
@@ -24,6 +24,8 @@ import {
   type Updates,
 } from "../../backend/shell.ts";
 import { SelectItem, SelectPopup, SelectRoot, SelectTrigger } from "../../components/ui/Select.tsx";
+import { keyLabel } from "../../lib/keys.ts";
+import { LONG_PASTE_LINES } from "../composer/pastedText.ts";
 import { useEditors } from "../editor/useEditor.ts";
 import { welcomeOpenAtom } from "../onboarding/state.ts";
 import { speechLanguages, speechModel, speechModels, type SpeechModelId } from "../dictation/model.ts";
@@ -49,7 +51,7 @@ import {
   SettingsSection,
   SettingsSwitch,
 } from "./parts.tsx";
-import { editorAtom } from "./preferences.ts";
+import { autocompleteAtom, editorAtom, longPasteAtom, sendKeyAtom, type SendKey } from "./preferences.ts";
 import { RowButton, RowLink } from "./ToolRow.tsx";
 import { DEFAULT_LIMIT_POLICY, limitLabel, limitPolicies } from "./limitPolicy.ts";
 import { useSetting } from "./useSetting.ts";
@@ -62,15 +64,20 @@ const NOTICES_URL = "https://cerium.nonlooped.xyz/THIRD_PARTY_NOTICES.txt";
 // The desktop's own pages: how this computer starts Cerium and keeps its threads, dictation, updates
 // and Discord.
 
+const sendKeys: Record<SendKey, { readonly send: string; readonly newLine: string }> = {
+  enter: { send: "Enter", newLine: "Shift Enter" },
+  ctrlEnter: { send: "Ctrl Enter", newLine: "Enter" },
+};
+
 /**
- * Starting at login, signed in; slimming old threads while it's this computer's window; crash
- * reports. The welcome a desktop opens with on its first run is a click away again.
+ * Starting at login, editor/CLI setup, composer & dictation preferences, and local storage/privacy.
+ * The welcome a desktop opens with on its first run is a click away again.
  */
 export function GeneralSettings() {
   const openWelcome = useAtomSet(welcomeOpenAtom);
   const account = AsyncResult.getOrElse(useAtomValue(accountAtom), () => undefined);
   const machine = useAtomValue(machineAtom);
-  const local = machine === undefined;
+  const local = !WEB && machine === undefined;
   const bridge = shellBridge();
   const [crashReports, setCrashReports] = useState<CrashReportsState>();
 
@@ -78,12 +85,12 @@ export function GeneralSettings() {
     void bridge?.crashReports?.().then(setCrashReports, () => undefined);
   }, [bridge]);
 
-  const startup = account?._tag === "SignedIn" && bridge?.startAtLogin !== undefined;
-  const awake = account?._tag === "SignedIn" && bridge?.keepAwake !== undefined;
+  const startup = !WEB && account?._tag === "SignedIn" && bridge?.startAtLogin !== undefined;
+  const awake = !WEB && account?._tag === "SignedIn" && bridge?.keepAwake !== undefined;
   const hasEditor = local && bridge?.editors !== undefined;
   const hasCli = local && bridge?.cli !== undefined;
   const hasSystem = startup || awake || hasEditor || hasCli;
-  const hasCrashReports = crashReports?.available === true;
+  const hasCrashReports = !WEB && crashReports?.available === true;
   const hasData = local || hasCrashReports;
 
   return (
@@ -107,6 +114,18 @@ export function GeneralSettings() {
           </SettingsList>
         </SettingsSection>
       ) : null}
+      <ComposerSection />
+      {DICTATION ? (
+        <SettingsSection
+          id="dictation"
+          title="Dictation"
+          description="OpenAI's Whisper turns speech into text on this computer. The runtime and your chosen model download when you first need them."
+        >
+          <SettingsList>
+            <DictationRows />
+          </SettingsList>
+        </SettingsSection>
+      ) : null}
       {hasData ? (
         <SettingsSection id="data" title="Storage & privacy">
           <SettingsList>
@@ -115,14 +134,68 @@ export function GeneralSettings() {
           </SettingsList>
         </SettingsSection>
       ) : null}
-      {!hasSystem && !hasData ? (
-        <SettingsNote>
-          {machine
-            ? `Startup, editor, and storage settings apply on ${machine.name}'s own desktop window.`
-            : "No general settings on this window."}
-        </SettingsNote>
-      ) : null}
     </SettingsPage>
+  );
+}
+
+function ComposerSection() {
+  const [sendKey, setSendKey] = useAtom(sendKeyAtom);
+  const [autocomplete, setAutocomplete] = useAtom(autocompleteAtom);
+  const [longPaste, setLongPaste] = useAtom(longPasteAtom);
+
+  return (
+    <SettingsSection id="composer" title="Composer">
+      <SettingsList>
+        <SettingsRow
+          id="send-key"
+          label="Send messages with"
+          hint={`${keyLabel(sendKeys[sendKey].newLine)} starts a new line`}
+          inset
+          control={() => (
+            <SelectRoot value={sendKey} onValueChange={(next) => next !== null && setSendKey(next)}>
+              <SelectTrigger label="Send messages with">
+                <span>{keyLabel(sendKeys[sendKey].send)}</span>
+              </SelectTrigger>
+              <SelectPopup>
+                {(Object.keys(sendKeys) as ReadonlyArray<SendKey>).map((key) => (
+                  <SelectItem
+                    key={key}
+                    value={key}
+                    description={`${keyLabel(sendKeys[key].newLine)} for a new line`}
+                  >
+                    {keyLabel(sendKeys[key].send)}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </SelectRoot>
+          )}
+        />
+        <SettingsRow
+          id="autocomplete"
+          label="Composer autocomplete"
+          hint="Suggests what to send next once a turn finishes. Press Tab to use it, or Esc to dismiss it."
+          control={(labelledBy) => (
+            <SettingsSwitch
+              checked={autocomplete === "on"}
+              onCheckedChange={(next) => setAutocomplete(next ? "on" : "off")}
+              labelledBy={labelledBy}
+            />
+          )}
+        />
+        <SettingsRow
+          id="long-paste"
+          label="Attach long pastes as files"
+          hint={`Pastes over ${LONG_PASTE_LINES} lines go with the message as a file named for what they hold, such as a .log or .json. ${keyLabel("Ctrl Shift V")} pastes text as it is.`}
+          control={(labelledBy) => (
+            <SettingsSwitch
+              checked={longPaste === "attach"}
+              onCheckedChange={(next) => setLongPaste(next ? "attach" : "inline")}
+              labelledBy={labelledBy}
+            />
+          )}
+        />
+      </SettingsList>
+    </SettingsSection>
   );
 }
 

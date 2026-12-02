@@ -14,7 +14,7 @@ import { AboutSettings, GeneralSettings } from "./General.tsx";
 import { settingsGlyphs, type GlyphProps } from "./glyphs.tsx";
 import { HarnessSettings } from "./Harnesses.tsx";
 import { IntegrationsSettings } from "./Integrations.tsx";
-import { InputSettings } from "./Keyboard.tsx";
+import { ShortcutsSettings } from "./Keyboard.tsx";
 import { NotificationSettings } from "./Notifications.tsx";
 import { SettingsPageContext, SettingsProject } from "./parts.tsx";
 import { ProjectsSettings } from "./Projects.tsx";
@@ -26,7 +26,7 @@ export type SettingsCategory =
   | "general"
   | "appearance"
   | "notifications"
-  | "input"
+  | "shortcuts"
   | "about"
   | "threads"
   | "capabilities"
@@ -66,7 +66,16 @@ const groups: ReadonlyArray<{ readonly label: string; readonly pages: ReadonlyAr
   {
     label: "App",
     pages: [
-      ...page("general", "General", "System, storage and privacy", settingsGlyphs.general, desktop),
+      ...page(
+        "general",
+        "General",
+        WEB
+          ? "Composer and message box"
+          : DICTATION
+            ? "System, composer, dictation, storage"
+            : "System, composer and storage",
+        settingsGlyphs.general,
+      ),
       ...page("appearance", "Appearance", "Theme, mode and display", settingsGlyphs.appearance),
       ...page(
         "notifications",
@@ -75,12 +84,7 @@ const groups: ReadonlyArray<{ readonly label: string; readonly pages: ReadonlyAr
         settingsGlyphs.notifications,
         WEB || (typeof window !== "undefined" && window.cerium?.testNotification !== undefined),
       ),
-      ...page(
-        "input",
-        "Input",
-        DICTATION ? "Composer, dictation and shortcuts" : "Composer and shortcuts",
-        settingsGlyphs.input,
-      ),
+      ...page("shortcuts", "Shortcuts", "Keyboard shortcuts and rebinds", settingsGlyphs.keyboard),
       ...page("about", "Updates & about", "Version, channel and notices", settingsGlyphs.updates),
     ],
   },
@@ -275,42 +279,43 @@ const rawIndex: ReadonlyArray<SettingIndexEntry> = [
     keywords: "audio cues chimes",
     desktopOnly: true,
   },
-  // Input
+  // Composer & dictation (in General)
   {
     name: "Send messages with",
-    category: "input",
+    category: "general",
     anchor: "send-key",
-    keywords: "enter ctrl enter newline keyboard",
+    keywords: "enter ctrl enter newline keyboard composer",
   },
   {
     name: "Composer autocomplete",
-    category: "input",
+    category: "general",
     anchor: "autocomplete",
     keywords: "tab suggestions next prompt",
   },
   {
     name: "Attach long pastes as files",
-    category: "input",
+    category: "general",
     anchor: "long-paste",
-    keywords: "clipboard paste file",
+    keywords: "clipboard paste file composer",
   },
   {
     name: "Dictation language",
-    category: "input",
+    category: "general",
     anchor: "dictation-language",
     keywords: "voice speech whisper microphone",
     dictationOnly: true,
   },
   {
     name: "Speech model",
-    category: "input",
+    category: "general",
     anchor: "speech-model",
     keywords: "dictation voice whisper",
     dictationOnly: true,
   },
+  // Shortcuts
   {
     name: "Keyboard shortcuts",
-    category: "input",
+    category: "shortcuts",
     anchor: "shortcuts",
     keywords: "keybindings hotkeys rebind",
   },
@@ -601,12 +606,14 @@ export function SettingsNav({ category, onSelect, active, compact = false }: Set
           )
         ) : (
           <nav aria-label="Settings" className="flex flex-col gap-5">
-            {groups.map((group) =>
-              group.pages.length === 0 ? null : (
+            {groups.map((group) => {
+              const shown = group.pages.filter(({ id }) => id !== "shortcuts");
+              if (shown.length === 0) return null;
+              return (
                 <section key={group.label} className="flex flex-col gap-1.5">
                   <h3 className="px-3 text-meta font-medium text-fg-tertiary">{group.label}</h3>
                   <div className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-xl bg-surface-raised">
-                    {group.pages.map(({ id, label, description, icon: Icon }) => (
+                    {shown.map(({ id, label, description, icon: Icon }) => (
                       <Button
                         key={id}
                         onClick={() => onSelect(id)}
@@ -622,8 +629,8 @@ export function SettingsNav({ category, onSelect, active, compact = false }: Set
                     ))}
                   </div>
                 </section>
-              ),
-            )}
+              );
+            })}
           </nav>
         )}
       </div>
@@ -786,8 +793,8 @@ function SettingsContent({
       return <AppearanceSettings />;
     case "notifications":
       return <NotificationSettings />;
-    case "input":
-      return <InputSettings />;
+    case "shortcuts":
+      return <ShortcutsSettings />;
     case "about":
       return <AboutSettings />;
     case "threads":
