@@ -59,7 +59,8 @@ export function AdvisorRows({
   return (
     <>
       <SettingsRow
-        label="Advisor"
+        id="advisor-enabled"
+        label="Enable advisor"
         hint="A model agents can ask when they're stuck. It reads and answers, but never edits or runs anything."
         error={error}
         control={(labelledBy) => (
@@ -73,9 +74,10 @@ export function AdvisorRows({
       />
       {advisor.enabled ? (
         <SettingsRow
+          id="advisor-model"
           label="Advisor model"
           hint={modelHint ? <span className="text-attention-text">{modelHint}</span> : undefined}
-          className="pr-2.5"
+          inset
           control={() => (
             <ModelPicker
               variant="select"

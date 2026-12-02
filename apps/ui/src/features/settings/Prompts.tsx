@@ -8,10 +8,11 @@ import { useState } from "react";
 import { accountAtom } from "../../backend/atoms.ts";
 import { machineAtom } from "../../backend/machine.ts";
 import { savedProjectsAtom } from "../../backend/projects.ts";
+import { buttonClass } from "../../components/ui/Button.tsx";
 import { Tooltip } from "../../components/ui/Tooltip.tsx";
 import { PromptDialog, type PromptDraft } from "../composer/PromptDialog.tsx";
 import { newPrompt, scopeLabel, usePrompts } from "../composer/prompts.ts";
-import { SettingsCard, SettingsNote, SettingsPage, SettingsSection } from "./parts.tsx";
+import { SettingsCard, SettingsNote, SettingsPage } from "./parts.tsx";
 
 /** The first backend that keeps saved prompts; an older one has nowhere to save them. */
 const PROMPTS_VERSION = 37;
@@ -50,7 +51,7 @@ export function PromptSettings() {
 
   if (drivenVersion !== undefined && drivenVersion < PROMPTS_VERSION) {
     return (
-      <SettingsPage title="Prompts">
+      <SettingsPage perMachine title="Prompts">
         <SettingsNote>Update Cerium on that computer to use saved prompts.</SettingsNote>
       </SettingsPage>
     );
@@ -58,50 +59,39 @@ export function PromptSettings() {
 
   return (
     <SettingsPage
+      perMachine
       title="Prompts"
-      description="Type / at the start of the message box to insert one: a saved prompt's text, or an action that runs at once."
+      description="Type / at the start of the message box to insert one. Everywhere prompts work in any thread; a project's only in its own."
+      action={
+        <Button
+          disabled={disabled}
+          onClick={() => setEditing({ fresh: true })}
+          className={buttonClass({ size: "sm" })}
+        >
+          <Plus size={13} strokeWidth={1.75} />
+          New prompt
+        </Button>
+      }
     >
-      <SettingsSection
-        title="Saved prompts"
-        description={
-          error ? (
-            <span className="block text-error-text">{error}</span>
-          ) : (
-            "Everywhere prompts work in any thread; a project's only in its own."
-          )
-        }
-        action={
-          <Button
-            disabled={disabled}
-            onClick={() => setEditing({ fresh: true })}
-            className="flex h-7 items-center gap-1 rounded-md px-2 text-meta text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-primary data-disabled:opacity-40"
-          >
-            <Plus size={13} strokeWidth={1.75} />
-            New prompt
-          </Button>
-        }
-      >
-        {prompts.length === 0 ? (
-          <SettingsNote>
-            No saved prompts yet. Keep one from a message's menu, or start one here.
-          </SettingsNote>
-        ) : (
-          <SettingsCard className="flex flex-col divide-y divide-line-subtle">
-            {prompts.map((prompt, index) => (
-              <PromptRow
-                key={prompt.id}
-                prompt={prompt}
-                disabled={disabled}
-                first={index === 0}
-                last={index === prompts.length - 1}
-                onEdit={() => setEditing({ prompt })}
-                onRemove={() => removePrompt(prompt.id)}
-                onMove={(toward) => movePrompt(prompt.id, toward)}
-              />
-            ))}
-          </SettingsCard>
-        )}
-      </SettingsSection>
+      {error ? <p className="-mt-4 text-meta text-error-text">{error}</p> : null}
+      {prompts.length === 0 ? (
+        <SettingsNote>No saved prompts yet. Keep one from a message's menu, or start one here.</SettingsNote>
+      ) : (
+        <SettingsCard className="flex flex-col divide-y divide-line-subtle">
+          {prompts.map((prompt, index) => (
+            <PromptRow
+              key={prompt.id}
+              prompt={prompt}
+              disabled={disabled}
+              first={index === 0}
+              last={index === prompts.length - 1}
+              onEdit={() => setEditing({ prompt })}
+              onRemove={() => removePrompt(prompt.id)}
+              onMove={(toward) => movePrompt(prompt.id, toward)}
+            />
+          ))}
+        </SettingsCard>
+      )}
       {editing ? (
         <PromptDialog
           key={"prompt" in editing ? editing.prompt.id : "new"}

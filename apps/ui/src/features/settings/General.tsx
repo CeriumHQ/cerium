@@ -8,8 +8,8 @@ import { AsyncResult } from "effect/reactivity";
 import { ArrowDown, ArrowUpRight, CircleAlert, RefreshCw, RotateCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { WEB } from "../../backend/target.ts";
-import { RemoteUpdateSettings } from "./RemoteUpdateSettings.tsx";
+import { DICTATION, WEB } from "../../backend/target.ts";
+import { RemoteUpdateSection } from "./RemoteUpdateSettings.tsx";
 import { accountAtom } from "../../backend/atoms.ts";
 import { machineAtom } from "../../backend/machine.ts";
 import {
@@ -24,6 +24,8 @@ import {
   type Updates,
 } from "../../backend/shell.ts";
 import { SelectItem, SelectPopup, SelectRoot, SelectTrigger } from "../../components/ui/Select.tsx";
+import { keyLabel } from "../../lib/keys.ts";
+import { LONG_PASTE_LINES } from "../composer/pastedText.ts";
 import { useEditors } from "../editor/useEditor.ts";
 import { welcomeOpenAtom } from "../onboarding/state.ts";
 import { speechLanguages, speechModel, speechModels, type SpeechModelId } from "../dictation/model.ts";
@@ -49,7 +51,7 @@ import {
   SettingsSection,
   SettingsSwitch,
 } from "./parts.tsx";
-import { editorAtom } from "./preferences.ts";
+import { autocompleteAtom, editorAtom, longPasteAtom, sendKeyAtom, type SendKey } from "./preferences.ts";
 import { RowButton, RowLink } from "./ToolRow.tsx";
 import { DEFAULT_LIMIT_POLICY, limitLabel, limitPolicies } from "./limitPolicy.ts";
 import { useSetting } from "./useSetting.ts";
@@ -62,94 +64,174 @@ const NOTICES_URL = "https://cerium.nonlooped.xyz/THIRD_PARTY_NOTICES.txt";
 // The desktop's own pages: how this computer starts Cerium and keeps its threads, dictation, updates
 // and Discord.
 
+const sendKeys: Record<SendKey, { readonly send: string; readonly newLine: string }> = {
+  enter: { send: "Enter", newLine: "Shift Enter" },
+  ctrlEnter: { send: "Ctrl Enter", newLine: "Enter" },
+};
+
 /**
- * Starting at login, signed in; slimming old threads while it's this computer's window; crash
- * reports. The welcome a desktop opens with on its first run is a click away again.
+ * Starting at login, editor/CLI setup, composer & dictation preferences, and local storage/privacy.
+ * The welcome a desktop opens with on its first run is a click away again.
  */
 export function GeneralSettings() {
   const openWelcome = useAtomSet(welcomeOpenAtom);
   const account = AsyncResult.getOrElse(useAtomValue(accountAtom), () => undefined);
-  const local = useAtomValue(machineAtom) === undefined;
-  if (WEB) return <WebGeneralSettings connected={!local} />;
-  const openChromiumNotices = shellBridge()?.openChromiumNotices;
-  const openThirdPartyNotices = shellBridge()?.openThirdPartyNotices;
-  // Closing the window keeps a signed-in Cerium in the tray, which a start at login opens to.
-  const startup = account?._tag === "SignedIn" && shellBridge()?.startAtLogin !== undefined;
-  // Only a signed-in computer is reached by the user's other devices.
-  const awake = account?._tag === "SignedIn" && shellBridge()?.keepAwake !== undefined;
+  const machine = useAtomValue(machineAtom);
+  const local = !WEB && machine === undefined;
+  const bridge = shellBridge();
+  const [crashReports, setCrashReports] = useState<CrashReportsState>();
+
+  useEffect(() => {
+    void bridge?.crashReports?.().then(setCrashReports, () => undefined);
+  }, [bridge]);
+
+  const startup = !WEB && account?._tag === "SignedIn" && bridge?.startAtLogin !== undefined;
+  const awake = !WEB && account?._tag === "SignedIn" && bridge?.keepAwake !== undefined;
+  const hasEditor = local && bridge?.editors !== undefined;
+  const hasCli = local && bridge?.cli !== undefined;
+  const hasSystem = startup || awake || hasEditor || hasCli;
+  const hasCrashReports = !WEB && crashReports?.available === true;
+  const hasData = local || hasCrashReports;
+
   return (
     <SettingsPage
       title="General"
       action={
-        <Button onClick={() => openWelcome(true)} className={buttonClass({ tone: "quiet", size: "sm" })}>
-          Welcome tour
-        </Button>
+        WEB ? undefined : (
+          <Button onClick={() => openWelcome(true)} className={buttonClass({ tone: "quiet", size: "sm" })}>
+            Welcome tour
+          </Button>
+        )
       }
     >
-      {startup ? (
-        <SettingsSection title="Startup">
+      {hasSystem ? (
+        <SettingsSection id="system" title="System">
           <SettingsList>
-            <StartAtLoginRow />
+            {startup ? <StartAtLoginRow /> : null}
+            {awake ? <KeepAwakeRow /> : null}
+            {hasEditor ? <EditorRow /> : null}
+            {hasCli ? <CliRow /> : null}
           </SettingsList>
         </SettingsSection>
       ) : null}
-      {awake ? (
-        <SettingsSection title="Remote access">
+      <ComposerSection />
+      {DICTATION ? (
+        <SettingsSection
+          id="dictation"
+          title="Dictation"
+          description="OpenAI's Whisper turns speech into text on this computer. The runtime and your chosen model download when you first need them."
+        >
           <SettingsList>
-            <KeepAwakeRow />
+            <DictationRows />
           </SettingsList>
         </SettingsSection>
       ) : null}
-      {local && shellBridge()?.editors !== undefined ? (
-        <SettingsSection title="Editor">
+      {hasData ? (
+        <SettingsSection id="data" title="Storage & privacy">
           <SettingsList>
-            <EditorRow />
+            {local ? <SlimThreadsRow /> : null}
+            {hasCrashReports ? <CrashReportsRow state={crashReports} setState={setCrashReports} /> : null}
           </SettingsList>
         </SettingsSection>
       ) : null}
-      <SettingsSection title="Usage limits">
-        <SettingsList>
-          <OnLimitRow />
-        </SettingsList>
-      </SettingsSection>
-      {local && shellBridge()?.cli !== undefined ? (
-        <SettingsSection title="Command line">
-          <SettingsList>
-            <CliRow />
-          </SettingsList>
+    </SettingsPage>
+  );
+}
+
+function ComposerSection() {
+  const [sendKey, setSendKey] = useAtom(sendKeyAtom);
+  const [autocomplete, setAutocomplete] = useAtom(autocompleteAtom);
+  const [longPaste, setLongPaste] = useAtom(longPasteAtom);
+
+  return (
+    <SettingsSection id="composer" title="Composer">
+      <SettingsList>
+        <SettingsRow
+          id="send-key"
+          label="Send messages with"
+          hint={`${keyLabel(sendKeys[sendKey].newLine)} starts a new line`}
+          inset
+          control={() => (
+            <SelectRoot value={sendKey} onValueChange={(next) => next !== null && setSendKey(next)}>
+              <SelectTrigger label="Send messages with">
+                <span>{keyLabel(sendKeys[sendKey].send)}</span>
+              </SelectTrigger>
+              <SelectPopup>
+                {(Object.keys(sendKeys) as ReadonlyArray<SendKey>).map((key) => (
+                  <SelectItem
+                    key={key}
+                    value={key}
+                    description={`${keyLabel(sendKeys[key].newLine)} for a new line`}
+                  >
+                    {keyLabel(sendKeys[key].send)}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </SelectRoot>
+          )}
+        />
+        <SettingsRow
+          id="autocomplete"
+          label="Composer autocomplete"
+          hint="Suggests what to send next once a turn finishes. Press Tab to use it, or Esc to dismiss it."
+          control={(labelledBy) => (
+            <SettingsSwitch
+              checked={autocomplete === "on"}
+              onCheckedChange={(next) => setAutocomplete(next ? "on" : "off")}
+              labelledBy={labelledBy}
+            />
+          )}
+        />
+        <SettingsRow
+          id="long-paste"
+          label="Attach long pastes as files"
+          hint={`Pastes over ${LONG_PASTE_LINES} lines go with the message as a file named for what they hold, such as a .log or .json. ${keyLabel("Ctrl Shift V")} pastes text as it is.`}
+          control={(labelledBy) => (
+            <SettingsSwitch
+              checked={longPaste === "attach"}
+              onCheckedChange={(next) => setLongPaste(next ? "attach" : "inline")}
+              labelledBy={labelledBy}
+            />
+          )}
+        />
+      </SettingsList>
+    </SettingsSection>
+  );
+}
+
+/** Version, updater (local or remote machine), and legal / repository links. */
+export function AboutSettings() {
+  const machine = useAtomValue(machineAtom);
+  const bridge = shellBridge();
+  const openChromiumNotices = WEB ? undefined : bridge?.openChromiumNotices;
+  const openThirdPartyNotices = WEB ? undefined : bridge?.openThirdPartyNotices;
+
+  return (
+    <SettingsPage title="Updates & about" description="Version, release channel, updates, and legal notices.">
+      {machine ? (
+        <RemoteUpdateSection key={machine.id} machine={machine} />
+      ) : WEB ? (
+        <SettingsSection id="updates" title="Updates">
+          <SettingsNote>Connect to a computer to check for updates.</SettingsNote>
         </SettingsSection>
-      ) : null}
-      {local ? (
-        <SettingsSection title="Storage">
-          <SettingsList>
-            <SlimThreadsRow />
-          </SettingsList>
+      ) : bridge?.updates !== undefined ? (
+        <LocalUpdatesSection />
+      ) : (
+        <SettingsSection id="updates" title="Updates">
+          <SettingsNote>Updates are managed in the desktop app.</SettingsNote>
         </SettingsSection>
-      ) : null}
-      <CrashReportsSection />
+      )}
       <AboutSection openChromiumNotices={openChromiumNotices} openThirdPartyNotices={openThirdPartyNotices} />
     </SettingsPage>
   );
 }
 
-/**
- * The browser's General: only what the computer it drives applies to its own threads. The desktop
- * app's startup, storage and crash reports belong to that computer's own window.
- */
-function WebGeneralSettings({ connected }: { readonly connected: boolean }) {
+function LocalUpdatesSection() {
+  const updates = useUpdates();
   return (
-    <SettingsPage title="General" perMachine>
-      {connected ? (
-        <SettingsSection title="Usage limits">
-          <SettingsList>
-            <OnLimitRow />
-          </SettingsList>
-        </SettingsSection>
-      ) : (
-        <SettingsNote>Connect to a computer to change its settings.</SettingsNote>
-      )}
-      <AboutSection />
-    </SettingsPage>
+    <SettingsSection id="updates" title="Updates">
+      {updates ? <UpdatesSection updates={updates} /> : <SettingsNote>Checking…</SettingsNote>}
+    </SettingsSection>
   );
 }
 
@@ -163,9 +245,10 @@ function AboutSection({
   const [chromiumError, setChromiumError] = useState(false);
   const [noticesError, setNoticesError] = useState(false);
   return (
-    <SettingsSection title="About">
+    <SettingsSection id="about" title="About">
       <SettingsList>
         <SettingsRow
+          id="github-repo"
           label="GitHub"
           hint="Source code, releases, and issue tracker."
           control={() => (
@@ -176,6 +259,7 @@ function AboutSection({
           )}
         />
         <SettingsRow
+          id="privacy-policy"
           label="Privacy policy"
           hint="How Cerium handles local storage, optional relay sync, and network requests."
           control={() => (
@@ -186,6 +270,7 @@ function AboutSection({
           )}
         />
         <SettingsRow
+          id="terms"
           label="Terms of Service"
           hint="Terms and acceptable-use rules for the hosted relay and web app."
           control={() => (
@@ -197,6 +282,7 @@ function AboutSection({
         />
         {openThirdPartyNotices ? (
           <SettingsRow
+            id="third-party-notices"
             label="Third-party notices"
             hint="Licenses and attributions for bundled open-source software, fonts, and icons."
             error={noticesError ? "Couldn't open the bundled third-party notices." : undefined}
@@ -213,6 +299,7 @@ function AboutSection({
           />
         ) : (
           <SettingsRow
+            id="third-party-notices"
             label="Third-party notices"
             hint="Licenses and attributions for bundled open-source software, fonts, and icons."
             control={() => (
@@ -225,6 +312,7 @@ function AboutSection({
         )}
         {openChromiumNotices ? (
           <SettingsRow
+            id="chromium-notices"
             label="Chromium third-party notices"
             error={chromiumError ? "Couldn't open the bundled notices." : undefined}
             control={() => (
@@ -248,13 +336,15 @@ function AboutSection({
  * What threads do when their harness's plan or usage limit runs out mid-turn, unless a thread or an
  * automation chooses otherwise. Applies on the machine the agents run on.
  */
-function OnLimitRow() {
+export function OnLimitRow() {
   const { value, saved, save, error } = useSetting("limits", { onLimit: DEFAULT_LIMIT_POLICY });
   return (
     <SettingsRow
+      id="limit-policy"
       label="When a limit runs out"
       hint={limitPolicies.find((each) => each.value === value.onLimit)?.hint ?? ""}
       error={error}
+      inset
       control={() => (
         <SelectRoot
           value={value.onLimit}
@@ -279,12 +369,13 @@ function OnLimitRow() {
 }
 
 /** Discord's Rich Presence, while the window is this computer's: another machine's Discord isn't in front of the user. */
-export function DiscordSettings() {
+export function DiscordSection() {
   const driven = useAtomValue(machineAtom);
   return (
-    <SettingsPage
+    <SettingsSection
+      id="discord"
       title="Discord"
-      description="Your Discord status shows agents at work, through Discord on this computer."
+      description="Show agents at work in your Discord status, through Discord on this computer."
     >
       {driven === undefined ? (
         <SettingsList>
@@ -295,29 +386,7 @@ export function DiscordSettings() {
           Discord shows this computer's agents. Switch back to it from {driven.name} to change this.
         </SettingsNote>
       )}
-    </SettingsPage>
-  );
-}
-
-/** The installed version, the updater, and where it takes its releases from. */
-export function UpdateSettings() {
-  const machine = useAtomValue(machineAtom);
-  if (machine) return <RemoteUpdateSettings key={machine.id} machine={machine} />;
-  if (WEB)
-    return (
-      <SettingsPage title="Updates">
-        <SettingsNote>Connect to a computer to check for updates.</SettingsNote>
-      </SettingsPage>
-    );
-  return <LocalUpdateSettings />;
-}
-
-function LocalUpdateSettings() {
-  const updates = useUpdates();
-  return (
-    <SettingsPage title="Updates">
-      {updates ? <UpdatesSection updates={updates} /> : <SettingsNote>Checking…</SettingsNote>}
-    </SettingsPage>
+    </SettingsSection>
   );
 }
 
@@ -339,9 +408,11 @@ function SlimThreadsRow() {
   const { value, saved, save, error } = useSetting("slimThreadsAfter", 7);
   return (
     <SettingsRow
+      id="slim-threads"
       label="Slim old threads"
       hint="Removes screenshots and raw harness data from quiet threads. Text stays."
       error={error}
+      inset
       control={() => (
         <SelectRoot
           value={String(value)}
@@ -378,13 +449,14 @@ function EditorRow() {
   const none = editors !== undefined && editors.length === 0;
   return (
     <SettingsRow
+      id="editor"
       label="Open files in"
       hint={
         none
           ? "No editor found: VS Code, Cursor, Zed, a JetBrains IDE or Visual Studio."
           : "File chips, diffs and tool calls open at their line."
       }
-      className="pr-2.5"
+      inset
       control={() => (
         <SelectRoot
           value={choice === "auto" || choice === "none" || chosen ? choice : "auto"}
@@ -434,6 +506,7 @@ function CliRow() {
   const installed = state?.installed === true;
   return (
     <SettingsRow
+      id="cli"
       label={
         <>
           <code className="font-mono text-meta">cerium</code> command
@@ -466,33 +539,30 @@ function CliRow() {
  * Anonymous crash reports from this computer (apps/desktop/src/crashReports.ts), on until turned off;
  * absent from builds that send none, such as development's.
  */
-function CrashReportsSection() {
+function CrashReportsRow({
+  state,
+  setState,
+}: {
+  state: CrashReportsState;
+  setState: (next: (current: CrashReportsState | undefined) => CrashReportsState | undefined) => void;
+}) {
   const bridge = shellBridge();
-  const [state, setState] = useState<CrashReportsState>();
-
-  useEffect(() => {
-    void bridge?.crashReports?.().then(setState, () => undefined);
-  }, [bridge]);
-
-  if (state?.available !== true) return null;
   const change = (enabled: boolean) => {
     setState((current) => current && { ...current, enabled });
-    void bridge
-      ?.setCrashReports?.(enabled)
-      .then(setState, () => setState((current) => current && { ...current, enabled: !enabled }));
+    void bridge?.setCrashReports?.(enabled).then(
+      (next) => setState(() => next),
+      () => setState((current) => current && { ...current, enabled: !enabled }),
+    );
   };
   return (
-    <SettingsSection title="Privacy">
-      <SettingsList>
-        <SettingsRow
-          label="Send crash reports"
-          hint="Anonymous: what failed and where. Never messages, files or paths."
-          control={(labelledBy) => (
-            <SettingsSwitch checked={state.enabled} onCheckedChange={change} labelledBy={labelledBy} />
-          )}
-        />
-      </SettingsList>
-    </SettingsSection>
+    <SettingsRow
+      id="crash-reports"
+      label="Send crash reports"
+      hint="Anonymous: what failed and where. Never messages, files or paths."
+      control={(labelledBy) => (
+        <SettingsSwitch checked={state.enabled} onCheckedChange={change} labelledBy={labelledBy} />
+      )}
+    />
   );
 }
 
@@ -520,6 +590,7 @@ function StartAtLoginRow() {
   const label = windows ? "Start with Windows" : mac ? "Open at login" : "Start at login";
   return (
     <SettingsRow
+      id="start-at-login"
       label={label}
       hint={
         state?.available === false
@@ -574,10 +645,11 @@ function KeepAwakeRow() {
 
   return (
     <SettingsRow
+      id="keep-awake"
       label="Keep awake"
       hint="Stops this computer from sleeping so your other devices can reach it."
       error={error}
-      className="pr-2.5"
+      inset
       control={() => (
         <SelectRoot
           value={mode ?? "working"}
@@ -606,11 +678,12 @@ function KeepAwakeRow() {
  * until asked for, and saved by the backend; not offered while the window drives another machine,
  * whose Discord isn't the one in front of the user.
  */
-function DiscordRows() {
+export function DiscordRows() {
   const { value, saved, save, error } = useSetting("discord", { enabled: false, showProject: false });
   return (
     <>
       <SettingsRow
+        id="discord-activity"
         label="Show activity on Discord"
         hint="How many agents are working, and in which harnesses. Never titles or messages."
         error={error}
@@ -625,6 +698,7 @@ function DiscordRows() {
       />
       {value.enabled ? (
         <SettingsRow
+          id="discord-project"
           label="Name the project"
           hint="Adds the folder agents work in, such as “in cerium”."
           control={(labelledBy) => (
@@ -644,7 +718,7 @@ function DiscordRows() {
 const languageName = (code: string) => speechLanguages.find(([each]) => each === code)?.[1] ?? code;
 
 /** Dictation's language and speech model; the microphone button sits in every message box. */
-export function DictationSettings() {
+export function DictationRows() {
   const [language, setLanguage] = useAtom(dictationLanguageAtom);
   const [model, setModel] = useAtom(dictationModelAtom);
   const downloaded = useAtomValue(downloadedModelsAtom);
@@ -652,49 +726,46 @@ export function DictationSettings() {
     downloaded.includes(id) ? "Downloaded" : `About ${speechModel(id).size} MB`;
 
   return (
-    <SettingsPage
-      title="Dictation"
-      description="OpenAI's Whisper turns speech into text on this computer. The runtime and your chosen model download when you first need them."
-    >
-      <SettingsList>
-        <SettingsRow
-          label="Language"
-          className="pr-2.5"
-          control={() => (
-            <SelectRoot value={language} onValueChange={(next) => next !== null && setLanguage(next)}>
-              <SelectTrigger label="Dictation language">{languageName(language)}</SelectTrigger>
-              <SelectPopup>
-                {speechLanguages.map(([code, name]) => (
-                  <SelectItem key={code} value={code}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </SelectRoot>
-          )}
-        />
-        <SettingsRow
-          label="Speech model"
-          hint={sizeOf(model)}
-          className="pr-2.5"
-          control={() => (
-            <SelectRoot
-              value={model}
-              onValueChange={(next) => next !== null && setModel(next as SpeechModelId)}
-            >
-              <SelectTrigger label="Speech model">{speechModel(model).label}</SelectTrigger>
-              <SelectPopup>
-                {speechModels.map((each) => (
-                  <SelectItem key={each.id} value={each.id} description={`${each.note} · ${sizeOf(each.id)}`}>
-                    {each.label}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </SelectRoot>
-          )}
-        />
-      </SettingsList>
-    </SettingsPage>
+    <>
+      <SettingsRow
+        id="dictation-language"
+        label="Language"
+        inset
+        control={() => (
+          <SelectRoot value={language} onValueChange={(next) => next !== null && setLanguage(next)}>
+            <SelectTrigger label="Dictation language">{languageName(language)}</SelectTrigger>
+            <SelectPopup>
+              {speechLanguages.map(([code, name]) => (
+                <SelectItem key={code} value={code}>
+                  {name}
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </SelectRoot>
+        )}
+      />
+      <SettingsRow
+        id="speech-model"
+        label="Speech model"
+        hint={sizeOf(model)}
+        inset
+        control={() => (
+          <SelectRoot
+            value={model}
+            onValueChange={(next) => next !== null && setModel(next as SpeechModelId)}
+          >
+            <SelectTrigger label="Speech model">{speechModel(model).label}</SelectTrigger>
+            <SelectPopup>
+              {speechModels.map((each) => (
+                <SelectItem key={each.id} value={each.id} description={`${each.note} · ${sizeOf(each.id)}`}>
+                  {each.label}
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </SelectRoot>
+        )}
+      />
+    </>
   );
 }
 
@@ -778,9 +849,10 @@ function UpdatesSection({ updates }: { updates: Updates }) {
         <UpdateOffer updates={updates} />
       </div>
       <SettingsRow
+        id="update-channel"
         label="Channel"
         hint={locked ? "Finish the update first, then you can switch." : channelHint[updates.channel]}
-        className="pr-2.5"
+        inset
         control={() => (
           <SelectRoot
             value={updates.channel}
@@ -801,6 +873,7 @@ function UpdatesSection({ updates }: { updates: Updates }) {
       {/* A Mac build that can't install updates itself has nothing to download ahead. */}
       {status.kind === "unsupported" || updates.manual ? null : (
         <SettingsRow
+          id="auto-download"
           label="Download automatically"
           hint="Updates download in the background, ready for your next restart."
           control={(labelledBy) => (

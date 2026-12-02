@@ -17,15 +17,7 @@ import { WEB } from "../../backend/target.ts";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog.tsx";
 import { SelectItem, SelectPopup, SelectRoot, SelectTrigger } from "../../components/ui/Select.tsx";
 import { messageOf } from "../terminal/model.ts";
-import {
-  SettingsCard,
-  SettingsList,
-  SettingsNote,
-  SettingsPage,
-  SettingsRow,
-  SettingsSection,
-  SettingsSwitch,
-} from "./parts.tsx";
+import { SettingsList, SettingsNote, SettingsRow, SettingsSection, SettingsSwitch } from "./parts.tsx";
 import { keyStorageHint, OPENROUTER_KEYS_URL, routerHint } from "./effortRouterModel.ts";
 import { RowButton } from "./ToolRow.tsx";
 import { useSetting } from "./useSetting.ts";
@@ -38,7 +30,7 @@ const childrenLabel = { router: "Auto", lead: "Lead's level" } as const;
  * the computer whose agents use it, and saving one that checks out turns the router on; another
  * device sees that there is one, and can remove it.
  */
-export function EffortRouterSettings() {
+export function EffortRouterSection() {
   const status = useAtomValue(effortRouterStatusAtom);
   const refreshStatus = useAtomRefresh(effortRouterStatusAtom);
   const refreshSettings = useAtomRefresh(settingsAtom);
@@ -75,9 +67,9 @@ export function EffortRouterSettings() {
   // A machine too old for the router has nothing to show.
   if (AsyncResult.isFailure(status)) {
     return (
-      <EffortRouterPage>
+      <EffortRouterWrap>
         <SettingsNote>Update Cerium on that computer to use the effort router.</SettingsNote>
-      </EffortRouterPage>
+      </EffortRouterWrap>
     );
   }
   const known = AsyncResult.isSuccess(status) ? status.value : undefined;
@@ -138,9 +130,10 @@ export function EffortRouterSettings() {
   };
 
   return (
-    <EffortRouterPage>
+    <EffortRouterWrap>
       <SettingsList>
         <SettingsRow
+          id="effort-router-enabled"
           label="Pick effort automatically"
           hint={
             switchHint === undefined ? undefined : switchHint.attention ? (
@@ -161,9 +154,10 @@ export function EffortRouterSettings() {
         />
         {router.enabled ? (
           <SettingsRow
+            id="effort-router-children"
             label="Agents a lead starts"
             hint="When the lead names no effort for them"
-            className="pr-2.5"
+            inset
             control={() => (
               <SelectRoot
                 value={router.children}
@@ -185,6 +179,7 @@ export function EffortRouterSettings() {
           />
         ) : null}
         <SettingsRow
+          id="openrouter-key"
           label="OpenRouter key"
           hint={
             local ? (
@@ -240,25 +235,23 @@ export function EffortRouterSettings() {
             ) : null
           }
         />
-      </SettingsList>
-      <SettingsSection title="This month" description="At this month's usage rate. Both reset each month.">
-        <SettingsCard>
-          <dl className="grid grid-cols-2 gap-4 px-4 py-3.5">
+        {key || (known && known.monthUsd > 0) ? (
+          <dl className="grid grid-cols-2 gap-4 px-4 py-3 text-meta">
             <div>
-              <dt className="text-meta text-fg-tertiary">Spent</dt>
-              <dd className="mt-0.5 text-reading tabular-nums text-fg-primary">
+              <dt className="text-fg-tertiary">Spent this month</dt>
+              <dd className="mt-0.5 text-body font-medium text-fg-primary tabular-nums">
                 {known ? usdPrecise(known.monthUsd) : "-"}
               </dd>
             </div>
             <div>
-              <dt className="text-meta text-fg-tertiary">Estimated by month end</dt>
-              <dd className="mt-0.5 text-reading tabular-nums text-fg-primary">
+              <dt className="text-fg-tertiary">Estimated by month end</dt>
+              <dd className="mt-0.5 text-body font-medium text-fg-primary tabular-nums">
                 {known?.projectedMonthUsd === undefined ? "-" : usdPrecise(known.projectedMonthUsd)}
               </dd>
             </div>
           </dl>
-        </SettingsCard>
-      </SettingsSection>
+        ) : null}
+      </SettingsList>
       <ConfirmDialog
         open={confirmPlainFile}
         onOpenChange={setConfirmPlainFile}
@@ -267,18 +260,18 @@ export function EffortRouterSettings() {
         confirmLabel="Save key"
         onConfirm={performSave}
       />
-    </EffortRouterPage>
+    </EffortRouterWrap>
   );
 }
 
-function EffortRouterPage({ children }: { children: ReactNode }) {
+function EffortRouterWrap({ children }: { children: ReactNode }) {
   return (
-    <SettingsPage
-      perMachine
+    <SettingsSection
+      id="effort-router"
       title="Effort router"
-      description="Before each turn of an agent on Auto, a decision model picks its reasoning effort from the thread title, branch, and recent turn text. It runs on your own OpenRouter key and bills your OpenRouter account."
+      description="Before each turn of an agent on Auto, a decision model picks its reasoning effort using your OpenRouter key."
     >
       {children}
-    </SettingsPage>
+    </SettingsSection>
   );
 }

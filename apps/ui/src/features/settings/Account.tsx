@@ -67,72 +67,49 @@ const messageOf = (error: unknown) =>
 export function AccountSettings() {
   const result = useAtomValue(accountAtom);
   const account = AsyncResult.isSuccess(result) ? result.value : undefined;
+  const live = account?._tag === "SignedIn" && account.connection === "online";
 
   return (
     <SettingsPage
-      title="Sign-in"
+      title="Account"
       description={
         WEB
           ? "Sign in to the same account here and on your computer to use its agents from this device."
           : account?._tag === "SignedIn"
-            ? "Your other devices reach this computer through your account."
+            ? "Your other devices reach this computer through your Cerium account."
             : "Optional. Signed out, nothing leaves this computer."
       }
     >
       {account === undefined ? (
-        <SettingsCard className="px-4 py-6 text-body text-fg-tertiary">Checking…</SettingsCard>
+        <SettingsNote>Checking…</SettingsNote>
       ) : account._tag === "SignedIn" ? (
         <>
           <AccountCard account={account} />
-          <SyncedDataSection live={account.connection === "online"} />
+          {thisDevice(account) !== undefined ? (
+            <SettingsSection
+              id="devices"
+              title="Devices"
+              description={
+                live
+                  ? "Everywhere you're signed in. To add a device, sign in to this account on it."
+                  : `As this ${selfNoun} last saw them. They update when it's back online.`
+              }
+            >
+              <SettingsCard>
+                <ul className="divide-y divide-line-subtle">
+                  {orderedDevices(account).map((device) => (
+                    <li key={device.id}>
+                      <DeviceRow device={device} self={device.id === account.deviceId} live={live} />
+                    </li>
+                  ))}
+                </ul>
+              </SettingsCard>
+            </SettingsSection>
+          ) : null}
+          <SyncedDataSection live={live} />
         </>
       ) : (
         <SignInCard account={account} />
-      )}
-    </SettingsPage>
-  );
-}
-
-/** Every device signed in to the account; signed out, the way to the sign-in. */
-export function DeviceSettings({ onOpen }: { onOpen?: () => void }) {
-  const result = useAtomValue(accountAtom);
-  const account = AsyncResult.isSuccess(result) ? result.value : undefined;
-  // Offline, the list is the last one the relay sent: who's online is unknown, and nothing can change.
-  const live = account?._tag === "SignedIn" && account.connection === "online";
-  return (
-    <SettingsPage
-      title="Devices"
-      description={
-        account?._tag !== "SignedIn"
-          ? undefined
-          : live
-            ? "Everywhere you're signed in. To add a device, sign in to this account on it."
-            : `As this ${selfNoun} last saw them. They update when it's back online.`
-      }
-    >
-      {account === undefined ? (
-        <SettingsNote>Checking…</SettingsNote>
-      ) : account._tag === "SignedIn" && thisDevice(account) !== undefined ? (
-        <ul className="divide-y divide-line-subtle rounded-lg border border-line-subtle bg-surface-pane">
-          {orderedDevices(account).map((device) => (
-            <li key={device.id}>
-              <DeviceRow device={device} self={device.id === account.deviceId} live={live} />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <SettingsNote>
-          Sign in to reach this {selfNoun} from your other devices.{" "}
-          {onOpen ? (
-            <button
-              type="button"
-              onClick={onOpen}
-              className="text-fg-secondary underline-offset-2 hover:underline"
-            >
-              Sign in
-            </button>
-          ) : null}
-        </SettingsNote>
       )}
     </SettingsPage>
   );
@@ -380,11 +357,13 @@ function SyncedDataSection({ live }: { readonly live: boolean }) {
 
   return (
     <SettingsSection
+      id="synced-data"
       title="Your synced data"
-      description="Synced threads, drafts, tasks, devices, push subscriptions, and connected remote MCP apps held by Cerium's relay."
+      description="Synced threads, drafts, tasks, devices, push subscriptions, and connected external MCP apps held by Cerium's relay."
     >
       <SettingsList>
         <SettingsRow
+          id="export-data"
           label="Export synced data"
           hint="Downloads a JSON copy of everything stored for your account on the relay."
           error={exportError}
@@ -395,6 +374,7 @@ function SyncedDataSection({ live }: { readonly live: boolean }) {
           )}
         />
         <SettingsRow
+          id="delete-data"
           label="Delete synced data"
           hint="Erases all synced relay records and signs out every device. Local SQLite threads on your computers stay untouched."
           error={deleteError}
@@ -477,11 +457,7 @@ function QuietButton({
   children: ReactNode;
 }) {
   return (
-    <Button
-      onClick={onClick}
-      disabled={disabled}
-      className="flex h-7 shrink-0 items-center rounded-md px-2 text-meta text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-primary disabled:pointer-events-none disabled:opacity-40"
-    >
+    <Button onClick={onClick} disabled={disabled} className={buttonClass({ tone: "quiet", size: "sm" })}>
       {children}
     </Button>
   );

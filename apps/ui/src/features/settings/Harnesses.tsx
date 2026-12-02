@@ -25,7 +25,7 @@ import {
 } from "./ActionDialog.tsx";
 import { useHarnessUpdates, type HarnessUpdate } from "./harnessUpdates.ts";
 import { partitionHarnesses } from "./harnessModel.ts";
-import { SettingsNote, SettingsPage, SettingsSection, SettingsSwitch } from "./parts.tsx";
+import { SettingsCard, SettingsNote, SettingsPage, SettingsSection, SettingsSwitch } from "./parts.tsx";
 import { useSetting } from "./useSetting.ts";
 import { buttonClass } from "../../components/ui/Button.tsx";
 import { InstalledMenu, RowButton, RowLink, ToolRow } from "./ToolRow.tsx";
@@ -91,20 +91,22 @@ export function HarnessSettings() {
   const groups =
     statuses === undefined ? undefined : partitionHarnesses(OFFERED_PROVIDERS, statuses, disabled.value);
   const renderList = (providers: ReadonlyArray<ProviderId>) => (
-    <ul className="divide-y divide-line-subtle rounded-lg border border-line-subtle bg-surface-pane">
-      {providers.map((provider) => (
-        <li key={provider}>
-          <HarnessRow
-            provider={provider}
-            status={statuses?.find((status) => status.provider === provider)}
-            local={machine === undefined}
-            onChanged={check}
-            unknown={statuses === undefined}
-            use={useOf(provider)}
-          />
-        </li>
-      ))}
-    </ul>
+    <SettingsCard>
+      <ul className="divide-y divide-line-subtle">
+        {providers.map((provider) => (
+          <li key={provider}>
+            <HarnessRow
+              provider={provider}
+              status={statuses?.find((status) => status.provider === provider)}
+              local={machine === undefined}
+              onChanged={check}
+              unknown={statuses === undefined}
+              use={useOf(provider)}
+            />
+          </li>
+        ))}
+      </ul>
+    </SettingsCard>
   );
 
   return (

@@ -604,12 +604,12 @@ export function useWorkspaceCommands({
       keywords: "bring sessions claude code codex opencode muse history resume",
       run: () => openImport(true),
     },
-    ...settingsPages.map(({ id, label, icon, group }): PaletteCommand => ({
+    ...settingsPages.map(({ id, label, description, icon, group }): PaletteCommand => ({
       id: `settings-${id}`,
       group: "Settings",
       label,
       icon,
-      keywords: `settings ${group.toLowerCase()}`,
+      keywords: `settings ${group.toLowerCase()} ${description.toLowerCase()}`,
       run: () => openSettings(id),
     })),
   ];

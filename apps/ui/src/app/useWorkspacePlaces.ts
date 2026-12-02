@@ -3,7 +3,7 @@ import { useContext, useState } from "react";
 
 import { captureTask, type NewTask } from "../features/tasks/tasks.ts";
 import { type GitHubTab } from "../features/github/model.ts";
-import { type SettingsCategory } from "../features/settings/Settings.tsx";
+import { type SettingsCategory, type SettingsJump } from "../features/settings/Settings.tsx";
 
 import type { SoloThread } from "./threadWindow.ts";
 
@@ -49,10 +49,22 @@ export function useWorkspacePlaces(solo: SoloThread | undefined) {
   const openCapturedTask = (task: NewTask) => openTask(captureTask(registry, task));
   /** Its settings pane: the categories, or the open category's page. */
   const [settingsPane, setSettingsPane] = useState<"nav" | "page">("nav");
-  /** The category settings open on: the last one visited. */
-  const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>("appearance");
-  const openSettings = (category?: SettingsCategory) => {
-    if (category) setSettingsCategory(category);
+  /** The category settings open on: General by default, then the last one visited. */
+  const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>("general");
+  const [settingsJump, setSettingsJump] = useState<{
+    readonly jump: SettingsJump | undefined;
+    readonly seq: number;
+  }>({ jump: undefined, seq: 0 });
+  const selectSettings = (category: SettingsCategory, jump?: SettingsJump) => {
+    setSettingsCategory(category);
+    setSettingsJump((current) => ({ jump, seq: current.seq + 1 }));
+    setSettingsPane("page");
+  };
+  const openSettings = (category?: SettingsCategory, jump?: SettingsJump) => {
+    if (category) {
+      setSettingsCategory(category);
+      setSettingsJump((current) => ({ jump, seq: current.seq + 1 }));
+    }
     setSettingsPane(category ? "page" : "nav");
     setSettingsOpen(true);
   };
@@ -75,6 +87,8 @@ export function useWorkspacePlaces(solo: SoloThread | undefined) {
     setSettingsPane,
     settingsCategory,
     setSettingsCategory,
+    settingsJump,
+    selectSettings,
     openSettings,
     automationPick,
     setAutomationPick,

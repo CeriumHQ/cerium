@@ -1,7 +1,9 @@
 import { useAtom } from "@effect/atom-react";
-import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { WEB } from "../../backend/target.ts";
+import { buttonClass } from "../../components/ui/Button.tsx";
+import { SearchBar } from "../../components/ui/SearchBar.tsx";
 import { keyLabel, usesCommandKey } from "../../lib/keys.ts";
 import {
   bindingFor,
@@ -16,26 +18,8 @@ import {
   shortcutDef,
   type ShortcutId,
 } from "../../lib/shortcuts.ts";
-import { buttonClass } from "../../components/ui/Button.tsx";
-import { SelectItem, SelectPopup, SelectRoot, SelectTrigger } from "../../components/ui/Select.tsx";
-import {
-  Keys,
-  SettingsCard,
-  SettingsList,
-  SettingsPage,
-  SettingsRow,
-  SettingsSection,
-  SettingsSwitch,
-} from "./parts.tsx";
-import { WEB } from "../../backend/target.ts";
-import { LONG_PASTE_LINES } from "../composer/pastedText.ts";
-import { autocompleteAtom, longPasteAtom, sendKeyAtom, type SendKey } from "./preferences.ts";
+import { Keys, SettingsCard, SettingsPage } from "./parts.tsx";
 import { canScale } from "./scale.ts";
-
-const sendKeys: Record<SendKey, { readonly send: string; readonly newLine: string }> = {
-  enter: { send: "Enter", newLine: "Shift Enter" },
-  ctrlEnter: { send: "Ctrl Enter", newLine: "Enter" },
-};
 
 /** Dictation and zoom live in the desktop app, as before: elsewhere their rows stay out of the way. */
 const isOffered = (id: string): boolean =>
@@ -48,10 +32,7 @@ interface Conflict {
   readonly others: ReadonlyArray<ShortcutId>;
 }
 
-export function KeyboardSettings() {
-  const [sendKey, setSendKey] = useAtom(sendKeyAtom);
-  const [autocomplete, setAutocomplete] = useAtom(autocompleteAtom);
-  const [longPaste, setLongPaste] = useAtom(longPasteAtom);
+export function ShortcutsSettings() {
   const [bindings, setBindings] = useAtom(shortcutBindingsAtom);
   const [query, setQuery] = useState("");
   const [capturing, setCapturing] = useState<ShortcutId | undefined>(undefined);
@@ -115,84 +96,28 @@ export function KeyboardSettings() {
   };
 
   return (
-    <SettingsPage title="Keyboard">
-      <SettingsList>
-        <SettingsRow
-          label="Send messages with"
-          hint={`${keyLabel(sendKeys[sendKey].newLine)} starts a new line`}
-          className="pr-2.5"
-          control={() => (
-            <SelectRoot value={sendKey} onValueChange={(next) => next !== null && setSendKey(next)}>
-              <SelectTrigger label="Send messages with">
-                <span>{keyLabel(sendKeys[sendKey].send)}</span>
-              </SelectTrigger>
-              <SelectPopup>
-                {(Object.keys(sendKeys) as ReadonlyArray<SendKey>).map((key) => (
-                  <SelectItem
-                    key={key}
-                    value={key}
-                    description={`${keyLabel(sendKeys[key].newLine)} for a new line`}
-                  >
-                    {keyLabel(sendKeys[key].send)}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </SelectRoot>
-          )}
-        />
-        {/* Every window offers it, the web client's too; it's kept in this window. */}
-        <SettingsRow
-          label="Composer autocomplete"
-          hint="Suggests what to send next once a turn finishes. Press Tab to use it, or Esc to dismiss it."
-          control={(labelledBy) => (
-            <SettingsSwitch
-              checked={autocomplete === "on"}
-              onCheckedChange={(next) => setAutocomplete(next ? "on" : "off")}
-              labelledBy={labelledBy}
-            />
-          )}
-        />
-        <SettingsRow
-          label="Attach long pastes as files"
-          hint={`Pastes over ${LONG_PASTE_LINES} lines go with the message as a file named for what they hold, such as a .log or .json. ${keyLabel("Ctrl Shift V")} pastes text as it is.`}
-          control={(labelledBy) => (
-            <SettingsSwitch
-              checked={longPaste === "attach"}
-              onCheckedChange={(next) => setLongPaste(next ? "attach" : "inline")}
-              labelledBy={labelledBy}
-            />
-          )}
-        />
-      </SettingsList>
-
-      <SettingsSection
-        title="Shortcuts"
-        description="Select a shortcut, then press the new keys. Esc keeps what it had."
-        action={
-          rebound > 0 ? (
-            <button
-              type="button"
-              onClick={() => {
-                setBindings(defaultBindings());
-                setConflict(undefined);
-              }}
-              className="shrink-0 rounded-md px-2 py-1 text-meta font-medium text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-primary"
-            >
-              Reset all
-            </button>
-          ) : undefined
-        }
-      >
-        <label className="flex h-8 items-center gap-2 rounded-lg border border-line-subtle bg-surface-sunken px-2.5 text-body text-fg-secondary focus-within:border-line-strong">
-          <Search size={14} strokeWidth={1.75} className="shrink-0 text-fg-tertiary" aria-hidden />
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search shortcuts"
-            aria-label="Search shortcuts"
-            className="min-w-0 flex-1 bg-transparent text-meta text-fg-primary outline-none placeholder:text-fg-tertiary max-md:text-[14px]"
-          />
-        </label>
+    <SettingsPage
+      title="Shortcuts"
+      description="Select a shortcut, then press the new keys. Esc keeps what it had."
+      action={
+        rebound > 0 ? (
+          <button
+            type="button"
+            onClick={() => {
+              setBindings(defaultBindings());
+              setConflict(undefined);
+            }}
+            className={buttonClass({ tone: "quiet", size: "sm" })}
+          >
+            Reset all
+          </button>
+        ) : undefined
+      }
+    >
+      <div data-setting="shortcuts" className="-mt-2 flex flex-col gap-5">
+        <div className="overflow-hidden rounded-lg border border-line-subtle bg-surface-sunken">
+          <SearchBar flush value={query} onChange={setQuery} placeholder="Search shortcuts" />
+        </div>
         {SHORTCUT_GROUPS.map((group) => {
           const rows = SHORTCUTS.filter(
             (each) => each.group === group && isOffered(each.id) && matches(each.id),
@@ -307,7 +232,7 @@ export function KeyboardSettings() {
         <p className="px-1 text-meta leading-relaxed text-fg-tertiary">
           Shortcuts marked Built-in stay as they are: a click has no keys to press, and leaving is always Esc.
         </p>
-      </SettingsSection>
+      </div>
     </SettingsPage>
   );
 }

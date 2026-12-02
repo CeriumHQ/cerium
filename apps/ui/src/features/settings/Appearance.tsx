@@ -38,7 +38,7 @@ export function AppearanceSettings() {
   const options = desktop === undefined ? palettes : [first, desktopPalette, ...rest];
   return (
     <SettingsPage title="Appearance">
-      <SettingsSection title="Theme" action={<ModePicker />}>
+      <SettingsSection id="theme" title="Theme" action={<ModePicker />}>
         <RadioGroup
           value={palette}
           onValueChange={(value) => setPalette(value as Palette)}
@@ -76,20 +76,13 @@ export function AppearanceSettings() {
         </RadioGroup>
       </SettingsSection>
 
-      <SettingsSection title="Size">
+      <SettingsSection id="display" title="Display">
         <SettingsList>
           <TextSizeRow />
           {canScale() ? <ScaleRow /> : null}
+          {hasGlass() ? <SolidRow /> : null}
         </SettingsList>
       </SettingsSection>
-
-      {hasGlass() ? (
-        <SettingsSection title="Window">
-          <SettingsList>
-            <SolidRow />
-          </SettingsList>
-        </SettingsSection>
-      ) : null}
     </SettingsPage>
   );
 }
@@ -129,9 +122,10 @@ function TextSizeRow() {
   const current = textSizes.find((size) => size.id === textSize);
   return (
     <SettingsRow
+      id="text-size"
       label="Conversation text"
       hint="Messages, tool calls and approvals"
-      className="pr-2.5"
+      inset
       control={() => (
         <SelectRoot value={textSize} onValueChange={(next) => next !== null && setTextSize(next)}>
           <SelectTrigger label="Conversation text size">
@@ -156,9 +150,9 @@ function SolidRow() {
   const [solid, setSolid] = useAtom(windowSolidAtom);
   return (
     <SettingsRow
+      id="window-opacity"
       label="Window opacity"
       hint="Slide right to hide the desktop behind the window"
-      className="pr-4"
       control={(labelledBy) => (
         <Slider.Root
           value={solid}
@@ -190,9 +184,10 @@ function ScaleRow() {
   const [scale, setScale] = useAtom(scaleAtom);
   return (
     <SettingsRow
+      id="window-scale"
       label="Window scale"
       hint={`${keyLabel(useShortcut("zoom-in"))} and ${keyLabel(useShortcut("zoom-out"))} change it from anywhere`}
-      className="pr-2.5"
+      inset
       control={() => (
         <SelectRoot
           value={String(scale)}

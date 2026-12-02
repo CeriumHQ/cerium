@@ -1,18 +1,25 @@
 import { Button } from "@base-ui/react/button";
-
-import { buttonClass } from "../../components/ui/Button.tsx";
 import { Switch } from "@base-ui/react/switch";
+import { Toggle } from "@base-ui/react/toggle";
+import { ToggleGroup } from "@base-ui/react/toggle-group";
 import { useAtomValue } from "@effect/atom-react";
 import { Monitor, RefreshCw } from "lucide-react";
-import { createContext, use, useId, type ReactNode } from "react";
+import { createContext, use, useEffect, useId, useRef, type ReactNode } from "react";
 
 import { machineAtom } from "../../backend/machine.ts";
+import { buttonClass } from "../../components/ui/Button.tsx";
 import { ScrollArea } from "../../components/ui/ScrollArea.tsx";
+import { segmentedTrackClass, toggleClass } from "../../components/ui/Segmented.tsx";
 import { keyCaps } from "../../lib/keys.ts";
 import { clockTime } from "../../lib/time.ts";
 
-/** The sidebar heading over the page's title and whether the page settles in on its own. */
-export const SettingsPageContext = createContext<{ group?: string | undefined; enter: boolean }>({
+/** The sidebar heading over the page's title, whether the page settles in, and any search jump target. */
+export const SettingsPageContext = createContext<{
+  group?: string | undefined;
+  enter: boolean;
+  anchor?: string | undefined;
+  anchorSeq?: number | undefined;
+}>({
   enter: false,
 });
 
@@ -39,7 +46,24 @@ export function SettingsPage({
   children: ReactNode;
 }) {
   const driven = useAtomValue(machineAtom);
-  const { group, enter } = use(SettingsPageContext);
+  const { group, enter, anchor, anchorSeq } = use(SettingsPageContext);
+  const container = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!anchor) return;
+    const root = container.current;
+    if (!root) return;
+    const target = root.querySelector<HTMLElement>(`[data-setting="${CSS.escape(anchor)}"]`);
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+    target.setAttribute("data-setting-highlight", "");
+    const timer = setTimeout(() => target.removeAttribute("data-setting-highlight"), 1400);
+    return () => {
+      clearTimeout(timer);
+      target.removeAttribute("data-setting-highlight");
+    };
+  }, [anchor, anchorSeq]);
+
   const badge =
     perMachine && driven ? (
       <span className="flex h-6 min-w-0 items-center gap-1.5 rounded-md bg-accent-soft px-2 text-meta font-medium text-fg-primary">
@@ -50,6 +74,7 @@ export function SettingsPage({
   return (
     <ScrollArea className="h-full">
       <div
+        ref={container}
         className={`mx-auto flex max-w-[42rem] flex-col gap-7 px-4 pt-3 pb-[max(env(safe-area-inset-bottom),2rem)] md:gap-8 md:px-10 md:pt-10 md:pb-20 ${
           enter
             ? "transition-[opacity,translate] duration-200 ease-out-soft starting:translate-y-1 starting:opacity-0 motion-reduce:transition-none"
@@ -77,20 +102,61 @@ export function SettingsPage({
   );
 }
 
+/** A segmented tab bar for pages that group related views (such as Projects or Usage). */
+export function SettingsTabs<T extends string>({
+  tabs,
+  value,
+  onChange,
+  label,
+  trailing,
+}: {
+  readonly tabs: ReadonlyArray<{ readonly id: T; readonly label: string }>;
+  readonly value: T;
+  readonly onChange: (value: T) => void;
+  readonly label: string;
+  readonly trailing?: ReactNode;
+}) {
+  return (
+    <div className="-mt-3 flex flex-wrap items-center justify-between gap-2">
+      <ToggleGroup
+        value={[value]}
+        onValueChange={(next) => {
+          const picked = tabs.find((each) => each.id === next[0]);
+          if (picked) onChange(picked.id);
+        }}
+        aria-label={label}
+        className={`${segmentedTrackClass} w-fit border border-line-subtle`}
+      >
+        {tabs.map((tab) => (
+          <Toggle key={tab.id} value={tab.id} className={toggleClass}>
+            {tab.label}
+          </Toggle>
+        ))}
+      </ToggleGroup>
+      {trailing ? <div className="flex shrink-0 items-center gap-1.5">{trailing}</div> : null}
+    </div>
+  );
+}
+
 /** Related settings under a heading, with a line under it when the heading needs one, and an action on the right. */
 export function SettingsSection({
+  id,
   title,
   description,
   action,
   children,
 }: {
+  id?: string;
   title: ReactNode;
   description?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <section className="flex flex-col gap-2.5">
+    <section
+      {...(id ? { "data-setting": id } : {})}
+      className="flex flex-col gap-2.5 rounded-xl transition-shadow duration-300 data-setting-highlight:ring-2 data-setting-highlight:ring-accent/60 data-setting-highlight:ring-offset-4 data-setting-highlight:ring-offset-surface-panel"
+    >
       <div className="flex items-end gap-4">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <h2 className="flex items-center gap-2 text-body font-medium text-fg-primary">{title}</h2>
@@ -134,21 +200,29 @@ export function RefreshAction({
  * receives the id of the name, for a control with no label of its own.
  */
 export function SettingsRow({
+  id,
   label,
   hint,
   error,
   control,
+  inset = false,
   className,
 }: {
+  id?: string;
   label: ReactNode;
   hint?: ReactNode;
   error?: ReactNode;
   control: (labelledBy: string) => ReactNode;
+  /** Trims right padding so a quiet select/picker trigger aligns optically with switches. */
+  inset?: boolean;
   className?: string;
 }) {
   const labelId = useId();
   return (
-    <div className={`flex min-h-11 items-center gap-4 px-4 py-2 ${className ?? ""}`}>
+    <div
+      {...(id ? { "data-setting": id } : {})}
+      className={`flex min-h-11 items-center gap-4 px-4 py-2 transition-colors duration-300 data-setting-highlight:bg-accent-soft/60 ${inset ? "pr-2.5" : ""} ${className ?? ""}`}
+    >
       <div className="flex min-w-0 flex-1 flex-col gap-px">
         <span id={labelId} className="text-body text-fg-primary">
           {label}

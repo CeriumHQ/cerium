@@ -40,6 +40,7 @@ export function TitleRows({
   return (
     <>
       <SettingsRow
+        id="thread-titles"
         label="Name new threads"
         hint="A quick model gives each a short title. A name you give it yourself stays."
         error={error}
@@ -62,7 +63,7 @@ export function TitleRows({
               </span>
             ) : undefined
           }
-          className="pr-2.5"
+          inset
           control={() => (
             <ModelPicker
               variant="select"

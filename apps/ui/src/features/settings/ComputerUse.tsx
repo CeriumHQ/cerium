@@ -13,14 +13,7 @@ import {
 } from "../../backend/computerUse.ts";
 import { ConfirmDialog } from "../../components/ui/ConfirmDialog.tsx";
 import { messageOf } from "../terminal/model.ts";
-import {
-  SettingsList,
-  SettingsNote,
-  SettingsPage,
-  SettingsRow,
-  SettingsSection,
-  SettingsSwitch,
-} from "./parts.tsx";
+import { SettingsList, SettingsNote, SettingsRow, SettingsSection, SettingsSwitch } from "./parts.tsx";
 import { RowButton } from "./ToolRow.tsx";
 import { useSetting } from "./useSetting.ts";
 
@@ -31,7 +24,7 @@ const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform
  * agent-desktop, which Cerium installs the first time it's turned on. Acting asks first unless an
  * agent runs on Auto or Full access; real pointer and keyboard input is a second switch.
  */
-export function ComputerUseSettings() {
+export function ComputerUseSection() {
   const offered = useAtomValue(computerUseOfferedAtom);
   const status = AsyncResult.getOrElse(useAtomValue(computerUseAtom), () => undefined);
   const { value, saved, save, error } = useSetting("computerUse", defaultComputerUse);
@@ -40,17 +33,18 @@ export function ComputerUseSettings() {
 
   if (!offered) {
     return (
-      <ComputerUsePage>
+      <ComputerUseWrap>
         <SettingsNote>Update Cerium on that computer to use computer use.</SettingsNote>
-      </ComputerUsePage>
+      </ComputerUseWrap>
     );
   }
   const unsupported = status?.tool.state === "unsupported";
 
   return (
-    <ComputerUsePage>
+    <ComputerUseWrap>
       <SettingsList>
         <SettingsRow
+          id="computer-use-enabled"
           label="Let agents use this computer"
           hint={
             unsupported
@@ -72,6 +66,7 @@ export function ComputerUseSettings() {
         />
         {value.enabled ? (
           <SettingsRow
+            id="computer-use-input"
             label="Mouse and keyboard"
             hint="Also move your pointer and type, which can get in your way. Off, they act through apps' accessibility only."
             control={(labelledBy) => (
@@ -109,19 +104,19 @@ export function ComputerUseSettings() {
         confirmLabel="Allow physical input"
         onConfirm={() => save({ ...value, physicalInput: true })}
       />
-    </ComputerUsePage>
+    </ComputerUseWrap>
   );
 }
 
-function ComputerUsePage({ children }: { children: ReactNode }) {
+function ComputerUseWrap({ children }: { children: ReactNode }) {
   return (
-    <SettingsPage
-      perMachine
+    <SettingsSection
+      id="computer-use"
       title="Computer use"
-      description="Agents in any harness can see and use the apps on this computer, through the same accessibility features screen readers use."
+      description="Agents in any harness can see and operate apps on this computer through system accessibility."
     >
       {children}
-    </SettingsPage>
+    </SettingsSection>
   );
 }
 

@@ -14,7 +14,7 @@ import { ProviderLogo } from "../../components/ProviderLogo.tsx";
 import { Tooltip } from "../../components/ui/Tooltip.tsx";
 import { useModels } from "../composer/models.ts";
 import { harnessName } from "./Harnesses.tsx";
-import { RefreshAction, SettingsCard, SettingsPage, SettingsSection } from "./parts.tsx";
+import { RefreshAction, SettingsCard, SettingsNote, SettingsPage } from "./parts.tsx";
 import {
   bucketLabel,
   cacheShare,
@@ -61,95 +61,112 @@ const rowsOf = (report: SpendReport, by: Breakdown, models: ReadonlyArray<ModelI
   }
 };
 
+/** Refresh control for the Tokens & cost tab, wired into Usage's page header. */
+export function TokensRefresh({ range }: { range: SpendRange }) {
+  const result = useAtomValue(spendAtom(range));
+  const refresh = useAtomRefresh(spendAtom(range));
+  return (
+    <RefreshAction
+      updatedAt={AsyncResult.isSuccess(result) ? result.timestamp : undefined}
+      checking={result.waiting}
+      onRefresh={refresh}
+    />
+  );
+}
+
+/** Time-range selector for the Tokens & cost tab, rendered inline beside Usage's tabs. */
+export function TokensRangePicker({
+  range,
+  onRangeChange,
+}: {
+  range: SpendRange;
+  onRangeChange: (next: SpendRange) => void;
+}) {
+  return (
+    <ToggleGroup
+      value={[range]}
+      onValueChange={(value) => {
+        const next = spendRanges.find((each) => each.id === value[0]);
+        if (next) onRangeChange(next.id);
+      }}
+      aria-label="Time range"
+      className="flex shrink-0 items-center"
+    >
+      {spendRanges.map(({ id, label }) => (
+        <Toggle
+          key={id}
+          value={id}
+          className="rounded-md px-2 py-0.5 text-meta font-medium text-fg-tertiary transition-colors duration-150 select-none hover:text-fg-secondary data-pressed:bg-surface-selected data-pressed:text-fg-primary"
+        >
+          {label}
+        </Toggle>
+      ))}
+    </ToggleGroup>
+  );
+}
+
+/** Tokens & cost chart and breakdown, rendered inside Usage → Tokens & cost. */
+export function TokensBody({ range }: { range: SpendRange }) {
+  const [by, setBy] = useState<Breakdown>("model");
+  const result = useAtomValue(spendAtom(range));
+  const driven = useAtomValue(machineAtom);
+  const models = useModels();
+  const report = AsyncResult.getOrElse(result, (): SpendReport | undefined => undefined);
+
+  return (
+    <div data-setting="tokens-cost" className="flex flex-col gap-3">
+      {AsyncResult.isFailure(result) && report === undefined ? (
+        <SettingsNote tone="error">
+          {driven
+            ? `Couldn't read the usage on ${driven.name}. It may need a newer Cerium.`
+            : "Couldn't read the usage. Try again in a moment."}
+        </SettingsNote>
+      ) : report === undefined ? (
+        <LoadingCard />
+      ) : report.totals.turns === 0 ? (
+        <Empty range={range} />
+      ) : (
+        <>
+          <Summary report={report} range={range} />
+          <div className="flex items-center gap-2 pt-1">
+            <span className="text-meta text-fg-tertiary">By</span>
+            <ToggleGroup
+              value={[by]}
+              onValueChange={(value) => {
+                const next = breakdowns.find((each) => each.id === value[0]);
+                if (next) setBy(next.id);
+              }}
+              aria-label="Break down by"
+              className="flex items-center"
+            >
+              {breakdowns.map(({ id, label }) => (
+                <Toggle
+                  key={id}
+                  value={id}
+                  className="rounded-md px-2 py-0.5 text-meta font-medium text-fg-tertiary transition-colors duration-150 select-none hover:text-fg-secondary data-pressed:bg-surface-selected data-pressed:text-fg-primary"
+                >
+                  {label}
+                </Toggle>
+              ))}
+            </ToggleGroup>
+          </div>
+          <Rows rows={rowsOf(report, by, models)} />
+        </>
+      )}
+    </div>
+  );
+}
+
 /**
  * What agents used over a range of time: the totals over a chart, then each model's or thread's
  * share. Refresh reads it again.
  */
 export function TokensSettings() {
   const [range, setRange] = useState<SpendRange>("week");
-  const [by, setBy] = useState<Breakdown>("model");
-  const result = useAtomValue(spendAtom(range));
-  const refresh = useAtomRefresh(spendAtom(range));
-  const driven = useAtomValue(machineAtom);
-  const models = useModels();
-  const report = AsyncResult.getOrElse(result, (): SpendReport | undefined => undefined);
-
   return (
-    <SettingsPage
-      perMachine
-      title="Tokens"
-      description="Cost is what each harness reports at its own rates: on a subscription, what the use is worth, not a charge."
-      action={
-        <RefreshAction
-          updatedAt={AsyncResult.isSuccess(result) ? result.timestamp : undefined}
-          checking={result.waiting}
-          onRefresh={refresh}
-        />
-      }
-    >
-      <SettingsSection
-        title="Tokens & cost"
-        action={
-          <ToggleGroup
-            value={[range]}
-            onValueChange={(value) => {
-              const next = spendRanges.find((each) => each.id === value[0]);
-              if (next) setRange(next.id);
-            }}
-            aria-label="Time range"
-            className="flex shrink-0 items-center"
-          >
-            {spendRanges.map(({ id, label }) => (
-              <Toggle
-                key={id}
-                value={id}
-                className="rounded-md px-2 py-0.5 text-meta font-medium text-fg-tertiary transition-colors duration-150 select-none hover:text-fg-secondary data-pressed:bg-surface-selected data-pressed:text-fg-primary"
-              >
-                {label}
-              </Toggle>
-            ))}
-          </ToggleGroup>
-        }
-      >
-        {AsyncResult.isFailure(result) && report === undefined ? (
-          <SettingsCard className="px-4 py-3.5 text-body text-error-text">
-            {driven
-              ? `Couldn't read the usage on ${driven.name}. It may need a newer Cerium.`
-              : "Couldn't read the usage. Try again in a moment."}
-          </SettingsCard>
-        ) : report === undefined ? (
-          <LoadingCard />
-        ) : report.totals.turns === 0 ? (
-          <Empty range={range} />
-        ) : (
-          <>
-            <Summary report={report} range={range} />
-            <div className="flex items-center gap-2 pt-2">
-              <span className="text-meta text-fg-tertiary">By</span>
-              <ToggleGroup
-                value={[by]}
-                onValueChange={(value) => {
-                  const next = breakdowns.find((each) => each.id === value[0]);
-                  if (next) setBy(next.id);
-                }}
-                aria-label="Break down by"
-                className="flex items-center"
-              >
-                {breakdowns.map(({ id, label }) => (
-                  <Toggle
-                    key={id}
-                    value={id}
-                    className="rounded-md px-2 py-0.5 text-meta font-medium text-fg-tertiary transition-colors duration-150 select-none hover:text-fg-secondary data-pressed:bg-surface-selected data-pressed:text-fg-primary"
-                  >
-                    {label}
-                  </Toggle>
-                ))}
-              </ToggleGroup>
-            </div>
-            <Rows rows={rowsOf(report, by, models)} />
-          </>
-        )}
-      </SettingsSection>
+    <SettingsPage perMachine title="Tokens" action={<TokensRefresh range={range} />}>
+      <TokensRangePicker range={range} onRangeChange={setRange} />
+      <TokensBody range={range} />
     </SettingsPage>
   );
 }
