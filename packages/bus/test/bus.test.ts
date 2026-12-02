@@ -48,6 +48,7 @@ const stack = (fake: ReturnType<typeof makeFakeAdapter>) =>
         ProjectScripts.unavailable,
         Catalog.fromEntries([
           {
+            approved: true,
             alias: "scout",
             provider: "claude",
             model: "haiku",

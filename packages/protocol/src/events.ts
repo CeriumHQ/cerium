@@ -354,7 +354,7 @@ export const Mention = Schema.Union([
     provider: ProviderId,
     model: Schema.NonEmptyString,
     label: Schema.NonEmptyString,
-    /** Roster alias when the model is on the user's roster. */
+    /** Catalog alias for the model. */
     alias: Schema.optionalKey(Schema.NonEmptyString),
   }),
 ]);

@@ -98,31 +98,22 @@ export const projectOptions = (
     }));
 };
 
-/** Models matching `query` by model id, display label, or harness name (roster models ranked first). */
+/** Models matching `query` by model id, display label, or harness name. */
 export const modelOptions = (
   models: ReadonlyArray<ModelInfo>,
-  rosterKeys: ReadonlySet<string>,
   query: string,
 ): ReadonlyArray<MentionOption> => {
   const wanted = query.trim().toLowerCase();
   const rankMatch = mentionRanker(wanted);
   return models
     .flatMap((model) => {
-      const onRoster = rosterKeys.has(`${model.provider}:${model.id}`);
       const rank =
         wanted === ""
-          ? onRoster
-            ? 0
-            : 1
+          ? 0
           : rankMatch([model.id, model.label], [providerName[model.provider], model.provider]);
-      return rank === undefined ? [] : [{ model, onRoster, rank }];
+      return rank === undefined ? [] : [{ model, rank }];
     })
-    .toSorted(
-      (a, b) =>
-        a.rank - b.rank ||
-        Number(b.onRoster) - Number(a.onRoster) ||
-        a.model.label.localeCompare(b.model.label),
-    )
+    .toSorted((a, b) => a.rank - b.rank || a.model.label.localeCompare(b.model.label))
     .slice(0, wanted === "" ? 12 : 24)
     .map(({ model }) => ({
       key: `m:${model.provider}:${model.id}`,
@@ -181,12 +172,6 @@ export function useMentionOptions(trigger: Trigger | undefined, sources: Mention
           const status = harnesses.find((each) => each.provider === model.provider);
           return status?._tag === "HarnessInstalled" && status.auth._tag === "LoggedIn";
         });
-  const rosterKeys = new Set<string>();
-  if (AsyncResult.isSuccess(settings)) {
-    for (const entry of settings.value.roster.models) {
-      if (!disabled.has(entry.provider)) rosterKeys.add(`${entry.provider}:${entry.model}`);
-    }
-  }
   // Tagged with the trigger it answered, so `$` never flashes the items a past `@` found.
   const [kept, setKept] = useState<{
     readonly char: Trigger["char"];
@@ -219,7 +204,7 @@ export function useMentionOptions(trigger: Trigger | undefined, sources: Mention
   // `@` mentions:
   // - In Chat: saved projects + models
   // - In Work: workspace files & folders + models
-  const matchedModels = modelOptions(enabledModels, rosterKeys, trigger.query);
+  const matchedModels = modelOptions(enabledModels, trigger.query);
 
   if (sources.chat) {
     const matchedProjects = projectOptions(savedProjects, trigger.query);

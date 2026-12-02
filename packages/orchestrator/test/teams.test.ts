@@ -97,7 +97,7 @@ describe("Teams", () => {
     }).pipe(Effect.provide(testLayer([claude.adapter, codex.adapter])), Effect.scoped);
   });
 
-  it.live("still asks before a model off the team and the roster", () => {
+  it.live("still asks before a model off the team", () => {
     const claude = makeFakeAdapter("claude");
     return Effect.gen(function* () {
       const orchestrator = yield* Orchestrator;

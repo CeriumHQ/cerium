@@ -109,14 +109,14 @@ export interface AssistantThreadRequest {
   readonly cwd?: string;
   /** Named from the prompt without one, like a thread the user starts. */
   readonly title?: string;
-  /** A catalog alias or model id; the first model of the roster without one. */
+  /** A catalog alias or model id; the first offered model without one. */
   readonly model?: string;
   /** Whether it runs in a worktree of its own; only a work thread can. */
   readonly worktree?: boolean;
   readonly access: AccessMode;
 }
 
-/** The model an assistant's thread starts on without naming one: the roster's first, its harness's favourite. */
+/** The model an assistant's thread starts on without naming one: the first offered, its harness's favourite. */
 export const defaultAssistantModel = (entries: ReadonlyArray<CatalogEntry>): CatalogEntry | undefined =>
   entries.find((entry) => entry.priority === 1) ?? entries[0];
 

@@ -8,7 +8,7 @@ import { SlidingHighlight } from "../../components/SlidingHighlight.tsx";
 import { SearchBar } from "../../components/ui/SearchBar.tsx";
 import type { HarnessIndicator } from "../threads/Sidebar.tsx";
 import { AccountSettings, DeviceSettings } from "./Account.tsx";
-import { AdvisorSettings, RosterSettings, ThreadSettings } from "./Agents.tsx";
+import { AdvisorSettings, ThreadSettings } from "./Agents.tsx";
 import { AssistantSettings } from "./Assistants.tsx";
 import { AppearanceSettings } from "./Appearance.tsx";
 import { ComputerUseSettings } from "./ComputerUse.tsx";
@@ -34,7 +34,6 @@ export type SettingsCategory =
   | "dictation"
   | "updates"
   | "threads"
-  | "roster"
   | "teams"
   | "advisor"
   | "prompts"
@@ -107,7 +106,6 @@ const groups: ReadonlyArray<{ readonly label: string; readonly pages: ReadonlyAr
     label: "Agents",
     pages: [
       ...page("threads", "New threads", "Model, effort and access", settingsGlyphs.threads),
-      ...page("roster", "Roster", "Models a lead may start", settingsGlyphs.roster),
       ...page("teams", "Teams", "Roles mapped to models", settingsGlyphs.teams),
       ...page("advisor", "Advisor", "A second opinion for agents", settingsGlyphs.advisor),
       ...page("prompts", "Prompts", "Text and commands on /", settingsGlyphs.prompts),
@@ -205,7 +203,6 @@ const settingsIndex: ReadonlyArray<{ readonly name: string; readonly category: S
     ["threads", "Where new work threads run"],
     ["threads", "Name new threads"],
     ["threads", "Inbox auto-archive cap"],
-    ["roster", "Roster"],
     ["teams", "Teams"],
     ["teams", "Role rosters"],
     ["advisor", "Advisor"],
@@ -489,8 +486,6 @@ function SettingsContent({
       return <UpdateSettings />;
     case "threads":
       return <ThreadSettings harnesses={harnesses} {...open("harnesses")} />;
-    case "roster":
-      return <RosterSettings harnesses={harnesses} {...open("harnesses")} />;
     case "teams":
       return <TeamsSettings harnesses={harnesses} {...open("harnesses")} />;
     case "advisor":

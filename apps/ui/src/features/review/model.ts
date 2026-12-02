@@ -1,4 +1,4 @@
-import type { ProviderId, RosterMember } from "@cerium/protocol";
+import type { ModelInfo, ProviderId } from "@cerium/protocol";
 import type { ReviewerModel, ReviewFinding, ReviewRecord, ReviewTarget } from "@cerium/rpc";
 
 import type { DraftCommentFile } from "../composer/draft.ts";
@@ -9,7 +9,7 @@ import { providerName } from "../threads/model.ts";
 // may review, which review a place shows, which findings sit on a diff's lines, and what a finding
 // sent to the thread's agent says.
 
-/** A model the user may review with, from the roster. */
+/** A model the user may review with. */
 export interface ReviewerOption {
   readonly reviewer: ReviewerModel;
   readonly label: string;
@@ -21,20 +21,20 @@ export const reviewerKey = (reviewer: Pick<ReviewerModel, "provider" | "model">)
   `${reviewer.provider}/${reviewer.model}`;
 
 /**
- * The roster's models of the harnesses that can run, those on another harness than the lead's first,
- * each harness's in the order the roster prefers them.
+ * The offered models of the harnesses that can run, those on another harness than the lead's first,
+ * each harness's in the order its own catalog lists them.
  */
 export const reviewerOptions = (
-  members: ReadonlyArray<RosterMember>,
+  models: ReadonlyArray<ModelInfo>,
   ready: ReadonlySet<ProviderId>,
   lead: ProviderId | undefined,
 ): ReadonlyArray<ReviewerOption> => {
-  const options = members
-    .filter((member) => ready.has(member.model.provider))
-    .map((member): ReviewerOption => ({
-      reviewer: { provider: member.model.provider, model: member.model.id },
-      label: member.model.label,
-      other: member.model.provider !== lead,
+  const options = models
+    .filter((model) => ready.has(model.provider))
+    .map((model): ReviewerOption => ({
+      reviewer: { provider: model.provider, model: model.id },
+      label: model.label,
+      other: model.provider !== lead,
     }));
   return [...options.filter((option) => option.other), ...options.filter((option) => !option.other)];
 };

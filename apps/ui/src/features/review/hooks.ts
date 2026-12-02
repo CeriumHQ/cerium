@@ -1,4 +1,4 @@
-import { rosterMembers, type ProviderId, type ThreadId } from "@cerium/protocol";
+import { type ProviderId, type ThreadId } from "@cerium/protocol";
 import type { ReviewRecord } from "@cerium/rpc";
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { Atom, AsyncResult } from "effect/reactivity";
@@ -37,8 +37,8 @@ export const useModelLabel = () => {
 };
 
 /**
- * The models a review of the thread's work may run on (the roster's, those on another harness than
- * its lead's first), the one it runs on, and the way to pick another.
+ * The models a review of the thread's work may run on (those on another harness than its lead's
+ * first), the one it runs on, and the way to pick another.
  */
 export const useReviewers = (
   threadId: ThreadId,
@@ -61,8 +61,7 @@ export const useReviewers = (
     ),
   );
   const lead = leadOf(threads.find((overview) => overview.thread.id === threadId)?.agents ?? []);
-  const members = rosterMembers(settings?.roster ?? { models: [], edited: [] }, models);
-  const options = reviewerOptions(members, ready, lead?.provider);
+  const options = reviewerOptions(models, ready, lead?.provider);
   return {
     options,
     chosen: chosenReviewer(options, picked),

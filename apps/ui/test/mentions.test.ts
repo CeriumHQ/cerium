@@ -28,7 +28,7 @@ describe("projectOptions and modelOptions", () => {
   });
 
   it("matches models by id, label, or provider and formats @model tokens", () => {
-    const byId = modelOptions(models, new Set(["codex:gpt-6.1-sol"]), "gpt-6.1");
+    const byId = modelOptions(models, "gpt-6.1");
     expect(byId).toHaveLength(1);
     expect(byId[0]?.mention).toEqual({
       _tag: "ModelMention",
@@ -38,7 +38,7 @@ describe("projectOptions and modelOptions", () => {
     });
     expect(mentionToken(byId[0]!.mention)).toBe("@gpt-6.1-sol");
 
-    const all = modelOptions(models, new Set(["codex:gpt-6.1-sol"]), "");
+    const all = modelOptions(models, "");
     expect(all[0]?.label).toBe("GPT-6.1 Sol");
   });
 
@@ -50,14 +50,13 @@ describe("projectOptions and modelOptions", () => {
       efforts: [],
     };
     const similar: ModelInfo = { ...gemini, id: "gemini3.5-pro", label: "Gemini 3.5 Pro" };
-    const roster = new Set(["antigravity:gemini-3.5-flash"]);
-    expect(modelOptions([gemini, similar], roster, "GEMINI3.5").map(({ label }) => label)).toEqual([
+    expect(modelOptions([gemini, similar], "GEMINI3.5").map(({ label }) => label)).toEqual([
       similar.label,
       gemini.label,
     ]);
-    expect(modelOptions([gemini], roster, "3_5flash")[0]?.label).toBe(gemini.label);
-    expect(modelOptions([gemini], roster, "gemini3.1")).toEqual([]);
-    expect(modelOptions([gemini], roster, "_")).toEqual([]);
+    expect(modelOptions([gemini], "3_5flash")[0]?.label).toBe(gemini.label);
+    expect(modelOptions([gemini], "gemini3.1")).toEqual([]);
+    expect(modelOptions([gemini], "_")).toEqual([]);
   });
 
   it("matches saved project names and paths across separators", () => {

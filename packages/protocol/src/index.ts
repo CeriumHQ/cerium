@@ -17,7 +17,6 @@ export * from "./overviews.ts";
 export * from "./savedPrompts.ts";
 export * from "./push.ts";
 export * from "./restore.ts";
-export * from "./roster.ts";
 export * from "./settings.ts";
 export * from "./spend.ts";
 export * from "./sync.ts";

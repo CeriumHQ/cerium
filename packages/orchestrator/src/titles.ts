@@ -110,7 +110,7 @@ export class ThreadTitles extends Context.Service<
       const path = yield* Path.Path;
       const cwd = config.titleDirectory ?? path.join(config.chatDirectory, ".titles");
 
-      // The catalog keeps what the logged-in harnesses offer, on the roster or not, so no harness is asked.
+      // The catalog keeps what the logged-in harnesses offer, so no harness is asked.
       const offered = (models: ReadonlyArray<ModelChoice>) => (choice: ModelChoice) =>
         models.some((model) => same(model, choice));
 

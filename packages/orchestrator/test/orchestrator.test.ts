@@ -306,7 +306,7 @@ describe("Orchestrator", () => {
       const child = yield* orchestrator.agent(childId);
       assert.strictEqual(child.access, "ask", "a child never gets more access than its lead");
       assert.strictEqual(child.effort, "low");
-      assert.strictEqual(child.speed, "fast", "a child runs at its roster entry's speed");
+      assert.strictEqual(child.speed, "fast", "a child runs at its catalog entry's speed");
       assert.strictEqual(child.parentId, lead.id);
 
       const [items] = yield* waitFor((events) => {
@@ -326,6 +326,29 @@ describe("Orchestrator", () => {
       assert.include(fake.sessions[1]?.options.appendSystemPrompt ?? "", 'role "scout"');
       assert.isTrue(seen.some((event) => event.agentId === lead.id && event.payload._tag === "AgentSpawned"));
     }).pipe(Effect.provide(testLayer([fake.adapter], { catalog: [haiku] })), Effect.scoped);
+  });
+
+  it.live("asks the user before a catalog model without standing approval", () => {
+    const fake = makeFakeAdapter("claude");
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator;
+      const { waitFor } = yield* recordEvents;
+      const { lead } = yield* startWorkThread;
+
+      const outcome = yield* orchestrator.spawn(lead.id, {
+        role: "scout",
+        model: "scout",
+        prompt: "Capital of France?",
+      });
+      assert.strictEqual(outcome._tag, "PendingApproval");
+      const asked = yield* waitFor((events) =>
+        events.find((event) => event.payload._tag === "SpawnApprovalRequested"),
+      );
+      assert.deepInclude(asked.payload, { provider: "claude", model: "haiku" });
+    }).pipe(
+      Effect.provide(testLayer([fake.adapter], { catalog: [{ ...haiku, approved: false }] })),
+      Effect.scoped,
+    );
   });
 
   it.live("asks the user before spawning a model outside the catalog", () => {
@@ -495,7 +518,7 @@ describe("Orchestrator", () => {
     }).pipe(Effect.provide(testLayer([fake.adapter], { catalog: [haiku], threadLimit: 3 })), Effect.scoped);
   });
 
-  it.live("starts threads for an assistant, marked as sent through it, on the roster's first model", () => {
+  it.live("starts threads for an assistant, marked as sent through it, on the first offered model", () => {
     const fake = makeFakeAdapter("claude");
     return Effect.gen(function* () {
       const orchestrator = yield* Orchestrator;

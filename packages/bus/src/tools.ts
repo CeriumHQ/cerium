@@ -66,10 +66,9 @@ const AgentSummary = Schema.Struct({
 
 export const ListModels = Tool.make("list_models", {
   description:
-    "List the user's roster: the models you may spawn without asking the user, with what the user wants" +
-    " each used for. Pick by that, and where several of a provider's models fit, the one with the lowest" +
-    " `priority`. For a model not on it, call spawn_agent with its id and `provider`: Cerium asks the user" +
-    " to approve it.",
+    "List the models the user's harnesses offer. Pick by the descriptions, and where several of a" +
+    " provider's models fit, the one with the lowest `priority`. Models outside the thread's team still" +
+    " ask the user for approval before they start.",
   success: Schema.Struct({ models: Schema.Array(ModelSummary) }),
   failure: OrchestratorError,
 });
@@ -81,8 +80,7 @@ export const SpawnAgent = Tool.make("spawn_agent", {
   parameters: Schema.Struct({
     role: Schema.NonEmptyString.annotate({ description: "Short role name, e.g. 'reviewer' or 'ci-watch'." }),
     model: Schema.NonEmptyString.annotate({
-      description:
-        "A catalog alias from list_models, or a model id together with `provider` to ask the user.",
+      description: "A catalog alias from list_models, or a model id together with `provider`.",
     }),
     provider: Schema.optionalKey(ProviderId),
     effort: Schema.optionalKey(ReasoningEffort),

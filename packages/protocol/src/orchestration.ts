@@ -44,7 +44,7 @@ export type AgentState = typeof AgentState.Type;
 /**
  * What a thread does when its harness's plan or usage limit runs out mid-turn:
  * - `wait`: it pauses until the limit resets, then goes on with the same harness and session.
- * - `failover`: it goes on at once with the next model on the roster from another harness, told the
+ * - `failover`: it goes on at once with the next offered model from another harness, told the
  *   task and what the interrupted turn had done.
  * - `off`: the turn ends with the error.
  *

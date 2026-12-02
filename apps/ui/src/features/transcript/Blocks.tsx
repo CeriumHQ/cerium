@@ -503,7 +503,7 @@ export function Reasoning({ block }: { block: Block<"reasoning"> }) {
 /** A spawned agent as its card shows it; `needsYou` while a request of its waits on the user. */
 export type ChildState = "running" | "needsYou" | "idle" | "stopped" | "failed";
 
-/** A spawned agent's row in the roster: its harness, role, model and access, and how it's getting on. Opens the agent in the agents panel; right-click for its menu. */
+/** A spawned agent's row: its harness, role, model and access, and how it's getting on. Opens the agent in the agents panel; right-click for its menu. */
 export function SpawnCard({
   block,
   state,

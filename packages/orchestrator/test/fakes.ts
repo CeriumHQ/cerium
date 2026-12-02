@@ -61,7 +61,9 @@ export const testLayer = (
     Layer.provide(Adapters.fromList(adapters)),
     Layer.provide(
       Layer.succeed(Catalog, {
-        entries: Effect.succeed(options.catalog ?? []),
+        entries: Effect.succeed(
+          (options.catalog ?? []).map((entry) => ({ ...entry, approved: entry.approved ?? true })),
+        ),
         ...(options.models === undefined ? {} : { models: Effect.succeed(options.models) }),
       }),
     ),

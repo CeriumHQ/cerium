@@ -957,7 +957,7 @@ function SpawnCards({ spawns }: { spawns: ReadonlyArray<Block<"spawn">> }) {
         </span>
       }
     >
-      {/* The team as a roster: who, on which model and with what access, and how each is getting on.
+      {/* The team: who, on which model and with what access, and how each is getting on.
           One grid for the list, so every row's role, model and state line up. */}
       <ul className="grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 divide-y divide-line-subtle overflow-hidden rounded-lg border border-line-subtle md:grid-cols-[auto_fit-content(14rem)_minmax(0,1fr)_auto]">
         {spawns.map((spawn) => (

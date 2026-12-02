@@ -126,7 +126,7 @@ export const makeLimitPauses = (ctx: OrchestratorContext, sessions: AgentSession
       yield* schedulePause(rt.info.id, resumeAt);
     });
 
-  /** The next model on the roster from a harness that hasn't run out, to carry a lead on. */
+  /** The next offered model from a harness that hasn't run out, to carry a lead on. */
   const nextHarness = (info: AgentInfo, tried: ReadonlySet<ProviderId>) =>
     Effect.gen(function* () {
       const installed = (provider: ProviderId) => adapters.has(provider);
@@ -135,8 +135,7 @@ export const makeLimitPauses = (ctx: OrchestratorContext, sessions: AgentSession
         Effect.map(Option.getOrElse((): ReadonlyArray<ModelInfo> => [])),
       );
       if (models.length > 0) {
-        const { roster } = yield* settings.get;
-        return failoverTarget(roster, models, info, tried, installed);
+        return failoverTarget(models, info, tried, installed);
       }
       const entry = (yield* catalog.entries).find(
         (each) => each.provider !== info.provider && !tried.has(each.provider) && installed(each.provider),

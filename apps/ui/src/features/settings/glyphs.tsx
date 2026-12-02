@@ -61,7 +61,6 @@ export const settingsGlyphs: Record<
   | "dictation"
   | "updates"
   | "threads"
-  | "roster"
   | "teams"
   | "advisor"
   | "router"
@@ -185,12 +184,6 @@ export const settingsGlyphs: Record<
     <>
       <path d="M4 20l1-4L15.5 5.5a2.1 2.1 0 0 1 3 3L8 19Z" />
       <path d={facet(18, 18, 2.5)} className="fill-accent stroke-none" />
-    </>,
-  ),
-  roster: glyph(
-    <>
-      <path d={facet(5, 6, 2.5)} className="fill-accent stroke-none" />
-      <path d="M10.5 6h10M10.5 12h10M10.5 18h10M5 12h.01M5 18h.01" />
     </>,
   ),
   teams: glyph(

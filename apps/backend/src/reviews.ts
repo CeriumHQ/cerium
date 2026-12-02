@@ -281,7 +281,7 @@ export class Reviews extends Context.Service<
             return yield* failed(
               crossHarness
                 ? "A model on another harness is needed for cross-lab review."
-                : "Put a model on your roster in Settings → Roster to review with.",
+                : "Sign in to another harness in Settings → Harnesses to review with.",
             );
           }
           const { files, label } = yield* diffOf(target);

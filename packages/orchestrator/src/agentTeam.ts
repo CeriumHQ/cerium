@@ -273,8 +273,10 @@ export const makeAgentTeam = (ctx: OrchestratorContext, sessions: AgentSessions)
       );
       return { _tag: "Spawned", agentId: launched.agentId } satisfies SpawnOutcome;
     }
+    // Teams are the standing delegation approval. Any other model, even one the catalog lists,
+    // is put to the user before it starts.
     const target = resolveTarget(yield* catalog.entries, request);
-    if (target !== undefined) {
+    if (target?.approved === true) {
       const launched = yield* launchChild(lead, request, target);
       return {
         _tag: "Spawned",
@@ -282,27 +284,29 @@ export const makeAgentTeam = (ctx: OrchestratorContext, sessions: AgentSessions)
         ...(launched.worktree === undefined ? {} : { worktree: launched.worktree }),
       } satisfies SpawnOutcome;
     }
-    if (request.provider === undefined) {
+    const provider = request.provider ?? target?.provider;
+    if (provider === undefined) {
       return yield* new OrchestratorError({
         reason: "invalid",
         message: `"${request.model}" is not in the catalog. Call list_models, or pass a provider to ask the user.`,
       });
     }
-    if (!adapters.has(request.provider)) {
-      return yield* noAdapter(request.provider);
+    if (!adapters.has(provider)) {
+      return yield* noAdapter(provider);
     }
+    const pendingRequest: SpawnRequest = { ...request, provider, model: target?.model ?? request.model };
     const requestId = yield* makeId("spawn");
-    pendingSpawns.set(requestId, { leadId: callerId, request });
+    pendingSpawns.set(requestId, { leadId: callerId, request: pendingRequest });
     yield* emit(lead, {
       _tag: "SpawnApprovalRequested",
       requestId,
-      role: request.role,
-      provider: request.provider,
-      model: request.model,
-      ...(request.effort ? { effort: request.effort } : {}),
-      access: childAccess(lead, request),
-      prompt: request.prompt,
-      ...(request.worktree === true ? { worktree: true } : {}),
+      role: pendingRequest.role,
+      provider,
+      model: pendingRequest.model,
+      ...(pendingRequest.effort ? { effort: pendingRequest.effort } : {}),
+      access: childAccess(lead, pendingRequest),
+      prompt: pendingRequest.prompt,
+      ...(pendingRequest.worktree === true ? { worktree: true } : {}),
     });
     return { _tag: "PendingApproval", requestId } satisfies SpawnOutcome;
   });

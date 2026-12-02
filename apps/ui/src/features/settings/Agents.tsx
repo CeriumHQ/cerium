@@ -7,7 +7,6 @@ import {
   type ReasoningEffort,
 } from "@cerium/protocol";
 import { useAtom, useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import { AsyncResult } from "effect/reactivity";
 import {
   ChevronRight,
   Eye,
@@ -21,14 +20,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { accountAtom, modelsAtom } from "../../backend/atoms.ts";
-import { machineAtom } from "../../backend/machine.ts";
+import { modelsAtom } from "../../backend/atoms.ts";
 import { SelectItem, SelectPopup, SelectRoot, SelectTrigger } from "../../components/ui/Select.tsx";
 import { ModelPicker } from "../composer/ModelPicker.tsx";
 import { accessOptions, effortFor, modelKey, pickModel, speedFor, useModels } from "../composer/models.ts";
 import type { HarnessIndicator } from "../threads/Sidebar.tsx";
 import { readyProviders } from "./ModelGroups.tsx";
-import { SettingsList, SettingsNote, SettingsPage, SettingsRow, SettingsSection } from "./parts.tsx";
+import { SettingsList, SettingsPage, SettingsRow, SettingsSection } from "./parts.tsx";
 import {
   accessAtom,
   chatEffortAtom,
@@ -41,12 +39,8 @@ import {
   speedAtom,
   workplaceAtom,
 } from "./preferences.ts";
-import { RosterSection } from "./Roster.tsx";
 import { TitleRows } from "./Titles.tsx";
 import { AdvisorRows } from "./Advisor.tsx";
-
-/** The first backend that keeps a roster; an older one leads from every model its harnesses offer. */
-const ROSTER_VERSION = 27;
 
 const accessIcon: Record<AccessMode, LucideIcon> = {
   readOnly: Eye,
@@ -263,56 +257,6 @@ function InboxCapRow() {
         </SelectRoot>
       )}
     />
-  );
-}
-
-/** The models a lead may start without asking; a backend too old to keep a roster says so. */
-export function RosterSettings({
-  harnesses,
-  onOpen,
-}: {
-  harnesses: ReadonlyArray<HarnessIndicator>;
-  /** Opens the harnesses page, while none can run. */
-  onOpen?: () => void;
-}) {
-  const models = useModels();
-  const driven = useAtomValue(machineAtom);
-  const account = AsyncResult.getOrElse(useAtomValue(accountAtom), () => undefined);
-  const drivenVersion =
-    driven === undefined || account?._tag !== "SignedIn"
-      ? undefined
-      : (account.devices.find((device) => device.id === driven.id)?.rpcVersion ?? 0);
-  const rosterOk = drivenVersion === undefined || drivenVersion >= ROSTER_VERSION;
-
-  return (
-    <SettingsPage
-      perMachine
-      title="Roster"
-      description="The models a lead starts without asking you, first choice first. It asks before starting any other."
-    >
-      {rosterOk ? (
-        <RosterSection
-          models={models}
-          harnesses={harnesses}
-          empty={
-            <SettingsNote>
-              No harness can run yet.{" "}
-              {onOpen ? (
-                <button
-                  type="button"
-                  onClick={onOpen}
-                  className="text-fg-secondary underline-offset-2 hover:underline"
-                >
-                  Set one up
-                </button>
-              ) : null}
-            </SettingsNote>
-          }
-        />
-      ) : (
-        <SettingsNote>Update Cerium on that computer to choose its roster.</SettingsNote>
-      )}
-    </SettingsPage>
   );
 }
 

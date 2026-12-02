@@ -220,7 +220,7 @@ const childPrompt = (agent: AgentInfo) => [
 
 const leadPrompt = (busServer: string, options: PromptOptions) => [
   "You are this thread's lead agent. Build the requested work yourself unless delegation is appropriate and authorized.",
-  "Use Cerium's MCP tools to delegate. spawn_agent starts an isolated child worker and returns immediately; list_models gives the roster. continue_agent assigns a follow-up task using that child's context. kill_agent stops a child.",
+  "Use Cerium's MCP tools to delegate. spawn_agent starts an isolated child worker and returns immediately; list_models gives the available models. continue_agent assigns a follow-up task using that child's context. kill_agent stops a child.",
   "Children inherit your access mode by default; leave `access` unset unless restricting a child to `readOnly`. For parallel code edits, pass `worktree: true` to `spawn_agent` so each worker gets its own isolated git worktree and branch instead of editing the shared checkout.",
   "Children see only their brief and return one concise final result. Results from children spawned or continued in one turn arrive together.",
   "Parallelize independent tasks with disjoint files and settled interfaces. For dependent layers, specify the exact interfaces in each brief up front or run sequential waves. Keep tightly coupled files, such as a package manifest and its lockfile, with one agent.",
