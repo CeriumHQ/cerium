@@ -9,6 +9,7 @@ import { issueFiltersAtom, issuePageAtom, issuePageKey, refreshIssueList } from 
 import { IconButton } from "../../components/ui/IconButton.tsx";
 import { ScrollArea } from "../../components/ui/ScrollArea.tsx";
 import { SearchBar } from "../../components/ui/SearchBar.tsx";
+import { useChanged } from "../../lib/motion.ts";
 import { messageOf } from "../viewer/previews.tsx";
 import { IssueFilterMenu } from "./IssueFilterMenu.tsx";
 import { IssueRow } from "./IssueRow.tsx";
@@ -54,6 +55,9 @@ function Page({
   const registry = useContext(RegistryContext);
   const result = useAtomValue(issuePageAtom(issuePageKey(cwd, filters, after)));
   const page = Option.getOrUndefined(AsyncResult.value(result));
+  // The first page fades in over the spinner when it had to be waited for; read from what's already
+  // known, it's simply there.
+  const fades = useChanged(page !== undefined) && after === undefined;
   const [reading, setReading] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const next = page?.next;
@@ -110,7 +114,7 @@ function Page({
       <Quiet>No open issues.</Quiet>
     );
   }
-  return (
+  const list = (
     <>
       {rows.map((issue) => (
         <IssueRow
@@ -136,6 +140,11 @@ function Page({
         <div ref={end} className="h-8" aria-hidden />
       )}
     </>
+  );
+  return fades ? (
+    <div className="flex flex-col gap-px animate-[fade-in_150ms_var(--ease-out-soft)_backwards]">{list}</div>
+  ) : (
+    list
   );
 }
 

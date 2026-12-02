@@ -6,6 +6,7 @@ import { Check, CircleDashed, GitBranch, ListFilter, Plus, X } from "lucide-reac
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { branchPullAtom, pullPageAtom, pullPageKey } from "../../backend/github.ts";
+import { useChanged } from "../../lib/motion.ts";
 import {
   MenuCheckboxItem,
   MenuGroupLabel,
@@ -292,6 +293,9 @@ function Page({
 }) {
   const result = useAtomValue(pullPageAtom(pullPageKey(cwd, filters, after)));
   const page = AsyncResult.getOrElse(result, () => undefined);
+  // The first page's rows fade in over its placeholder rows when they had to be waited for; read from
+  // what's already known, they're simply there.
+  const fades = useChanged(page !== undefined) && after === undefined;
   if (page === undefined) {
     if (AsyncResult.isFailure(result)) {
       return (
@@ -320,7 +324,10 @@ function Page({
   return (
     <>
       {page.pullRequests.map((pull) => (
-        <li key={pull.number}>
+        <li
+          key={pull.number}
+          className={fades ? "animate-[fade-in_150ms_var(--ease-out-soft)_backwards]" : undefined}
+        >
           <PullRow pull={pull} selected={openNumber === pull.number} onOpen={onOpen} />
         </li>
       ))}

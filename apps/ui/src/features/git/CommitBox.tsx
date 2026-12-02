@@ -4,7 +4,7 @@ import { Button } from "../../components/ui/Button.tsx";
 import { Checkbox } from "@base-ui/react/checkbox";
 import { useAtom, useAtomSet } from "@effect/atom-react";
 import { Check, GitCommitHorizontal } from "lucide-react";
-import { useState, type KeyboardEvent } from "react";
+import { useState, type CSSProperties, type KeyboardEvent } from "react";
 
 import { commitChanges, draftCommitMessage, lastCommitMessage } from "../../backend/git.ts";
 import { checkMarkClass } from "../../components/ui/Checkbox.tsx";
@@ -287,10 +287,19 @@ export function CommitBox({
           ) : null}
         </div>
       ) : made ? (
-        <p className="flex min-w-0 items-center gap-1.5 text-meta text-fg-tertiary max-md:text-[14px]">
-          <Check size={13} strokeWidth={2} className="shrink-0 text-success-text" />
-          <span className="shrink-0 font-mono">{made.commit}</span>
-          <span className="min-w-0 truncate">{made.subject}</span>
+        // Each commit's line comes in afresh: the tick draws itself, then the line writes out after it.
+        <p
+          key={made.commit}
+          className="flex min-w-0 items-center gap-1.5 text-meta text-fg-tertiary max-md:text-[14px]"
+        >
+          <Check size={13} strokeWidth={2} className="draw-check shrink-0 text-success-text" />
+          <span
+            style={{ "--write-delay": "120ms" } as CSSProperties}
+            className="write-in flex min-w-0 items-center gap-1.5"
+          >
+            <span className="shrink-0 font-mono">{made.commit}</span>
+            <span className="min-w-0 truncate">{made.subject}</span>
+          </span>
         </p>
       ) : null}
       {reviewError === undefined ? null : (
