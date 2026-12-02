@@ -45,7 +45,7 @@ function Option({ option }: { option: ReviewerOption }) {
 
 /**
  * Asks a model on another harness to review `target` for the thread: a button that starts the review
- * on the chosen model, and beside it the menu that picks another from the roster. Says why when it
+ * on the chosen model, and beside it the menu that picks another. Says why when it
  * can't start; the review itself shows where `ReviewCard` is placed.
  */
 export function ReviewButton({
@@ -86,7 +86,7 @@ export function ReviewButton({
 
   const label =
     chosen === undefined
-      ? "Put a model on your roster in Settings → Roster to review with"
+      ? "Sign in to a harness in Settings → Harnesses to review with"
       : running
         ? `${chosen.label} is reviewing`
         : `Have ${chosen.label} on ${providerName[chosen.reviewer.provider]} review these changes`;

@@ -1,12 +1,6 @@
 import { HarnessFailure, HarnessUnavailable, type HarnessAdapter } from "@cerium/harness";
 import { Adapters, Catalog, UserSettings, type CatalogEntry } from "@cerium/orchestrator";
-import {
-  rosterMembers,
-  type HarnessStatus,
-  type ModelInfo,
-  type ProviderId,
-  type RosterMember,
-} from "@cerium/protocol";
+import { type HarnessStatus, type ModelInfo, type ProviderId } from "@cerium/protocol";
 import { Clock, Context, Deferred, Duration, Effect, Exit, Layer, Scope } from "effect";
 
 /** How long each harness may take to list its models. */
@@ -16,20 +10,28 @@ const LIST_TIMEOUT = "20 seconds";
 const FRESH_FOR_MS = Duration.toMillis(Duration.minutes(1));
 
 /**
- * The roster's models as leads know them: by id, or `provider/id` where two harnesses list the same id,
- * each with its rank among its harness's models and its speed.
+ * The offered models as leads know them: by id, or `provider/id` where two harnesses list the same id,
+ * each with its place in its harness's own list.
  */
-export const catalogEntries = (members: ReadonlyArray<RosterMember>): ReadonlyArray<CatalogEntry> =>
-  members.map(({ model, use, priority, speed }): CatalogEntry => ({
-    alias: members.some((other) => other.model !== model && other.model.id === model.id)
+export const catalogEntries = (models: ReadonlyArray<ModelInfo>): ReadonlyArray<CatalogEntry> => {
+  const positions = new Map<ModelInfo, number>();
+  const counts = new Map<ProviderId, number>();
+  for (const model of models) {
+    const position = (counts.get(model.provider) ?? 0) + 1;
+    counts.set(model.provider, position);
+    positions.set(model, position);
+  }
+  return models.map((model): CatalogEntry => ({
+    alias: models.some((other) => other !== model && other.id === model.id)
       ? `${model.provider}/${model.id}`
       : model.id,
     provider: model.provider,
     model: model.id,
-    ...(speed ? { speed } : {}),
-    description: use,
-    priority,
+    description: model.description ?? model.label,
+    priority: positions.get(model) ?? 1,
+    approved: false,
   }));
+};
 
 type ModelList = ReadonlyArray<ModelInfo>;
 type ListingResult = Exit.Exit<ModelList, HarnessUnavailable | HarnessFailure>;
@@ -198,8 +200,9 @@ export class OfferedModels extends Context.Service<
 }
 
 /**
- * The catalog leads spawn from without asking: each read applies the current roster (Settings → Roster)
- * to the latest model lists, leaving out the harnesses the user turned off (Settings → Harnesses).
+ * The catalog leads pick from: the latest model lists, leaving out the harnesses the user turned off
+ * (Settings → Harnesses). Listing a model does not approve it; team roles are the standing delegation
+ * approval, and anything else asks the user first.
  */
 export const CatalogLive = Layer.effect(
   Catalog,
@@ -210,11 +213,11 @@ export const CatalogLive = Layer.effect(
       const models = yield* offered.all;
       const current = yield* settings.get;
       const off = new Set(current.disabledProviders);
-      return { models: models.filter((model) => !off.has(model.provider)), roster: current.roster };
+      return models.filter((model) => !off.has(model.provider));
     });
     return Catalog.of({
-      entries: Effect.map(enabled, ({ models, roster }) => catalogEntries(rosterMembers(roster, models))),
-      models: Effect.map(enabled, ({ models }) => models),
+      entries: Effect.map(enabled, catalogEntries),
+      models: enabled,
     });
   }),
 );

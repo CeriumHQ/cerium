@@ -1,12 +1,9 @@
 import {
-  rosterMembers,
   type AgentEvent,
   type LimitPaused,
   type ModelInfo,
-  type ModelSpeed,
   type ProviderId,
   type ReasoningEffort,
-  type RosterSettings,
 } from "@cerium/protocol";
 
 import { supportedLevel } from "./effort.ts";
@@ -95,41 +92,39 @@ export const pauseEnd = (
     ? { resumeAt: hit.resetsAt + timing.margin, reported: true }
     : { resumeAt: now + timing.retry * (pauses + 1), reported: false };
 
-/** A model of another harness a lead can be handed to, as the roster offers it. */
+/** A model of another harness a lead can be handed to. */
 export interface FailoverTarget {
   readonly provider: ProviderId;
   readonly model: string;
   readonly effort?: ReasoningEffort;
-  readonly speed?: ModelSpeed;
 }
 
 /**
- * The next model on the roster from a harness that hasn't run out: the first, in the roster's order,
- * whose harness isn't the lead's or any in `tried`, and that Cerium has an adapter for. It keeps the
- * lead's effort where the model has it, else the model's default.
+ * The next harness's own model that hasn't run out: the first provider with one whose harness isn't
+ * the lead's or any in `tried`, and that Cerium has an adapter for. It keeps the lead's effort where
+ * the model has it, else the model's default.
  */
 export const failoverTarget = (
-  roster: RosterSettings,
   offered: ReadonlyArray<ModelInfo>,
   lead: { readonly provider: ProviderId; readonly effort?: ReasoningEffort },
   tried: ReadonlySet<ProviderId>,
   installed: (provider: ProviderId) => boolean,
 ): FailoverTarget | undefined => {
-  const next = rosterMembers(roster, offered).find(
-    ({ model }) =>
-      model.provider !== lead.provider && !tried.has(model.provider) && installed(model.provider),
+  const provider = [...new Set(offered.map((model) => model.provider))].find(
+    (each) => each !== lead.provider && !tried.has(each) && installed(each),
   );
+  const choices = offered.filter((model) => model.provider === provider);
+  const next = choices.find((model) => model.isDefault === true) ?? choices[0];
   if (next === undefined) return undefined;
-  const [lowest, ...higher] = next.model.efforts;
+  const [lowest, ...higher] = next.efforts;
   const effort =
     lead.effort !== undefined && lowest !== undefined
       ? supportedLevel([lowest, ...higher], lead.effort)
-      : next.model.defaultEffort;
+      : next.defaultEffort;
   return {
-    provider: next.model.provider,
-    model: next.model.id,
+    provider: next.provider,
+    model: next.id,
     ...(effort ? { effort } : {}),
-    ...(next.speed ? { speed: next.speed } : {}),
   };
 };
 

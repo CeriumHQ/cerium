@@ -36,7 +36,7 @@ export const AssistantRequest = Schema.Union([
     /** A project's path as `ListProjects` gives it, or its folder's name when that is one project's. */
     project: Schema.optionalKey(Schema.NonEmptyString),
     title: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(MAX_THREAD_TITLE))),
-    /** An alias `ListModels` gives; the desktop's first roster model without one. */
+    /** An alias `ListModels` gives; the first offered model without one. */
     model: Schema.optionalKey(Schema.NonEmptyString),
     /** Run it in a git worktree of its own, apart from other threads' changes. */
     worktree: Schema.optionalKey(Schema.Boolean),

@@ -1,14 +1,7 @@
 import { HarnessUnavailable, type HarnessAdapter } from "@cerium/harness";
 import { makeFakeAdapter } from "@cerium/harness/testing";
 import { Adapters, Catalog, UserSettings } from "@cerium/orchestrator";
-import {
-  defaultSettings,
-  withHarnessRoster,
-  type ModelInfo,
-  type ProviderId,
-  type RosterMember,
-  type Settings,
-} from "@cerium/protocol";
+import { defaultSettings, type ModelInfo, type ProviderId, type Settings } from "@cerium/protocol";
 import { assert, describe, expect, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber, Layer, Stream } from "effect";
 import { TestClock } from "effect/testing";
@@ -21,27 +14,42 @@ const model = (provider: ProviderId, id: string): ModelInfo => ({
   label: id.toUpperCase(),
   efforts: [],
 });
-const member = (provider: ProviderId, id: string, extra: Partial<RosterMember> = {}): RosterMember => ({
-  model: model(provider, id),
-  use: id,
-  priority: 1,
-  ...extra,
-});
 
 describe("catalogEntries", () => {
   it("names each model by its id, prefixed by its harness where two harnesses share the id", () => {
     expect(
       catalogEntries([
-        member("claude", "opus", { speed: "fast" }),
-        member("claude", "haiku", { priority: 2 }),
-        member("muse", "spark"),
-        member("cursor", "spark"),
+        model("claude", "opus"),
+        model("claude", "haiku"),
+        model("muse", "spark"),
+        model("cursor", "spark"),
       ]),
     ).toEqual([
-      { alias: "opus", provider: "claude", model: "opus", speed: "fast", description: "opus", priority: 1 },
-      { alias: "haiku", provider: "claude", model: "haiku", description: "haiku", priority: 2 },
-      { alias: "muse/spark", provider: "muse", model: "spark", description: "spark", priority: 1 },
-      { alias: "cursor/spark", provider: "cursor", model: "spark", description: "spark", priority: 1 },
+      { alias: "opus", provider: "claude", model: "opus", description: "OPUS", priority: 1, approved: false },
+      {
+        alias: "haiku",
+        provider: "claude",
+        model: "haiku",
+        description: "HAIKU",
+        priority: 2,
+        approved: false,
+      },
+      {
+        alias: "muse/spark",
+        provider: "muse",
+        model: "spark",
+        description: "SPARK",
+        priority: 1,
+        approved: false,
+      },
+      {
+        alias: "cursor/spark",
+        provider: "cursor",
+        model: "spark",
+        description: "SPARK",
+        priority: 1,
+        approved: false,
+      },
     ]);
   });
 });
@@ -112,7 +120,7 @@ describe("CatalogLive", () => {
       const models = [model("codex", "gpt-6-luna")];
       yield* Deferred.succeed(answer, models);
       assert.deepStrictEqual(yield* Fiber.join(second), models);
-      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "gpt-6-luna"]);
+      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "fable", "gpt-6-luna"]);
       assert.deepStrictEqual(yield* offered.list("codex"), models);
       assert.strictEqual(calls, 1);
     }).pipe(Effect.provide(layer));
@@ -130,14 +138,14 @@ describe("CatalogLive", () => {
     );
     return Effect.gen(function* () {
       const offered = yield* OfferedModels;
-      assert.deepStrictEqual(yield* aliases, ["opus", "haiku"]);
+      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "fable"]);
       assert.strictEqual(yield* Effect.flip(offered.list("codex")), codexUnavailable);
       assert.strictEqual(calls, 1);
       signedIn = true;
       yield* offered.observe({ ...codexStatus, auth: { _tag: "LoggedIn" } });
       assert.deepStrictEqual(yield* offered.list("codex"), models);
       yield* offered.observe({ ...codexStatus, auth: { _tag: "LoggedIn" } });
-      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "gpt-6-luna"]);
+      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "fable", "gpt-6-luna"]);
       assert.strictEqual(calls, 2);
     }).pipe(Effect.provide(layer));
   });
@@ -151,16 +159,16 @@ describe("CatalogLive", () => {
     );
     return Effect.gen(function* () {
       const offered = yield* OfferedModels;
-      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "gpt-6-luna"]);
+      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "fable", "gpt-6-luna"]);
       yield* TestClock.adjust("59 seconds");
       assert.deepStrictEqual(yield* offered.list("codex"), original);
       yield* TestClock.adjust("1 second");
-      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "gpt-6-luna"]);
+      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "fable", "gpt-6-luna"]);
       const fresh = yield* Effect.forkChild(offered.list("codex"), { startImmediately: true });
       const models = [model("codex", "gpt-6-sol")];
       yield* Deferred.succeed(updated, models);
       assert.deepStrictEqual(yield* Fiber.join(fresh), models);
-      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "gpt-6-sol"]);
+      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "fable", "gpt-6-sol"]);
       assert.strictEqual(calls, 2);
     }).pipe(Effect.provide(layer));
   });
@@ -176,10 +184,10 @@ describe("CatalogLive", () => {
       const viewer = yield* Effect.forkChild(Effect.flip(offered.list("codex")), { startImmediately: true });
       yield* TestClock.adjust("20 seconds");
       assert.match((yield* Fiber.join(viewer)).message, /timed out/i);
-      assert.deepStrictEqual(yield* aliases, ["opus", "haiku"]);
+      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "fable"]);
       yield* TestClock.adjust("1 minute");
       assert.deepStrictEqual(yield* offered.list("codex"), models);
-      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "gpt-6-luna"]);
+      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "fable", "gpt-6-luna"]);
       assert.strictEqual(calls, 2);
     }).pipe(Effect.provide(layer));
   });
@@ -202,31 +210,20 @@ describe("CatalogLive", () => {
       const viewer = yield* Effect.forkChild(offered.list("codex"), { startImmediately: true });
       yield* offered.invalidate("codex");
       assert.deepStrictEqual(yield* Fiber.join(viewer), models);
-      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "gpt-6-luna"]);
+      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "fable", "gpt-6-luna"]);
       yield* Deferred.succeed(beforeSignIn, [model("codex", "old-account")]);
       yield* TestClock.adjust(0);
       assert.deepStrictEqual(yield* offered.list("codex"), models);
-      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "gpt-6-luna"]);
+      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "fable", "gpt-6-luna"]);
       assert.strictEqual(calls, 2);
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("follows the roster as it's changed and keeps the full offered model list", () => {
-    const { settings, layer } = harnesses(Effect.succeed([model("codex", "gpt-6-sol")]));
+  it.effect("lists every offered model, not only a curated set", () => {
+    const { layer } = harnesses(Effect.succeed([model("codex", "gpt-6-sol")]));
     return Effect.gen(function* () {
-      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "gpt-6-sol"]);
-      settings.current = {
-        ...defaultSettings,
-        roster: withHarnessRoster(defaultSettings.roster, "claude", [
-          { provider: "claude", model: "fable", use: "Architecture" },
-        ]),
-      };
       const catalog = yield* Catalog;
-      assert.deepStrictEqual(yield* catalog.entries, [
-        { alias: "fable", provider: "claude", model: "fable", description: "Architecture", priority: 1 },
-        { alias: "gpt-6-sol", provider: "codex", model: "gpt-6-sol", description: "GPT-6-SOL", priority: 1 },
-      ]);
-      // Every model offered stays known to the quick models, on the roster or not.
+      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "fable", "gpt-6-sol"]);
       assert.deepStrictEqual(
         (yield* catalog.models!).map((each) => each.id),
         ["opus", "haiku", "fable", "gpt-6-sol"],
@@ -245,7 +242,7 @@ describe("CatalogLive", () => {
         ["gpt-6-sol"],
       );
       settings.current = defaultSettings;
-      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "gpt-6-sol"]);
+      assert.deepStrictEqual(yield* aliases, ["opus", "haiku", "fable", "gpt-6-sol"]);
     }).pipe(Effect.provide(layer));
   });
 });

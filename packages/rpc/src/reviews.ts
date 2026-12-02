@@ -116,8 +116,8 @@ export const ReviewRpcs = RpcGroup.make(
     stream: true,
   }),
   /**
-   * Starts a review of `target` for the thread's agents, on `reviewer`, or else a model of the user's
-   * roster on another harness than the thread's lead. Resolves once it runs. Since `RPC_VERSION` 38.
+   * Starts a review of `target` for the thread's agents, on `reviewer`, or else a model on another
+   * harness than the thread's lead. Resolves once it runs. Since `RPC_VERSION` 38.
    */
   Rpc.make("StartReview", {
     payload: { threadId: ThreadId, target: ReviewTarget, reviewer: Schema.optionalKey(ReviewerModel) },

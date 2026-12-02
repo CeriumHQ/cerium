@@ -25,8 +25,10 @@ export interface SpawnTarget {
   readonly provider: ProviderId;
   readonly model: string;
   readonly effort?: ReasoningEffort;
-  /** The roster's speed for it; absent, the harness's own default. */
+  /** The speed chosen for it; absent, the harness's own default. */
   readonly speed?: ModelSpeed;
+  /** Whether the catalog gives this target standing approval to start without asking. */
+  readonly approved?: boolean;
 }
 
 /**
@@ -221,5 +223,6 @@ export const resolveTarget = (
     model: entry.model,
     ...(effort ? { effort } : {}),
     ...(entry.speed ? { speed: entry.speed } : {}),
+    ...(entry.approved === true ? { approved: true } : {}),
   };
 };

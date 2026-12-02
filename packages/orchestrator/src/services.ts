@@ -21,7 +21,7 @@ export class Adapters extends Context.Service<Adapters, ReadonlyMap<ProviderId, 
 }
 
 export interface CatalogEntry {
-  /** The name agents and the user refer to the model by, e.g. `ci-babysitter`. */
+  /** The name agents and the user refer to the model by, usually its id. */
   readonly alias: string;
   readonly provider: ProviderId;
   readonly model: string;
@@ -32,18 +32,20 @@ export interface CatalogEntry {
   readonly description: string;
   /** 1 for the model the user wants first among its harness's, counting down; absent, unranked. */
   readonly priority?: number;
+  /** True only for a model with standing approval to start without asking, such as a test fixture. */
+  readonly approved?: boolean;
 }
 
 /**
- * Models the lead may spawn without asking the user: the user's roster. `entries` waits for the
- * catalog to be known, which the backend learns from the harnesses after it starts serving.
+ * Models the harnesses offer, for leads to pick from. `entries` waits for the catalog to be known,
+ * which the backend learns from the harnesses after it starts serving; team roles alone start without asking.
  */
 export class Catalog extends Context.Service<
   Catalog,
   {
     readonly entries: Effect.Effect<ReadonlyArray<CatalogEntry>>;
     /**
-     * Every model the harnesses offer, on the roster or not, with their efforts, for the effort router
+     * Every model the harnesses offer, with their efforts, for the effort router
      * and the quick models; absent where nothing listed them.
      */
     readonly models?: Effect.Effect<ReadonlyArray<ModelInfo>>;
@@ -54,8 +56,7 @@ export class Catalog extends Context.Service<
 }
 
 /**
- * The models the harnesses offer, on the roster or not, as harness and id: the catalog's entries where
- * it doesn't list them all.
+ * The models the harnesses offer, as harness and id: the catalog's entries where it doesn't list them all.
  */
 export const offeredModels = (catalog: Catalog["Service"]): Effect.Effect<ReadonlyArray<ModelChoice>> =>
   catalog.models === undefined

@@ -403,7 +403,7 @@ export const diagrams = [
   "It costs $5 or $6 to run on CI, which stays plain text.",
 ].join("\n");
 
-/** The fixture's team as the agents panel and the roster's rows read it. */
+/** The fixture's team as the agents panel and its rows read it. */
 export const agentsFixture: ReadonlyArray<AgentSummary> = [
   {
     id: leadId,

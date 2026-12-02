@@ -87,12 +87,10 @@ describe("failoverTarget", () => {
     model("codex", "gpt-6-luna", ["low", "medium", "high"]),
     model("cursor", "composer-2.5"),
   ];
-  const roster = { models: [], edited: [] };
   const installed = () => true;
 
-  it("takes the first roster model from a harness that hasn't run out, keeping the effort", () => {
+  it("takes the first harness model that hasn't run out, keeping the effort", () => {
     const target = failoverTarget(
-      roster,
       offered,
       { provider: "claude", effort: "high" },
       new Set(["claude"]),
@@ -102,26 +100,13 @@ describe("failoverTarget", () => {
   });
 
   it("skips harnesses that ran out or aren't installed, and is none when none is left", () => {
-    const next = failoverTarget(
-      roster,
-      offered,
-      { provider: "claude" },
-      new Set(["claude", "codex"]),
-      installed,
-    );
+    const next = failoverTarget(offered, { provider: "claude" }, new Set(["claude", "codex"]), installed);
     assert.strictEqual(next?.provider, "cursor");
     assert.isUndefined(
-      failoverTarget(
-        roster,
-        offered,
-        { provider: "claude" },
-        new Set(["claude", "codex", "cursor"]),
-        installed,
-      ),
+      failoverTarget(offered, { provider: "claude" }, new Set(["claude", "codex", "cursor"]), installed),
     );
     assert.isUndefined(
       failoverTarget(
-        roster,
         offered,
         { provider: "claude" },
         new Set(["claude"]),

@@ -1,6 +1,6 @@
 import { Effect, Schema, Struct } from "effect";
 
-import { ReasoningEffort, StoredSpeed } from "./capabilities.ts";
+import { ReasoningEffort } from "./capabilities.ts";
 import { LenientArray, withFallback } from "./compat.ts";
 import { ComputerUseSettings, defaultComputerUse } from "./computerUse.ts";
 import { ProviderId } from "./ids.ts";
@@ -85,34 +85,6 @@ export type EffortRouterSettings = typeof EffortRouterSettings.Type;
 
 const defaultEffortRouter: EffortRouterSettings = { enabled: false, children: "router" };
 
-/** A model on the roster, with what a lead should use it for and the speed it runs at. */
-export const RosterModel = Schema.Struct({
-  provider: ProviderId,
-  model: Schema.NonEmptyString,
-  /** In the user's words; absent, Cerium's line for the model or its harness's description (`rosterUse`). */
-  use: Schema.optionalKey(Schema.String),
-  /**
-   * The speed a lead starts it at, where the model offers a choice (`ModelInfo.speeds`); absent, the
-   * harness's own default.
-   */
-  speed: Schema.optionalKey(StoredSpeed),
-});
-export type RosterModel = typeof RosterModel.Type;
-
-/**
- * The roster: the models a lead starts without asking the user, and what it uses each for. A harness
- * the user has changed the roster of is in `edited` and offers the `models` listed for it, in their
- * order, which is the order of priority leads pick by; any other offers Cerium's starting picks
- * (`starterRoster`), so a harness signed in later joins with them.
- */
-export const RosterSettings = Schema.Struct({
-  models: LenientArray(RosterModel),
-  edited: LenientArray(ProviderId),
-});
-export type RosterSettings = typeof RosterSettings.Type;
-
-const defaultRoster: RosterSettings = { models: [], edited: [] };
-
 const defaultPrompts: PromptsSettings = { prompts: [] };
 
 /** What threads and automations do when a harness's limit runs out, unless they say otherwise. */
@@ -146,7 +118,7 @@ export type AssistantSettings = typeof AssistantSettings.Type;
 const defaultAssistants: AssistantSettings = { enabled: false, access: "ask" };
 
 /**
- * The harnesses the user turned off on this machine: they offer no models to leads, the roster, titles
+ * The harnesses the user turned off on this machine: they offer no models to leads, teams, titles
  * or the advisor, and the pickers grey them out, even while installed and signed in.
  */
 export const DisabledProviders = LenientArray(ProviderId);
@@ -160,7 +132,6 @@ const SettingsFields = Schema.Struct({
   titles: TitleSettings,
   discord: DiscordSettings,
   effortRouter: EffortRouterSettings,
-  roster: RosterSettings,
   prompts: PromptsSettings,
   slimThreadsAfter: SlimThreadsAfter,
   assistants: AssistantSettings,
@@ -184,8 +155,6 @@ export const Settings = Schema.Struct({
   discord: DiscordSettings.pipe(Schema.withDecodingDefaultKey(Effect.succeed(defaultDiscord))),
   /** Read as its default from a backend that predates it. */
   effortRouter: EffortRouterSettings.pipe(Schema.withDecodingDefaultKey(Effect.succeed(defaultEffortRouter))),
-  /** Read as its default from a backend that predates it, which has none (`RPC_VERSION` 27). */
-  roster: RosterSettings.pipe(Schema.withDecodingDefaultKey(Effect.succeed(defaultRoster))),
   /** Read as its default from a backend that predates it, which has none (`RPC_VERSION` 37). */
   prompts: PromptsSettings.pipe(Schema.withDecodingDefaultKey(Effect.succeed(defaultPrompts))),
   /** Read as its default from a backend that predates it, which has none (`RPC_VERSION` 38). */
@@ -219,7 +188,6 @@ export const defaultSettings: Settings = {
   titles: defaultTitles,
   discord: defaultDiscord,
   effortRouter: defaultEffortRouter,
-  roster: defaultRoster,
   prompts: defaultPrompts,
   slimThreadsAfter: defaultSlimThreadsAfter,
   assistants: defaultAssistants,

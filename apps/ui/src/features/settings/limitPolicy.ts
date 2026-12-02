@@ -17,7 +17,7 @@ export const limitPolicies: ReadonlyArray<{
   {
     value: "failover",
     label: "Switch",
-    hint: "Go on at once with the next model on your roster from another harness",
+    hint: "Go on at once with the next available model from another harness",
     short: "Move to another harness",
   },
   { value: "off", label: "Stop", hint: "End the turn with the error", short: "End with the error" },

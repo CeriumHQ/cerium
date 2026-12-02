@@ -243,7 +243,7 @@ export const backendLayer = (options: BackendOptions) => {
           Layer.provide(Socket.layerWebSocketConstructorGlobal),
         ),
       ),
-      // With the catalog: the roster in the user's settings, applied to what the harnesses offer.
+      // With the catalog: every model the enabled harnesses offer.
       // With the browser the desktop window hosts for the bus's browser tools, and the user's own
       // desktop for its computer tools.
       Layer.provideMerge(Layer.mergeAll(BusRegistryLive, CatalogLive, BrowserHost.layer, ComputerLive)),

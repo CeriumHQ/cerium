@@ -1,4 +1,4 @@
-import type { ModelInfo, RosterMember, ThreadId } from "@cerium/protocol";
+import type { ModelInfo, ThreadId } from "@cerium/protocol";
 import type { ReviewFinding, ReviewRecord } from "@cerium/rpc";
 import { describe, expect, it } from "@effect/vitest";
 
@@ -15,12 +15,6 @@ import {
 
 const model = (provider: ModelInfo["provider"], id: string, label: string): ModelInfo =>
   ({ provider, id, label }) as ModelInfo;
-
-const member = (provider: ModelInfo["provider"], id: string, label: string): RosterMember => ({
-  model: model(provider, id, label),
-  use: "",
-  priority: 1,
-});
 
 const finding = (overrides: Partial<ReviewFinding> = {}): ReviewFinding => ({
   id: "f1",
@@ -54,14 +48,14 @@ const review = (overrides: Partial<ReviewRecord> = {}): ReviewRecord => ({
 });
 
 describe("reviewer options", () => {
-  const roster = [
-    member("claude", "opus", "Opus"),
-    member("codex", "gpt-6-luna", "GPT-6 Luna"),
-    member("cursor", "composer-2.5", "Composer 2.5"),
+  const offered = [
+    model("claude", "opus", "Opus"),
+    model("codex", "gpt-6-luna", "GPT-6 Luna"),
+    model("cursor", "composer-2.5", "Composer 2.5"),
   ];
 
   it("puts other harnesses first and leaves out those that can't run", () => {
-    const options = reviewerOptions(roster, new Set(["claude", "codex"]), "claude");
+    const options = reviewerOptions(offered, new Set(["claude", "codex"]), "claude");
     expect(options.map((option) => [option.label, option.other])).toEqual([
       ["GPT-6 Luna", true],
       ["Opus", false],

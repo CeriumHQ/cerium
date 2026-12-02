@@ -259,9 +259,9 @@ export const readReview = (
 };
 
 /**
- * The model a review runs on when the user picks none: the first on the roster on another harness
- * than the lead's, so the work is read with other eyes; else another model of the lead's harness;
- * else the lead's own model.
+ * The model a review runs on when the user picks none: the first offered on another harness than
+ * the lead's, so the work is read with other eyes; else another model of the lead's harness; else
+ * the lead's own model.
  */
 export const defaultReviewer = (
   entries: ReadonlyArray<CatalogEntry>,

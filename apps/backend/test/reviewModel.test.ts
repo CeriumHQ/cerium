@@ -107,19 +107,19 @@ describe("readReview", () => {
 });
 
 describe("defaultReviewer", () => {
-  const roster: ReadonlyArray<CatalogEntry> = [
+  const catalog: ReadonlyArray<CatalogEntry> = [
     { alias: "opus", provider: "claude", model: "opus", description: "" },
     { alias: "sonnet", provider: "claude", model: "sonnet", description: "" },
     { alias: "luna", provider: "codex", model: "gpt-6-luna", effort: "high", description: "" },
   ];
 
   it("prefers another harness, then another model, then any", () => {
-    assert.deepStrictEqual(defaultReviewer(roster, { provider: "claude", model: "opus" }), {
+    assert.deepStrictEqual(defaultReviewer(catalog, { provider: "claude", model: "opus" }), {
       provider: "codex",
       model: "gpt-6-luna",
       effort: "high",
     });
-    assert.deepStrictEqual(defaultReviewer(roster.slice(0, 2), { provider: "claude", model: "opus" }), {
+    assert.deepStrictEqual(defaultReviewer(catalog.slice(0, 2), { provider: "claude", model: "opus" }), {
       provider: "claude",
       model: "sonnet",
     });

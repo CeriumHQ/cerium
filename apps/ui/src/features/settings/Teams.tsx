@@ -253,7 +253,7 @@ const quietButton =
 const revealed =
   "opacity-0 group-focus-within/row:opacity-100 group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100 pointer-coarse:opacity-100";
 
-/** One team: its name and Add over a row per role, as Roster draws a harness. */
+/** One team: its name and Add over a row per role. */
 function TeamCard({
   team,
   models,
