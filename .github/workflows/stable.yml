@@ -1,10 +1,10 @@
 name: Stable release
 
-# Once a day, release the newest nightly when anything that ships changed (scripts/release.ts).
+# Twice a week, release the newest nightly when anything that ships changed (scripts/release.ts).
 # Reuse a verified ad hoc candidate if one is ready. Signed releases build on the native runners.
 on:
   schedule:
-    - cron: "17 1 * * *" # 04:17 at UTC+3
+    - cron: "17 1 * * 2,5" # Tuesday & Friday, 04:17 at UTC+3
   workflow_dispatch:
     inputs:
       version:

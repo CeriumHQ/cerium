@@ -264,11 +264,12 @@ function upload(paths: string[], timeout = 240_000) {
   });
 }
 
-function trustedRun(run: Run, path: string, event: string) {
+function trustedRun(run: Run, path: string, events: string | readonly string[]) {
   const id = Number(env("GITHUB_REPOSITORY_ID"));
+  const allowed = typeof events === "string" ? run.event === events : events.includes(run.event);
   return (
     run.path.split("@")[0] === path &&
-    run.event === event &&
+    allowed &&
     run.head_branch === "main" &&
     run.repository.id === id &&
     run.head_repository?.id === id
@@ -316,9 +317,13 @@ function prepare() {
   }
 
   const tags = git("tag", "--points-at", commit(), "--list", "v*-nightly.*").split("\n");
-  const ci = runs("ci.yml", `event=push&head_sha=${commit()}&per_page=20`);
+  const ci = runs("ci.yml", `head_sha=${commit()}&per_page=20`);
   const published = ci.some((run) => {
-    if (!trustedRun(run, ".github/workflows/ci.yml", "push") || run.head_sha !== commit()) return false;
+    if (
+      !trustedRun(run, ".github/workflows/ci.yml", ["schedule", "workflow_dispatch", "push"]) ||
+      run.head_sha !== commit()
+    )
+      return false;
     const tag = tags.find((tag) => {
       const match = /^v\d+\.\d+\.\d+-nightly\.n?(\d+)$/.exec(tag);
       return match !== null && Number(match[1]) === run.run_number;

@@ -206,7 +206,7 @@ describe("job planning", () => {
     });
   });
 
-  it("uses fast CLI targets on PRs unless CLI packaging inputs change, and all targets on push/merge_group", () => {
+  it("skips CLI and desktop packaging on ordinary PRs and pushes unless packaging inputs change", () => {
     const stacked = planJobs({
       event: "pull_request",
       baseRef: "feature-base",
@@ -214,7 +214,7 @@ describe("job planning", () => {
     });
     expect(stacked).toMatchObject({
       tests: { kind: "selected", filters: ["apps/cli/test/"] },
-      cli: true,
+      cli: false,
       cliAll: false,
       packageLinux: false,
       webJob: false,
@@ -225,37 +225,64 @@ describe("job planning", () => {
       baseRef: "main",
       changes: changes("apps/cli/src/cli.ts"),
     });
-    expect(mainPr.cliAll).toBe(false);
+    expect(mainPr).toMatchObject({ cli: false, cliAll: false });
 
     const packagingPr = planJobs({
       event: "pull_request",
       baseRef: "main",
       changes: changes("apps/cli/scripts/package.ts"),
     });
-    expect(packagingPr.cliAll).toBe(true);
+    expect(packagingPr).toMatchObject({ cli: true, cliAll: true });
 
     const push = planJobs({
       event: "push",
       changes: changes("apps/cli/src/cli.ts"),
+      sinceDeployment: changes("apps/cli/src/cli.ts"),
     });
-    expect(push.cliAll).toBe(true);
+    expect(push).toMatchObject({ cli: false, cliAll: false, deploy: "none" });
+
+    const mergeQueue = planJobs({
+      event: "merge_group",
+      changes: changes("apps/cli/src/cli.ts"),
+    });
+    expect(mergeQueue).toMatchObject({ cli: true, cliAll: true });
   });
 
-  it("connects UI changes to the web, CLI and desktop artifacts through build dependencies", () => {
+  it("checks the web build for UI PRs without slow desktop or CLI packaging", () => {
     const plan = planJobs({
       event: "pull_request",
       baseRef: "main",
       changes: changes("apps/ui/src/App.tsx"),
     });
     expect(plan).toMatchObject({
+      lint: true,
       tests: { kind: "selected", filters: ["apps/ui/test/"] },
       webJob: true,
       web: "full",
-      cli: true,
+      cli: false,
       cliAll: false,
-      packageLinux: true,
-      packageWindows: true,
-      packageMacos: true,
+      packageLinux: false,
+      packageWindows: false,
+      packageMacos: false,
+    });
+  });
+
+  it("does not deploy the relay on a UI-only push since nightlies ship the web UI", () => {
+    const plan = planJobs({
+      event: "push",
+      changes: changes("apps/ui/src/App.tsx"),
+      sinceDeployment: changes("apps/ui/src/App.tsx"),
+      publish: true,
+    });
+    expect(plan).toMatchObject({
+      tests: { kind: "selected", filters: ["apps/ui/test/"] },
+      webJob: true,
+      web: "full",
+      cli: false,
+      packageLinux: false,
+      packageWindows: false,
+      packageMacos: false,
+      deploy: "none",
     });
   });
 
@@ -412,26 +439,50 @@ describe("job planning", () => {
     ).toMatchObject({ deploy: "none" });
   });
 
-  it("makes a publishable push a full nightly and forces every app artifact even on a site-only tip", () => {
-    const plan = planJobs({
-      event: "push",
-      changes: changes("apps/site/src/home.ts"),
-      publish: true,
-    });
-    expect(plan).toMatchObject({
-      webJob: true,
-      web: "full",
-      cli: true,
-      cliAll: true,
-      packageLinux: true,
-      packageWindows: true,
-      packageMacos: true,
-      deploy: "nightly",
+  it("skips every job on a scheduled nightly when nothing that ships changed", () => {
+    expect(planJobs({ event: "schedule", publish: false })).toMatchObject({
+      lint: false,
+      lintWorkflows: false,
+      typecheck: false,
+      tests: { kind: "none" },
+      testLinux: false,
+      testWindows: false,
+      testMacos: false,
+      webJob: false,
+      cli: false,
+      packageLinux: false,
+      packageWindows: false,
+      packageMacos: false,
+      deploy: "none",
     });
   });
 
-  it("runs everything for manual dispatch", () => {
-    expect(planJobs({ event: "workflow_dispatch", changes: [] })).toMatchObject({
+  it("builds and publishes every app artifact on a scheduled or dispatched nightly", () => {
+    for (const event of ["schedule", "workflow_dispatch"]) {
+      const plan = planJobs({ event, publish: true });
+      expect(plan).toMatchObject({
+        lint: true,
+        lintWorkflows: true,
+        typecheck: true,
+        tests: { kind: "full" },
+        testLinux: true,
+        testWindows: true,
+        testMacos: true,
+        webJob: true,
+        web: "full",
+        cli: true,
+        cliAll: true,
+        packageLinux: true,
+        packageWindows: true,
+        packageMacos: true,
+        deploy: "nightly",
+      });
+    }
+  });
+
+  it("runs everything without deploying for a check-only manual dispatch", () => {
+    expect(planJobs({ event: "workflow_dispatch", changes: [], publish: false })).toMatchObject({
+      lint: true,
       lintWorkflows: true,
       typecheck: true,
       tests: { kind: "full" },

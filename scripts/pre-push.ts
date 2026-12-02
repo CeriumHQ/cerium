@@ -1,9 +1,10 @@
-// Runs before every `git push`, from .vite-hooks/pre-push, which `bun install` sets up: every check CI
-// runs that this machine can run too, so a push that would turn CI red stops here. That is
-// `bun run verify`, the commit-message check on the commits being pushed, and the workflow linters
-// when the push changes .github. Each runs even when an earlier one fails, so one push reports every
-// problem. CI goes further (tests on the other platform, packaging, publishing), so a pushed commit is
-// still watched there. Verify checks the working tree, which can hold another thread's unfinished work.
+// Runs before every `git push`, from .vite-hooks/pre-push, which `bun install` sets up.
+// Direct pushes to `main` run the full local gate (`bun run verify`, commit-message lint, and
+// workflow linters when `.github/` changed). Pushes to feature/PR branches run the fast gate
+// (commit-message lint, `bun run check`, and workflow linters when `.github/` changed) so branches
+// push in seconds and offload typecheck + 3-OS tests to GitHub Actions. Each check runs even when
+// an earlier one fails, so one push reports every problem. Verify checks the working tree, which
+// can hold another thread's unfinished work.
 //
 // Usage: node scripts/pre-push.ts, with git's pre-push lines on stdin
 // (`<local ref> <local sha> <remote ref> <remote sha>`). Without them it checks origin/main..HEAD.
@@ -16,6 +17,7 @@ export interface Pushed {
   /** The remote's commit before the push; all zeros for a new branch. */
   readonly base: string;
   readonly head: string;
+  readonly remoteRef: string;
 }
 
 const zeros = /^0+$/;
@@ -25,7 +27,13 @@ export const pushedRanges = (input: string): Pushed[] =>
   input
     .split("\n")
     .map((line) => line.trim().split(/\s+/))
-    .flatMap(([, head = "", , base = ""]) => (head === "" || zeros.test(head) ? [] : [{ base, head }]));
+    .flatMap(([, head = "", remoteRef = "", base = ""]) =>
+      head === "" || zeros.test(head) ? [] : [{ base, head, remoteRef }],
+    );
+
+/** Whether any pushed ref targets `main`, which gets the full local verification suite. */
+export const pushesMain = (ranges: readonly Pushed[]): boolean =>
+  ranges.some((range) => range.remoteRef === "refs/heads/main");
 
 /** Whether a push changing these paths needs the workflow linters. */
 export const touchesWorkflows = (paths: readonly string[]): boolean =>
@@ -57,6 +65,13 @@ if (import.meta.main) {
       return false;
     }
   };
+  const mergeBase = (head: string): string | undefined => {
+    try {
+      return git("merge-base", "origin/main", head);
+    } catch {
+      return undefined;
+    }
+  };
   const env = withoutRepository(process.env, git("rev-parse", "--local-env-vars").split(/\r?\n/));
   // `> label` and `< label: passed|failed` bracket each check: Cerium's `push` tool shows them as steps.
   const run = (label: string, command: string, args: readonly string[]): boolean => {
@@ -70,20 +85,28 @@ if (import.meta.main) {
 
   const input = process.stdin.isTTY ? "" : readFileSync(0, "utf8");
   const ranges =
-    input.trim() === "" ? [{ base: git("rev-parse", "origin/main"), head: "HEAD" }] : pushedRanges(input);
+    input.trim() === ""
+      ? [{ base: git("rev-parse", "origin/main"), head: "HEAD", remoteRef: "refs/heads/main" }]
+      : pushedRanges(input);
 
   let passed = true;
   if (ranges.length > 0) {
     let workflows = false;
     for (const { base, head } of ranges) {
+      const diffBase = inHistory(base) ? base : mergeBase(head);
       passed =
-        run("Commit messages", process.execPath, [join(root, "scripts", "check-commits.ts"), base, head]) &&
-        passed;
-      // A new branch has no base to compare with, so its workflows are linted whatever it changed.
-      workflows ||= !inHistory(base) || touchesWorkflows(git("diff", "--name-only", base, head).split("\n"));
+        run("Commit messages", process.execPath, [
+          join(root, "scripts", "check-commits.ts"),
+          diffBase ?? base,
+          head,
+        ]) && passed;
+      workflows ||=
+        diffBase === undefined || touchesWorkflows(git("diff", "--name-only", diffBase, head).split("\n"));
     }
     if (workflows) passed = run("Workflows", "bun run lint:workflows", []) && passed;
-    passed = run("Verify", "bun run verify", []) && passed;
+    passed = pushesMain(ranges)
+      ? run("Verify", "bun run verify", []) && passed
+      : run("Format and lint", "bun run check", []) && passed;
   }
 
   if (!passed) {

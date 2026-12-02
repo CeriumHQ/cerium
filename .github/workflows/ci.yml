@@ -3,7 +3,15 @@ name: CI
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 20 * * *" # 23:17 at UTC+3 — daily nightly build when shipping files changed
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a nightly release when shipping files changed
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -13,8 +21,8 @@ defaults:
     shell: bash
 
 jobs:
-  # Supersede build work only. A deployment already publishing its relay and desktop
-  # release must finish as a unit even if another commit reaches main.
+  # Supersede push verification only. A scheduled or manual nightly build, and any deployment
+  # already publishing its relay and desktop release, must finish as a unit.
   build:
     name: Build and verify
     permissions:
@@ -24,9 +32,11 @@ jobs:
       id-token: write
       attestations: write
     concurrency:
-      group: ${{ github.event_name == 'push' && 'ci-push-main' || format('ci-manual-{0}', github.run_id) }}
-      cancel-in-progress: true
+      group: ${{ github.event_name == 'push' && 'ci-push-main' || 'ci-nightly-main' }}
+      cancel-in-progress: ${{ github.event_name == 'push' }}
     uses: ./.github/workflows/ci-build.yml
+    with:
+      publish: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
     secrets:
       MAC_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
       MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
@@ -36,13 +46,12 @@ jobs:
 
   # A push that changes the relay or site, or follows a run that failed before deploying such a
   # change, deploys them under the same publisher's concurrency group as nightly and stable
-  # deployments, but neither starts nor publishes a release.
+  # deployments, without starting or publishing a release.
   relay-deploy:
     name: Relay and site deployment
     needs: build
     if: >-
-      ${{ github.event_name == 'push' && needs.build.outputs.deploy == 'relay' &&
-      needs.build.outputs.publish != 'true' }}
+      ${{ github.event_name == 'push' && needs.build.outputs.deploy == 'relay' }}
     permissions:
       contents: read
       deployments: write
@@ -78,18 +87,17 @@ jobs:
           cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           github-token: ${{ github.token }}
 
-  # A push to main that changes the app publishes its nightly once everything passed: the relay
-  # first, so it already reads what the new version sends, then the draft release the packages were
-  # uploaded to, with the update files the runners share and the web UI, which installed apps update
-  # from. Runs publish one at a time, oldest first, and one waiting behind another gives way to a
-  # newer one, whose nightly carries its commits. The release plan is made again here, so a run that
-  # finishes after a later push's publishes nothing (scripts/release.ts) and drops its draft.
+  # A scheduled or dispatched nightly that changes the app publishes once everything passed: the
+  # relay first, so it already reads what the new version sends, then the draft release the packages
+  # were uploaded to, with the update files the runners share and the web UI, which installed apps
+  # update from. Runs publish one at a time, oldest first; the release plan is made again here, so a
+  # run that finishes after a later nightly publishes nothing (scripts/release.ts) and drops its draft.
   nightly-deploy:
     name: Nightly deployment
     needs: build
     if: >-
-      ${{ github.event_name == 'push' && (needs.build.outputs.deploy == 'nightly' ||
-      needs.build.outputs.publish == 'true') }}
+      ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish)) &&
+      needs.build.outputs.deploy == 'nightly' }}
     permissions:
       contents: write
       deployments: write

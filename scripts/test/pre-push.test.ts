@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { pushedRanges, withoutRepository } from "../pre-push.ts";
+import { pushedRanges, pushesMain, withoutRepository } from "../pre-push.ts";
 
 const sha = (digit: string) => digit.repeat(40);
 
@@ -12,10 +12,13 @@ describe("pre-push", () => {
       `(delete) ${sha("0")} refs/heads/old ${sha("d")}`,
       "",
     ].join("\n");
-    expect(pushedRanges(input)).toEqual([
-      { base: sha("b"), head: sha("a") },
-      { base: sha("0"), head: sha("c") },
+    const ranges = pushedRanges(input);
+    expect(ranges).toEqual([
+      { base: sha("b"), head: sha("a"), remoteRef: "refs/heads/main" },
+      { base: sha("0"), head: sha("c"), remoteRef: "refs/heads/new" },
     ]);
+    expect(pushesMain(ranges)).toBe(true);
+    expect(pushesMain([ranges[1]!])).toBe(false);
     expect(pushedRanges("")).toEqual([]);
   });
 

@@ -19,6 +19,7 @@ export type TestSelection =
   | { readonly kind: "selected"; readonly filters: readonly string[] };
 
 export interface JobPlan {
+  readonly lint: boolean;
   readonly lintWorkflows: boolean;
   readonly typecheck: boolean;
   readonly tests: TestSelection;
@@ -155,6 +156,7 @@ const desktopWorkspaces = closure("apps/desktop");
 const cliWorkspaces = closure("apps/cli");
 const webWorkspaces = closure("apps/relay");
 const webUiWorkspaces = closure("apps/ui");
+const relayDeployWorkspaces = new Set(["apps/relay", "apps/site", ...workspaceDependencies["apps/relay"]]);
 
 export const workspaceOf = (path: string): string | undefined => {
   const parts = path.split("/");
@@ -271,9 +273,11 @@ interface Scan {
   typecheck: boolean;
   webJob: boolean;
   webFull: boolean;
+  relayDeploy: boolean;
   cli: boolean;
   cliPackaging: boolean;
   desktop: Set<Platform>;
+  desktopPackaging: Set<Platform>;
   crosscutting: boolean;
 }
 
@@ -294,9 +298,11 @@ const emptyScan = (): Scan => ({
   typecheck: false,
   webJob: false,
   webFull: false,
+  relayDeploy: false,
   cli: false,
   cliPackaging: false,
   desktop: new Set(),
+  desktopPackaging: new Set(),
   crosscutting: false,
 });
 
@@ -336,9 +342,13 @@ const rootBuildFile = (path: string): boolean =>
 const addAllArtifacts = (scan: Scan) => {
   scan.webJob = true;
   scan.webFull = true;
+  scan.relayDeploy = true;
   scan.cli = true;
   scan.cliPackaging = true;
-  for (const platform of allPlatforms) scan.desktop.add(platform);
+  for (const platform of allPlatforms) {
+    scan.desktop.add(platform);
+    scan.desktopPackaging.add(platform);
+  }
   scan.crosscutting = true;
 };
 
@@ -355,7 +365,10 @@ const scanPath = (scan: Scan, path: string) => {
   if (path === "LICENSE" || path === "THIRD_PARTY_NOTICES.md") {
     scan.cli = true;
     scan.cliPackaging = true;
-    for (const platform of allPlatforms) scan.desktop.add(platform);
+    for (const platform of allPlatforms) {
+      scan.desktop.add(platform);
+      scan.desktopPackaging.add(platform);
+    }
     scan.crosscutting = true;
     return;
   }
@@ -364,6 +377,7 @@ const scanPath = (scan: Scan, path: string) => {
     scan.cli = true;
     scan.cliPackaging = true;
     scan.webJob = true;
+    scan.relayDeploy = true;
     return;
   }
 
@@ -374,8 +388,10 @@ const scanPath = (scan: Scan, path: string) => {
     else if (path === "scripts/host-release.ts") {
       scan.cli = true;
       scan.cliPackaging = true;
-    } else if (path === "scripts/merge-update-files.ts") scan.desktop.add("linux");
-    else if (!ciOnlyScripts.has(path)) addAllArtifacts(scan);
+    } else if (path === "scripts/merge-update-files.ts") {
+      scan.desktop.add("linux");
+      scan.desktopPackaging.add("linux");
+    } else if (!ciOnlyScripts.has(path)) addAllArtifacts(scan);
     scan.crosscutting = true;
     return;
   }
@@ -398,13 +414,17 @@ const scanPath = (scan: Scan, path: string) => {
     return;
   }
   if (path === ".github/actions/package/action.yml") {
-    for (const platform of allPlatforms) scan.desktop.add(platform);
+    for (const platform of allPlatforms) {
+      scan.desktop.add(platform);
+      scan.desktopPackaging.add(platform);
+    }
     scan.crosscutting = true;
     return;
   }
   if (path === ".github/actions/web/action.yml") {
     scan.webJob = true;
     scan.webFull = true;
+    scan.relayDeploy = true;
     scan.crosscutting = true;
     return;
   }
@@ -414,7 +434,10 @@ const scanPath = (scan: Scan, path: string) => {
 
   let surfaces = 0;
   if (desktopWorkspaces.has(workspace)) {
-    for (const platform of desktopPlatforms(path)) scan.desktop.add(platform);
+    for (const platform of desktopPlatforms(path)) {
+      scan.desktop.add(platform);
+      if (workspace === "apps/desktop") scan.desktopPackaging.add(platform);
+    }
     surfaces += 1;
   }
   if (cliWorkspaces.has(workspace)) {
@@ -433,6 +456,7 @@ const scanPath = (scan: Scan, path: string) => {
     // The web action's narrower mode builds only the website. Every non-site input to the relay
     // bundle, including the Worker itself and the UI it embeds, needs the full relay build.
     if (workspace !== "apps/site") scan.webFull = true;
+    if (relayDeployWorkspaces.has(workspace)) scan.relayDeploy = true;
     surfaces += 1;
   }
   if (webUiWorkspaces.has(workspace)) scan.webFull = true;
@@ -451,7 +475,7 @@ const scanPaths = (changes: readonly FileChange[] | undefined): Scan => {
   return scan;
 };
 
-/** Plans every gate from the event diff and, for publishable pushes, every shipped artifact. */
+/** Plans every gate from the event diff and, for publishable nightlies, every shipped artifact. */
 export const planJobs = ({
   event,
   baseRef,
@@ -459,7 +483,29 @@ export const planJobs = ({
   sinceDeployment,
   publish = false,
 }: PlanInput): JobPlan => {
-  const everything = event === "workflow_dispatch" || event === "workflow_call";
+  const scheduled = event === "schedule";
+  const publishNightly = (scheduled || event === "workflow_dispatch") && publish;
+  if (scheduled && !publishNightly) {
+    return {
+      lint: false,
+      lintWorkflows: false,
+      typecheck: false,
+      tests: noTests,
+      testLinux: false,
+      testWindows: false,
+      testMacos: false,
+      webJob: false,
+      web: "site",
+      cli: false,
+      cliAll: false,
+      packageLinux: false,
+      packageWindows: false,
+      packageMacos: false,
+      deploy: "none",
+    };
+  }
+
+  const everything = publishNightly || event === "workflow_dispatch" || event === "workflow_call";
   const eventScan = everything ? scanPaths(undefined) : scanPaths(changes);
 
   const tests = everything ? fullTests : selectTests(changes);
@@ -469,20 +515,23 @@ export const planJobs = ({
     tests.filters.length > 0 &&
     tests.filters.every((filter) => filter.startsWith("apps/relay/test/"));
   const push = event === "push";
-  const publishNightly = push && publish;
 
   if (publishNightly) addAllArtifacts(eventScan);
   // A push deploys every relay or site change since the last deployment, not just its own: the run
   // that carried a change may have failed or been superseded before deploying it.
-  const relayDeploy = push && !publishNightly && scanPaths(sinceDeployment).webJob;
+  const relayDeploy = push && scanPaths(sinceDeployment).relayDeploy;
 
-  const desktop = eventScan.desktop.size > 0;
-  const packageLinux = desktop && eventScan.desktop.has("linux");
-  const packageWindows = desktop && eventScan.desktop.has("windows");
-  const packageMacos = desktop && eventScan.desktop.has("macos");
+  const packageAllConsumers = everything || event === "merge_group";
+  const desktopTargets = packageAllConsumers ? eventScan.desktop : eventScan.desktopPackaging;
+  const desktop = desktopTargets.size > 0;
+  const packageLinux = desktop && desktopTargets.has("linux");
+  const packageWindows = desktop && desktopTargets.has("windows");
+  const packageMacos = desktop && desktopTargets.has("macos");
+  const cli = packageAllConsumers ? eventScan.cli : eventScan.cliPackaging;
   const stacked = event === "pull_request" && baseRef !== undefined && baseRef !== "" && baseRef !== "main";
 
   return {
+    lint: true,
     lintWorkflows: everything || eventScan.lintWorkflows,
     typecheck: everything || eventScan.typecheck,
     tests,
@@ -491,8 +540,8 @@ export const planJobs = ({
     testMacos: testsRun && !relayOnlyTests && !push && (!stacked || eventScan.crosscutting),
     webJob: everything || eventScan.webJob || relayDeploy,
     web: everything || eventScan.webFull ? "full" : "site",
-    cli: everything || eventScan.cli,
-    cliAll: everything || push || event === "merge_group" || eventScan.cliPackaging,
+    cli: everything || cli,
+    cliAll: everything || event === "merge_group" || eventScan.cliPackaging,
     packageLinux: everything || packageLinux,
     packageWindows: everything || packageWindows,
     packageMacos: everything || packageMacos,
@@ -543,7 +592,7 @@ if (import.meta.main) {
   let changes: FileChange[] | undefined;
   let sinceDeployment: FileChange[] | undefined;
 
-  if (event !== "workflow_dispatch" && event !== "workflow_call") {
+  if (event !== "workflow_dispatch" && event !== "workflow_call" && event !== "schedule") {
     const base = process.env["BASE"];
     changes = validRevision(base) ? diff(`${base}...${head}`) : undefined;
   }
@@ -567,6 +616,7 @@ if (import.meta.main) {
     publish: process.env["RELEASE_PUBLISH"] === "true",
   });
   const encoded: Record<string, string> = {
+    lint: bool(plan.lint),
     lint_workflows: bool(plan.lintWorkflows),
     typecheck: bool(plan.typecheck),
     test_linux: bool(plan.testLinux),

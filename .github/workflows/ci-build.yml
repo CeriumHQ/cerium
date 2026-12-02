@@ -5,6 +5,11 @@ on:
   merge_group:
     types: [checks_requested]
   workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        required: false
+        default: false
     outputs:
       publish:
         value: ${{ jobs.plan.outputs.publish }}
@@ -45,6 +50,7 @@ jobs:
       pull-requests: read
       deployments: read
     outputs:
+      lint: ${{ steps.changes.outputs.lint }}
       lint_workflows: ${{ steps.changes.outputs.lint_workflows }}
       typecheck: ${{ steps.changes.outputs.typecheck }}
       test_linux: ${{ steps.changes.outputs.test_linux }}
@@ -98,14 +104,14 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          RELEASE_PUBLISH: ${{ steps.plan.outputs.publish }}
+          RELEASE_PUBLISH: ${{ inputs.publish && steps.plan.outputs.publish == 'true' }}
           GH_TOKEN: ${{ github.token }}
       # Each package uploads to the nightly's draft as soon as it is built, which nobody but the
       # repository's writers sees until the publish job makes it public; publishing then took a minute
       # and more to fetch every package and upload it again. A rerun starts its draft afresh.
       - id: draft
         name: Start the nightly's draft release
-        if: ${{ github.event_name == 'push' && steps.plan.outputs.publish == 'true' }}
+        if: ${{ inputs.publish && steps.plan.outputs.publish == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -124,6 +130,7 @@ jobs:
   lint:
     name: Lint
     needs: plan
+    if: ${{ needs.plan.outputs.lint == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -324,8 +331,8 @@ jobs:
           attest: ${{ needs.plan.outputs.release != '' }}
           github-token: ${{ github.token }}
           compression: ${{ needs.plan.outputs.release != '' && 'maximum' || 'fast' }}
-          # Only a push's nightly reports crashes; a pull request's packages only check the packaging.
-          sentry-dsn: ${{ github.event_name == 'push' && vars.SENTRY_DSN || '' }}
+          # Only published nightlies report crashes; check-only packages only verify packaging.
+          sentry-dsn: ${{ needs.plan.outputs.release != '' && vars.SENTRY_DSN || '' }}
 
   package-windows:
     name: Package (Windows x64)
@@ -351,8 +358,8 @@ jobs:
           attest: ${{ needs.plan.outputs.release != '' }}
           github-token: ${{ github.token }}
           compression: ${{ needs.plan.outputs.release != '' && 'maximum' || 'fast' }}
-          # Only a push's nightly reports crashes; a pull request's packages only check the packaging.
-          sentry-dsn: ${{ github.event_name == 'push' && vars.SENTRY_DSN || '' }}
+          # Only published nightlies report crashes; check-only packages only verify packaging.
+          sentry-dsn: ${{ needs.plan.outputs.release != '' && vars.SENTRY_DSN || '' }}
 
   package-macos:
     name: Package (macOS Arm64)
@@ -378,13 +385,13 @@ jobs:
           attest: ${{ needs.plan.outputs.release != '' }}
           github-token: ${{ github.token }}
           compression: ${{ needs.plan.outputs.release != '' && 'maximum' || 'fast' }}
-          # Only a push's nightly reports crashes; a pull request's packages only check the packaging.
-          sentry-dsn: ${{ github.event_name == 'push' && vars.SENTRY_DSN || '' }}
-          mac-certificate: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && secrets.MAC_CERTIFICATE || '' }}
-          mac-certificate-password: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
-          apple-api-key: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && secrets.APPLE_API_KEY || '' }}
-          apple-api-key-id: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && secrets.APPLE_API_KEY_ID || '' }}
-          apple-api-issuer: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' && secrets.APPLE_API_ISSUER || '' }}
+          # Only published nightlies report crashes; check-only packages only verify packaging.
+          sentry-dsn: ${{ needs.plan.outputs.release != '' && vars.SENTRY_DSN || '' }}
+          mac-certificate: ${{ needs.plan.outputs.release != '' && secrets.MAC_CERTIFICATE || '' }}
+          mac-certificate-password: ${{ needs.plan.outputs.release != '' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
+          apple-api-key: ${{ needs.plan.outputs.release != '' && secrets.APPLE_API_KEY || '' }}
+          apple-api-key-id: ${{ needs.plan.outputs.release != '' && secrets.APPLE_API_KEY_ID || '' }}
+          apple-api-issuer: ${{ needs.plan.outputs.release != '' && secrets.APPLE_API_ISSUER || '' }}
 
   # A single required status covers the variable package matrices. A skipped or cancelled
   # dependency in the queue must block the merge, including when the plan itself failed.

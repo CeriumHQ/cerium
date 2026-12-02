@@ -2,7 +2,7 @@ name: Prepare stable candidate
 
 on:
   schedule:
-    - cron: "7 0 * * *" # 70 minutes before the stable schedule
+    - cron: "7 0 * * 2,5" # Tuesday & Friday, 70 minutes before the stable schedule
 
 # Ad hoc packages can be reused. The preparation workflow receives only a signing-presence boolean.
 
