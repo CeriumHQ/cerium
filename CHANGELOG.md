@@ -27,6 +27,7 @@ All notable changes to Cerium are recorded here. The format follows
 - Effort router settings now report accurately when a build stores the OpenRouter key in a user-only (`0600`) plain file (unsigned macOS builds and headless hosts) instead of OS keychain encryption, and require explicit confirmation before saving a key unencrypted.
 - Grok Build sessions start again on Grok 1.0.97: its background shell now requires the task output and cancellation tools in Cerium's curated session profile.
 - A successful background push now resumes the agent so it can continue with steps like opening a pull request, without waiting for another user message.
+- Phone and browser pushes no longer turn into banners while Cerium is already visible there; visible devices keep their presence fresh, and the service worker suppresses a push that arrives late.
 
 ## [0.22.0] - 2026-12-01
 

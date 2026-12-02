@@ -124,6 +124,32 @@ const until = (done: () => boolean) =>
 const pings = (socket: FakeSocket | undefined) =>
   socket?.sent.filter((frame) => frame === "ping").length ?? 0;
 
+const presenceFrames = (socket: FakeSocket | undefined) =>
+  socket?.sent.filter((frame) => frame.includes(`"_tag":"Presence"`)).length ?? 0;
+
+describe("presence", () => {
+  it.effect("keeps telling the relay while its window shows", () =>
+    Effect.gen(function* () {
+      const { layer, sockets } = phone();
+      yield* Effect.gen(function* () {
+        const account = yield* Account;
+        yield* until(() => sockets[0]?.readyState === 1);
+        yield* account.reportPresence({ visible: true });
+        yield* until(() => presenceFrames(sockets[0]) === 1);
+        yield* TestClock.adjust("29 seconds");
+        assert.strictEqual(presenceFrames(sockets[0]), 1);
+        yield* TestClock.adjust("1 second");
+        yield* until(() => presenceFrames(sockets[0]) === 2);
+
+        yield* account.reportPresence({ visible: false });
+        yield* until(() => presenceFrames(sockets[0]) === 3);
+        yield* TestClock.adjust("30 seconds");
+        assert.strictEqual(presenceFrames(sockets[0]), 3);
+      }).pipe(Effect.provide(layer));
+    }),
+  );
+});
+
 describe("a wake check", () => {
   it.effect("keeps a line that answers late after a glance away", () =>
     Effect.gen(function* () {
