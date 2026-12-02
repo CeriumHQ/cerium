@@ -24,7 +24,8 @@ import { effortLabel, speedLabel, useModels } from "../composer/models.ts";
 import { harnessName } from "./Harnesses.tsx";
 import type { HarnessIndicator } from "../threads/Sidebar.tsx";
 import { readyProviders } from "./ModelGroups.tsx";
-import { RefreshAction, SettingsCard, SettingsPage } from "./parts.tsx";
+import { RefreshAction, SettingsCard, SettingsList, SettingsNote, SettingsPage } from "./parts.tsx";
+import { OnLimitRow } from "./General.tsx";
 import { tokenLabel, tokensOf } from "./spendModel.ts";
 import {
   evenLeft,
@@ -51,8 +52,8 @@ function useNow() {
   return now;
 }
 
-/** What's left of each subscription's limits. */
-export function LimitsSettings({
+/** Subscription limits body + limit policy, rendered inside Usage → Limits. */
+export function LimitsBody({
   harnesses,
   onOpenHarnesses,
 }: {
@@ -60,42 +61,32 @@ export function LimitsSettings({
   onOpenHarnesses?: () => void;
 }) {
   const result = useAtomValue(usageAtom);
-  const refresh = useAtomRefresh(usageAtom);
   const driven = useAtomValue(machineAtom);
   const now = useNow();
 
-  // The backend reads the harnesses again after their turns and every few minutes, and sends each
-  // change; Refresh subscribes again, which reads them now.
   const snapshot = AsyncResult.getOrElse(result, (): UsageSnapshot | undefined => undefined);
   const checkingHarnesses = harnesses.every((harness) => harness.state === "unsupported");
   const ready = readyProviders(harnesses);
-  const checking = snapshot === undefined ? result.waiting : snapshot.checking;
-  // While the first read runs, the page waits for it rather than saying there's nothing to show.
   const usage =
     checkingHarnesses || snapshot === undefined || (snapshot.usage.length === 0 && snapshot.checking)
       ? undefined
       : snapshot.usage.filter((each) => ready.has(each.provider));
-  const checkedAt = usage
-    ?.flatMap((each) => (each._tag === "Subscribed" ? [each.checkedAt] : []))
-    .reduce((latest, at) => Math.max(latest, at), 0);
   const paced = usage?.some(
     (each) => each._tag === "Subscribed" && each.meters.some((meter) => paceOf(meter, now) !== undefined),
   );
 
   return (
-    <SettingsPage
-      perMachine
-      title="Limits"
-      description="As each harness reports them. API keys have none."
-      action={<RefreshAction updatedAt={checkedAt} checking={checking} onRefresh={refresh} />}
-    >
-      <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-4">
+      <SettingsList>
+        <OnLimitRow />
+      </SettingsList>
+      <div id="usage-limits" data-setting="usage-limits" className="flex flex-col gap-2.5">
         {AsyncResult.isFailure(result) && snapshot === undefined ? (
-          <SettingsCard className="px-4 py-3.5 text-body text-error-text">
+          <SettingsNote tone="error">
             {driven
               ? `Couldn't read the usage on ${driven.name}. It may need a newer Cerium.`
               : "Couldn't read the usage. Try again in a moment."}
-          </SettingsCard>
+          </SettingsNote>
         ) : usage === undefined ? (
           <LoadingCard />
         ) : usage.length === 0 ? (
@@ -110,6 +101,40 @@ export function LimitsSettings({
           </p>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/** Refresh control for the Limits tab, wired into Usage's page header. */
+export function LimitsRefresh({ harnesses }: { harnesses: ReadonlyArray<HarnessIndicator> }) {
+  const result = useAtomValue(usageAtom);
+  const refresh = useAtomRefresh(usageAtom);
+  const snapshot = AsyncResult.getOrElse(result, (): UsageSnapshot | undefined => undefined);
+  const ready = readyProviders(harnesses);
+  const checking = snapshot === undefined ? result.waiting : snapshot.checking;
+  const usage = snapshot?.usage.filter((each) => ready.has(each.provider));
+  const checkedAt = usage
+    ?.flatMap((each) => (each._tag === "Subscribed" ? [each.checkedAt] : []))
+    .reduce((latest, at) => Math.max(latest, at), 0);
+  return <RefreshAction updatedAt={checkedAt} checking={checking} onRefresh={refresh} />;
+}
+
+/** What's left of each subscription's limits. */
+export function LimitsSettings({
+  harnesses,
+  onOpenHarnesses,
+}: {
+  harnesses: ReadonlyArray<HarnessIndicator>;
+  onOpenHarnesses?: () => void;
+}) {
+  return (
+    <SettingsPage
+      perMachine
+      title="Limits"
+      description="As each harness reports them. API keys have none."
+      action={<LimitsRefresh harnesses={harnesses} />}
+    >
+      <LimitsBody harnesses={harnesses} {...(onOpenHarnesses ? { onOpenHarnesses } : {})} />
     </SettingsPage>
   );
 }

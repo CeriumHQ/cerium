@@ -186,13 +186,13 @@ function SourceTag({ id, from }: { id: string; from: ScriptSource | undefined })
 }
 
 /** The one project's commands: what each is now, and what the user wants it to be. */
-function ProjectScriptFields({
+export function ProjectScriptFields({
   project,
   onSaved,
 }: {
   project: string;
   /** The saved projects, which a first save adds the folder to. */
-  onSaved: () => void;
+  onSaved?: () => void;
 }) {
   const resolved = useAtomValue(projectScriptsAtom(project));
   const refreshResolved = useAtomRefresh(projectScriptsAtom(project));
@@ -255,7 +255,7 @@ function ProjectScriptFields({
           text: to === "machine" ? "Saved on this machine." : "Written to .cerium.toml.",
         });
         refreshResolved();
-        onSaved();
+        onSaved?.();
       },
       (failure: unknown) => {
         setBusy(undefined);

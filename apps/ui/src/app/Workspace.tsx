@@ -78,7 +78,8 @@ export function Workspace() {
     openSettings,
     place,
     settingsCategory,
-    setSettingsCategory,
+    settingsJump,
+    selectSettings,
     settingsPane,
     setSettingsPane,
   } = places;
@@ -399,7 +400,7 @@ export function Workspace() {
           actions: projectActions,
           onAction: toggleAction,
           onMenuOpen: refreshProjectScripts,
-          onEditActions: () => openSettings("sourceControl"),
+          onEditActions: () => openSettings("projects", { tab: "scripts" }),
         };
   // The compact thread bar's context line and the Thread sheet's Workspace row: the open work
   // thread's workspace, kept fresh by the subtitle since no titlebar shows it.
@@ -518,7 +519,7 @@ export function Workspace() {
           }}
           harnesses={indicators}
           threads={summaries}
-          onOpenLimits={() => openSettings("limits")}
+          onOpenLimits={() => openSettings("usage", { tab: "limits" })}
           hidden={[
             ...(githubOk ? [] : (["github"] as const)),
             ...(automationsOk ? [] : (["automations"] as const)),
@@ -583,10 +584,7 @@ export function Workspace() {
         nav: (
           <SettingsNav
             category={settingsCategory}
-            onSelect={(category) => {
-              setSettingsCategory(category);
-              setSettingsPane("page");
-            }}
+            onSelect={selectSettings}
             active={settingsOpen}
             compact={compact}
           />
@@ -594,9 +592,11 @@ export function Workspace() {
         page: (
           <SettingsView
             category={settingsCategory}
+            jump={settingsJump.jump}
+            jumpSeq={settingsJump.seq}
             active={settingsOpen && (!compact || settingsPane === "page")}
             harnesses={indicators}
-            onOpen={setSettingsCategory}
+            onOpen={selectSettings}
             project={scriptsProject ?? newProject}
           />
         ),

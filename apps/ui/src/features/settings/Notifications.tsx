@@ -17,9 +17,11 @@ import {
   turnOffPush,
   turnOnPush,
 } from "../../web/push.ts";
+import { buttonClass } from "../../components/ui/Button.tsx";
 import {
   SettingsCard,
   SettingsList,
+  SettingsNote,
   SettingsPage,
   SettingsRow,
   SettingsSection,
@@ -88,7 +90,7 @@ export function NotificationSettings() {
           {support === "install" ? (
             <InstallSteps />
           ) : (
-            <Note>This browser can't show notifications from Cerium.</Note>
+            <SettingsNote>This browser can't show notifications from Cerium.</SettingsNote>
           )}
         </SettingsSection>
       )}
@@ -176,8 +178,8 @@ function PushSettings({ noun }: { noun: string }) {
       .catch((cause: unknown) => setError(messageOf(cause)));
   };
 
-  if (key === undefined) return <Note>Checking…</Note>;
-  if (key === null) return <Note>Cerium's cloud can't send notifications yet.</Note>;
+  if (key === undefined) return <SettingsNote>Checking…</SettingsNote>;
+  if (key === null) return <SettingsNote>Cerium's cloud can't send notifications yet.</SettingsNote>;
 
   return (
     <>
@@ -197,7 +199,7 @@ function PushSettings({ noun }: { noun: string }) {
             <button
               type="button"
               onClick={sendTest}
-              className="mt-1 w-fit rounded-md px-2 py-1 -ml-2 text-meta text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-primary max-md:text-[14px]"
+              className={`${buttonClass({ tone: "quiet", size: "sm" })} mt-1 -ml-2 w-fit`}
             >
               {testSent ? "Sent" : "Send a test"}
             </button>
@@ -213,6 +215,7 @@ function PushSettings({ noun }: { noun: string }) {
       </SettingsCard>
       {shown === undefined ? null : (
         <SettingsSection
+          id="notify-when"
           title="Notify me when"
           description="Never for a thread you have open on any of your devices, or while Cerium is open here."
         >
@@ -254,11 +257,7 @@ function DesktopNotificationSettings() {
       description="Shown while you're away from Cerium's window, and never for the thread you have open."
       action={
         on ? (
-          <button
-            type="button"
-            onClick={sendTest}
-            className="rounded-md px-2 py-1 text-meta text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-primary"
-          >
+          <button type="button" onClick={sendTest} className={buttonClass({ tone: "quiet", size: "sm" })}>
             {testSent ? "Sent" : "Send a test"}
           </button>
         ) : null
@@ -266,6 +265,7 @@ function DesktopNotificationSettings() {
     >
       <SettingsList>
         <SettingsRow
+          id="show-notifications"
           label="Show notifications"
           control={(labelledBy) => (
             <SettingsSwitch
@@ -276,33 +276,22 @@ function DesktopNotificationSettings() {
           )}
         />
         {on ? (
-          <>
-            <SettingsRow
-              label="Notification sound"
-              control={(labelledBy) => (
-                <SettingsSwitch
-                  checked={sound === "on"}
-                  onCheckedChange={(next) => setSound(next ? "on" : "off")}
-                  labelledBy={labelledBy}
-                />
-              )}
-            />
-            <SettingsRow
-              label={onMac() ? "Count on the Dock icon" : "Count on the taskbar"}
-              hint="Threads that notified since you last opened them."
-              control={(labelledBy) => (
-                <SettingsSwitch
-                  checked={badge === "on"}
-                  onCheckedChange={(next) => setBadge(next ? "on" : "off")}
-                  labelledBy={labelledBy}
-                />
-              )}
-            />
-          </>
+          <SettingsRow
+            id="notification-badge"
+            label={onMac() ? "Count on the Dock icon" : "Count on the taskbar"}
+            hint="Threads that notified since you last opened them."
+            control={(labelledBy) => (
+              <SettingsSwitch
+                checked={badge === "on"}
+                onCheckedChange={(next) => setBadge(next ? "on" : "off")}
+                labelledBy={labelledBy}
+              />
+            )}
+          />
         ) : null}
       </SettingsList>
       {on ? (
-        <SettingsSection title="Notify me when">
+        <SettingsSection id="notify-when" title="Notify me when">
           <SettingsList>
             {NOTIFICATION_KINDS.map((kind) => (
               <KindRow
@@ -320,9 +309,24 @@ function DesktopNotificationSettings() {
           </SettingsList>
         </SettingsSection>
       ) : null}
-      <SettingsSection title="Sounds">
+      <SettingsSection id="sounds" title="Sounds">
         <SettingsList>
+          {on ? (
+            <SettingsRow
+              id="notification-sound"
+              label="Notification sound"
+              hint="Plays the system alert sound with desktop notifications."
+              control={(labelledBy) => (
+                <SettingsSwitch
+                  checked={sound === "on"}
+                  onCheckedChange={(next) => setSound(next ? "on" : "off")}
+                  labelledBy={labelledBy}
+                />
+              )}
+            />
+          ) : null}
           <SettingsRow
+            id="cue-sounds"
             label="Cerium's own sounds"
             hint="Short and quiet, and heard while Cerium is in front of you too."
             control={(labelledBy) => (
@@ -343,7 +347,7 @@ function DesktopNotificationSettings() {
                       type="button"
                       onClick={() => previewCue(cue)}
                       aria-label={`Play the sound for ${cueText[cue].toLowerCase()}`}
-                      className="flex items-center gap-1.5 rounded-md px-2 py-1 text-meta text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-primary"
+                      className={buttonClass({ tone: "quiet", size: "sm" })}
                     >
                       <Play size={12} strokeWidth={1.75} aria-hidden />
                       Play
@@ -415,14 +419,6 @@ function InstallSteps() {
           </li>
         ))}
       </ol>
-    </SettingsCard>
-  );
-}
-
-function Note({ children }: { children: ReactNode }) {
-  return (
-    <SettingsCard className="px-4 py-5 text-body leading-relaxed text-fg-tertiary max-md:text-[15px]">
-      {children}
     </SettingsCard>
   );
 }

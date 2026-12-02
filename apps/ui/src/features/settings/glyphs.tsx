@@ -48,9 +48,16 @@ export const settingsGlyphs: Record<
   | "account"
   | "notifications"
   | "appearance"
-  | "agents"
+  | "input"
+  | "threads"
+  | "capabilities"
+  | "teams"
   | "prompts"
   | "harnesses"
+  | "projects"
+  | "usage"
+  | "integrations"
+  | "agents"
   | "mcp"
   | "skills"
   | "instructions"
@@ -60,8 +67,6 @@ export const settingsGlyphs: Record<
   | "keyboard"
   | "dictation"
   | "updates"
-  | "threads"
-  | "teams"
   | "advisor"
   | "router"
   | "devices"
@@ -164,7 +169,40 @@ export const settingsGlyphs: Record<
   keyboard: glyph(
     <>
       <rect x="2.5" y="6" width="19" height="12" rx="2.5" />
-      <path d="M6.5 10h.01M10.5 10h.01M14.5 10h.01M17.5 10h.01M7.5 14.5h9" />
+      <path d="M6.5 10h.01M10.5 10h.01M14.5 10h.01M7.5 14.5h9" />
+      <path d={facet(17.5, 10, 1.8)} className="fill-accent stroke-none" />
+    </>,
+  ),
+  input: glyph(
+    <>
+      <rect x="2.5" y="6" width="19" height="12" rx="2.5" />
+      <path d="M6.5 10h.01M10.5 10h.01M14.5 10h.01M7.5 14.5h9" />
+      <path d={facet(17.5, 10, 1.8)} className="fill-accent stroke-none" />
+    </>,
+  ),
+  capabilities: glyph(
+    <>
+      <path d="M12 3.5 14 9l5.5 2L14 13l-2 5.5L10 13l-5.5-2L10 9Z" />
+      <path d={facet(18.5, 18.5, 2.2)} className="fill-accent stroke-none" />
+    </>,
+  ),
+  projects: glyph(
+    <>
+      <path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z" />
+      <path d={facet(12, 13.5, 2.5)} className="fill-accent stroke-none" />
+    </>,
+  ),
+  usage: glyph(
+    <>
+      <path d="M6 18A8.5 8.5 0 1 1 18 18" />
+      <path d="M12 12l3.5-3.5" />
+      <path d={facet(12, 12, 2)} className="fill-accent stroke-none" />
+    </>,
+  ),
+  integrations: glyph(
+    <>
+      <path d="M9 3.5v4M15 3.5v4M6.5 7.5h11v3a5.5 5.5 0 0 1-11 0ZM12 16v4.5" />
+      <path d={facet(12, 11, 2)} className="fill-accent stroke-none" />
     </>,
   ),
   dictation: glyph(

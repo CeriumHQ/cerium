@@ -130,13 +130,13 @@ function HubSettings({ kind, harnesses, onOpen }: HubPageProps & { kind: Kind | 
 }
 
 /** Reads every harness's config again, for a change made outside Cerium. */
-function RefreshHub({ project }: { project: string }) {
+export function RefreshHub({ project }: { project: string }) {
   const refresh = useAtomRefresh(hubAtom(project));
   return <IconButton icon={RefreshCw} label="Read again" onClick={refresh} />;
 }
 
 /** The search and harness filter, and the list under its places. */
-function HubBody({
+export function HubBody({
   project,
   kind,
   harnesses: indicators,

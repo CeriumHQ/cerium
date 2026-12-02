@@ -14,14 +14,7 @@ import { ConfirmDialog } from "../../components/ui/ConfirmDialog.tsx";
 import { SelectItem, SelectPopup, SelectRoot, SelectTrigger } from "../../components/ui/Select.tsx";
 import { accessLabel } from "../agents/model.ts";
 import { copyText } from "../transcript/menus.ts";
-import {
-  SettingsList,
-  SettingsNote,
-  SettingsPage,
-  SettingsRow,
-  SettingsSection,
-  SettingsSwitch,
-} from "./parts.tsx";
+import { SettingsList, SettingsNote, SettingsRow, SettingsSection, SettingsSwitch } from "./parts.tsx";
 import { RowButton } from "./ToolRow.tsx";
 import { useSetting } from "./useSetting.ts";
 
@@ -44,7 +37,7 @@ const messageOf = (error: unknown) =>
 const when = (at: number) =>
   new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
-export function AssistantSettings({ onOpen }: { onOpen?: () => void }) {
+export function ExternalMcpSection({ onOpenAccount }: { onOpenAccount?: () => void }) {
   const result = useAtomValue(accountAtom);
   const account = AsyncResult.isSuccess(result) ? result.value : undefined;
   const machine = useAtomValue(machineAtom);
@@ -52,21 +45,26 @@ export function AssistantSettings({ onOpen }: { onOpen?: () => void }) {
     machine === undefined || account?._tag !== "SignedIn"
       ? undefined
       : account.devices.find((device) => device.id === machine.id);
+  const machineReady =
+    account?._tag === "SignedIn" &&
+    !(driven !== undefined && (driven.rpcVersion ?? 0) < ASSISTANTS_RPC_VERSION) &&
+    !(WEB && machine === undefined);
 
   return (
-    <SettingsPage
-      title="Remote MCP"
-      description="Manage your threads from any MCP client: Claude, ChatGPT, Grok, your editor or your own scripts. Start threads, check on them and message their agents from wherever you are, while they run on your computer."
+    <SettingsSection
+      id="external-mcp"
+      title="External MCP"
+      description="Let external MCP clients — Claude, ChatGPT, Grok, your editor, or scripts — start and manage threads on your computer."
     >
       {account === undefined ? (
         <SettingsNote>Checking…</SettingsNote>
       ) : account._tag !== "SignedIn" ? (
         <SettingsNote>
-          The remote MCP server reaches your computers through your Cerium account. Sign in first.{" "}
-          {onOpen ? (
+          External MCP reaches your computers through your Cerium account. Sign in first.{" "}
+          {onOpenAccount ? (
             <button
               type="button"
-              onClick={onOpen}
+              onClick={onOpenAccount}
               className="text-fg-secondary underline-offset-2 hover:underline"
             >
               Sign in
@@ -74,34 +72,28 @@ export function AssistantSettings({ onOpen }: { onOpen?: () => void }) {
           ) : null}
         </SettingsNote>
       ) : (
-        <>
+        <div className="flex flex-col gap-3">
           {driven !== undefined && (driven.rpcVersion ?? 0) < ASSISTANTS_RPC_VERSION ? (
             <SettingsNote>Update Cerium on {driven.name} to manage its threads over MCP.</SettingsNote>
           ) : WEB && machine === undefined ? (
-            // A browser runs no threads: remote MCP is allowed on each computer, from its own settings.
-            <SettingsNote>Connect to a computer to allow remote MCP on it.</SettingsNote>
-          ) : (
-            <SettingsSection title={machine === undefined ? "This computer" : machine.name}>
-              <SettingsList>
-                <AssistantRows />
-              </SettingsList>
-            </SettingsSection>
-          )}
-          <ConnectedSection />
-        </>
+            <SettingsNote>Connect to a computer to allow external MCP on it.</SettingsNote>
+          ) : null}
+          <ConnectedBlock showMachineRows={machineReady} machineName={machine?.name} />
+        </div>
       )}
-    </SettingsPage>
+    </SettingsSection>
   );
 }
 
 /** Whether the driven computer takes assistants' calls, and what access their threads start with. */
-function AssistantRows() {
+function AssistantRows({ machineName }: { machineName?: string | undefined }) {
   const { value, saved, save, error } = useSetting("assistants", defaultSettings.assistants);
   const [confirmEnable, setConfirmEnable] = useState(false);
   return (
     <>
       <SettingsRow
-        label="Allow remote MCP"
+        id="remote-mcp-enabled"
+        label={machineName ? `Allow external MCP on ${machineName}` : "Allow external MCP"}
         hint="Connected apps can start threads in your projects and message their agents while Cerium runs here."
         error={error}
         control={(labelledBy) => (
@@ -118,9 +110,10 @@ function AssistantRows() {
       />
       {value.enabled ? (
         <SettingsRow
+          id="remote-mcp-access"
           label="Access"
           hint="What the agents of threads started over MCP may do without asking you."
-          className="pr-2.5"
+          inset
           control={() => (
             <SelectRoot
               value={value.access}
@@ -144,68 +137,78 @@ function AssistantRows() {
       <ConfirmDialog
         open={confirmEnable}
         onOpenChange={setConfirmEnable}
-        title="Allow remote MCP on this computer?"
+        title="Allow external MCP on this computer?"
         description="Any MCP app connected to your Cerium account will be able to list saved projects on this computer, start threads at the chosen access level, and message agents in active threads. You remain responsible for actions triggered by connected apps."
-        confirmLabel="Allow remote MCP"
+        confirmLabel="Allow external MCP"
         onConfirm={() => save({ ...value, enabled: true })}
       />
     </>
   );
 }
 
-/** The address to add an assistant at, and the ones the account has connected. */
-function ConnectedSection() {
+/** The machine rows + server address in one card, and connected apps below when present. */
+function ConnectedBlock({
+  showMachineRows,
+  machineName,
+}: {
+  showMachineRows: boolean;
+  machineName?: string | undefined;
+}) {
   const result = useAtomValue(assistantsAtom);
   const refresh = useAtomRefresh(assistantsAtom);
   const [copied, setCopied] = useState(false);
 
-  if (AsyncResult.isFailure(result))
-    return (
-      <SettingsNote tone="error">
-        Couldn't reach Cerium's cloud for your connected apps.{" "}
-        <button type="button" onClick={refresh} className="underline-offset-2 hover:underline">
-          Try again
-        </button>
-      </SettingsNote>
-    );
-  if (!AsyncResult.isSuccess(result)) return <SettingsNote>Checking…</SettingsNote>;
-  const { url, assistants } = result.value;
+  const cloudFailed = AsyncResult.isFailure(result);
+  const cloudReady = AsyncResult.isSuccess(result);
+  const url = cloudReady ? result.value.url : undefined;
+  const assistants = cloudReady ? result.value.assistants : [];
 
   return (
     <>
-      <SettingsSection
-        title="Server address"
-        description="Add it as a remote MCP server (a custom connector) in any MCP client, then sign in to Cerium when it asks."
-      >
+      {showMachineRows || url !== undefined ? (
         <SettingsList>
-          <div className="flex min-h-11 items-center gap-3 px-4 py-2">
-            <code className="min-w-0 flex-1 truncate font-mono text-meta text-fg-primary">{url}</code>
-            <Button
-              aria-label="Copy the address"
-              onClick={() => {
-                copyText(url);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              }}
-              className={buttonClass({ size: "sm" })}
-            >
-              {copied ? <Check size={13} strokeWidth={1.75} /> : <Copy size={13} strokeWidth={1.75} />}
-              {copied ? "Copied" : "Copy"}
-            </Button>
-          </div>
+          {showMachineRows ? <AssistantRows machineName={machineName} /> : null}
+          {url !== undefined ? (
+            <SettingsRow
+              id="remote-mcp-address"
+              label="Server address"
+              hint={<code className="block truncate font-mono text-caption text-fg-tertiary">{url}</code>}
+              control={() => (
+                <Button
+                  aria-label="Copy the address"
+                  onClick={() => {
+                    copyText(url);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  }}
+                  className={buttonClass({ size: "sm" })}
+                >
+                  {copied ? <Check size={13} strokeWidth={1.75} /> : <Copy size={13} strokeWidth={1.75} />}
+                  {copied ? "Copied" : "Copy"}
+                </Button>
+              )}
+            />
+          ) : null}
         </SettingsList>
-      </SettingsSection>
-      <SettingsSection title="Connected apps">
-        {assistants.length === 0 ? (
-          <SettingsNote>No app is connected to your account.</SettingsNote>
-        ) : (
-          <SettingsList>
-            {assistants.map((assistant) => (
-              <AssistantRow key={assistant.id} assistant={assistant} onGone={refresh} />
-            ))}
-          </SettingsList>
-        )}
-      </SettingsSection>
+      ) : null}
+      {cloudFailed ? (
+        <SettingsNote tone="error">
+          Couldn't reach Cerium's cloud for your connected apps.{" "}
+          <button type="button" onClick={refresh} className="underline-offset-2 hover:underline">
+            Try again
+          </button>
+        </SettingsNote>
+      ) : !cloudReady ? (
+        <SettingsNote>Checking connected apps…</SettingsNote>
+      ) : assistants.length > 0 ? (
+        <SettingsList>
+          {assistants.map((assistant) => (
+            <AssistantRow key={assistant.id} assistant={assistant} onGone={refresh} />
+          ))}
+        </SettingsList>
+      ) : (
+        <p className="px-1 text-meta text-fg-tertiary">No external MCP apps connected to your account yet.</p>
+      )}
     </>
   );
 }

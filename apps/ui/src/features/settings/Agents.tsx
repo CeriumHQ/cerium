@@ -40,7 +40,6 @@ import {
   workplaceAtom,
 } from "./preferences.ts";
 import { TitleRows } from "./Titles.tsx";
-import { AdvisorRows } from "./Advisor.tsx";
 
 const accessIcon: Record<AccessMode, LucideIcon> = {
   readOnly: Eye,
@@ -56,7 +55,7 @@ const workplaces = {
 } as const;
 
 /** The models the harnesses offer, and the one new threads start with, as the composer picks it. */
-function useLeadModel(harnesses: ReadonlyArray<HarnessIndicator>) {
+export function useLeadModel(harnesses: ReadonlyArray<HarnessIndicator>) {
   const [modelId, setModelId] = useAtom(modelAtom);
   const models = useModels();
   return { models, model: pickModel(models, modelId, readyProviders(harnesses)), setModelId };
@@ -64,7 +63,7 @@ function useLeadModel(harnesses: ReadonlyArray<HarnessIndicator>) {
 
 /**
  * What every new thread starts with, each changed for one thread in its composer: the model, its
- * effort, the access agents have, where a work thread runs, and its name.
+ * effort, the access agents have, where a work thread runs, its name, and inbox auto-archiving.
  */
 export function ThreadSettings({
   harnesses,
@@ -94,15 +93,16 @@ export function ThreadSettings({
   return (
     <SettingsPage
       perMachine
-      title="New threads"
-      description="What every thread starts with. The message box changes any of it for one thread."
+      title="Threads"
+      description="Defaults for new threads and your inbox. The message box overrides model, effort, and access for a single thread."
     >
-      <SettingsSection title="Model">
+      <SettingsSection id="models" title="Models">
         <SettingsList>
           <SettingsRow
+            id="work-model"
             label="Work default"
             hint={model?.description ?? "Used for new work threads and automations."}
-            className="pr-2.5"
+            inset
             control={() => (
               <ModelSelect
                 ariaLabel="Work default model"
@@ -120,13 +120,14 @@ export function ThreadSettings({
             )}
           />
           <SettingsRow
+            id="chat-model"
             label="Chat default"
             hint={
               chatModelId
                 ? (chatModel?.description ?? "Used for new chats without changing your work default.")
                 : "Follows your work model with its own effort and speed until changed."
             }
-            className="pr-2.5"
+            inset
             control={() => (
               <div className="flex items-center gap-1.5">
                 {chatModelId ? (
@@ -156,12 +157,13 @@ export function ThreadSettings({
         </SettingsList>
       </SettingsSection>
 
-      <SettingsSection title="Workspace">
+      <SettingsSection id="behavior" title="Behavior">
         <SettingsList>
           <SettingsRow
+            id="access"
             label="Access"
             hint={`${accessOption?.description ?? ""}. Chats are always read only.`}
-            className="pr-2.5"
+            inset
             control={() => (
               <SelectRoot value={access} onValueChange={(next) => next !== null && setAccess(next)}>
                 <SelectTrigger label="Access">
@@ -183,9 +185,10 @@ export function ThreadSettings({
             )}
           />
           <SettingsRow
+            id="workplace"
             label="Where work threads run"
             hint={`In a git project: ${workplaces[workplace].description.toLowerCase()}`}
-            className="pr-2.5"
+            inset
             control={() => (
               <SelectRoot value={workplace} onValueChange={(next) => next !== null && setWorkplace(next)}>
                 <SelectTrigger label="Where new work threads run">
@@ -206,16 +209,7 @@ export function ThreadSettings({
               </SelectRoot>
             )}
           />
-        </SettingsList>
-      </SettingsSection>
-
-      <SettingsSection title="Titles">
-        <SettingsList>
           <TitleRows models={models} harnesses={harnesses} />
-        </SettingsList>
-      </SettingsSection>
-      <SettingsSection title="Inbox">
-        <SettingsList>
           <InboxCapRow />
         </SettingsList>
       </SettingsSection>
@@ -229,13 +223,14 @@ function InboxCapRow() {
   const [cap, setCap] = useAtom(inboxCapAtom);
   return (
     <SettingsRow
+      id="inbox-cap"
       label="Inbox auto-archive cap"
       hint={
         cap === 0
           ? "The Inbox keeps every thread until you archive it."
           : "When a new thread arrives, archive the oldest eligible threads above this limit. Pinned and open threads stay."
       }
-      className="pr-2.5"
+      inset
       control={() => (
         <SelectRoot
           value={String(cap)}
@@ -257,18 +252,6 @@ function InboxCapRow() {
         </SelectRoot>
       )}
     />
-  );
-}
-
-/** The advisor agents can ask when they're stuck. */
-export function AdvisorSettings({ harnesses }: { harnesses: ReadonlyArray<HarnessIndicator> }) {
-  const { models, model } = useLeadModel(harnesses);
-  return (
-    <SettingsPage perMachine title="Advisor" description="A change applies to agents started after it.">
-      <SettingsList>
-        <AdvisorRows models={models} harnesses={harnesses} leadModel={model} />
-      </SettingsList>
-    </SettingsPage>
   );
 }
 

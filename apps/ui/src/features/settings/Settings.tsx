@@ -1,55 +1,46 @@
 import { Button } from "@base-ui/react/button";
-import { ArrowUpRight, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ComponentType } from "react";
 
-import { shellBridge } from "../../backend/shell.ts";
 import { DICTATION, WEB } from "../../backend/target.ts";
 import { SlidingHighlight } from "../../components/SlidingHighlight.tsx";
 import { SearchBar } from "../../components/ui/SearchBar.tsx";
 import type { HarnessIndicator } from "../threads/Sidebar.tsx";
-import { AccountSettings, DeviceSettings } from "./Account.tsx";
-import { AdvisorSettings, ThreadSettings } from "./Agents.tsx";
-import { AssistantSettings } from "./Assistants.tsx";
+import { AccountSettings } from "./Account.tsx";
+import { ThreadSettings } from "./Agents.tsx";
 import { AppearanceSettings } from "./Appearance.tsx";
-import { ComputerUseSettings } from "./ComputerUse.tsx";
-import { EffortRouterSettings } from "./EffortRouter.tsx";
-import { DictationSettings, DiscordSettings, GeneralSettings, UpdateSettings } from "./General.tsx";
+import { CapabilitiesSettings } from "./Capabilities.tsx";
+import { GeneralSettings } from "./General.tsx";
+import { settingsGlyphs, type GlyphProps } from "./glyphs.tsx";
 import { HarnessSettings } from "./Harnesses.tsx";
-import { InstructionSettings, McpSettings, SkillsSettings } from "./Hub.tsx";
-import { KeyboardSettings } from "./Keyboard.tsx";
-import { LimitsSettings } from "./Limits.tsx";
+import { IntegrationsSettings } from "./Integrations.tsx";
+import { InputSettings } from "./Keyboard.tsx";
 import { NotificationSettings } from "./Notifications.tsx";
 import { SettingsPageContext, SettingsProject } from "./parts.tsx";
+import { ProjectsSettings } from "./Projects.tsx";
 import { PromptSettings } from "./Prompts.tsx";
-import { settingsGlyphs, type GlyphProps } from "./glyphs.tsx";
-import { SourceControlSettings } from "./SourceControl.tsx";
 import { TeamsSettings } from "./Teams.tsx";
-import { TokensSettings } from "./Tokens.tsx";
+import { UsageSettings } from "./Usage.tsx";
 
 export type SettingsCategory =
   | "general"
   | "appearance"
   | "notifications"
-  | "keyboard"
-  | "dictation"
-  | "updates"
+  | "input"
   | "threads"
+  | "capabilities"
   | "teams"
-  | "advisor"
   | "prompts"
-  | "effortRouter"
-  | "computerUse"
   | "harnesses"
-  | "mcp"
-  | "skills"
-  | "instructions"
-  | "limits"
-  | "tokens"
-  | "sourceControl"
-  | "discord"
-  | "assistants"
-  | "account"
-  | "devices";
+  | "projects"
+  | "usage"
+  | "integrations"
+  | "account";
+
+export interface SettingsJump {
+  readonly tab?: string | undefined;
+  readonly anchor?: string | undefined;
+}
 
 interface Page {
   readonly id: SettingsCategory;
@@ -67,9 +58,6 @@ const page = (
   offered = true,
 ): ReadonlyArray<Page> => (offered ? [{ id, label, description, icon }] : []);
 
-// The desktop's own pages (dictation, Discord) are left out of a browser, which has none of them,
-// and General keeps only what the driven computer applies there; notifications are a browser's push,
-// or the desktop shell's own.
 const desktop = !WEB;
 
 /** The pages under the headings the sidebar groups them in, each heading a part of Cerium. */
@@ -80,74 +68,56 @@ const groups: ReadonlyArray<{ readonly label: string; readonly pages: ReadonlyAr
       ...page(
         "general",
         "General",
-        WEB ? "When a plan's limit runs out" : "Startup, storage, crash reports",
+        WEB ? "Updates and about" : "System, storage, updates",
         settingsGlyphs.general,
       ),
-      ...page("appearance", "Appearance", "Theme, mode and size", settingsGlyphs.appearance),
+      ...page("appearance", "Appearance", "Theme, mode and display", settingsGlyphs.appearance),
       ...page(
         "notifications",
         "Notifications",
-        "Alerts on this device",
+        "Alerts and sounds",
         settingsGlyphs.notifications,
-        WEB || window.cerium?.testNotification !== undefined,
+        WEB || (typeof window !== "undefined" && window.cerium?.testNotification !== undefined),
       ),
-      ...page("keyboard", "Keyboard", "Send key, autocomplete, shortcuts", settingsGlyphs.keyboard),
-      ...page("dictation", "Dictation", "Language and speech model", settingsGlyphs.dictation, DICTATION),
       ...page(
-        "updates",
-        "Updates",
-        "Version and channel",
-        settingsGlyphs.updates,
-        WEB || shellBridge()?.updates !== undefined,
+        "input",
+        "Input",
+        DICTATION ? "Composer, dictation and shortcuts" : "Composer and shortcuts",
+        settingsGlyphs.input,
       ),
     ],
   },
   {
     label: "Agents",
     pages: [
-      ...page("threads", "New threads", "Model, effort and access", settingsGlyphs.threads),
+      ...page("threads", "Threads", "Models, access, titles and inbox", settingsGlyphs.threads),
+      ...page(
+        "capabilities",
+        "Capabilities",
+        "Advisor, effort router, computer use",
+        settingsGlyphs.capabilities,
+      ),
       ...page("teams", "Teams", "Roles mapped to models", settingsGlyphs.teams),
-      ...page("advisor", "Advisor", "A second opinion for agents", settingsGlyphs.advisor),
       ...page("prompts", "Prompts", "Text and commands on /", settingsGlyphs.prompts),
-      ...page("effortRouter", "Effort router", "Effort picked per turn", settingsGlyphs.router),
-      ...page("computerUse", "Computer use", "Agents using your apps", settingsGlyphs.computer),
     ],
   },
   {
-    label: "Providers",
+    label: "Workspace",
     pages: [
       ...page("harnesses", "Harnesses", "Installed CLIs and sign-ins", settingsGlyphs.harnesses),
-      ...page("mcp", "MCP servers", "Servers across harnesses", settingsGlyphs.mcp),
-      ...page("skills", "Skills", "Skills across harnesses", settingsGlyphs.skills),
+      ...page("projects", "Projects", "Scripts, instructions, MCP and skills", settingsGlyphs.projects),
+      ...page("usage", "Usage", "Limits, tokens and cost", settingsGlyphs.usage),
       ...page(
-        "instructions",
-        "Project instructions",
-        "Shared instructions across harnesses",
-        settingsGlyphs.instructions,
+        "integrations",
+        "Integrations",
+        desktop ? "GitHub, Discord and external MCP" : "GitHub and external MCP",
+        settingsGlyphs.integrations,
       ),
-      ...page("limits", "Limits", "What's left of each plan", settingsGlyphs.limits),
-      ...page("tokens", "Tokens", "Tokens and cost", settingsGlyphs.tokens),
-    ],
-  },
-  {
-    label: "Integrations",
-    pages: [
-      ...page(
-        "sourceControl",
-        "Git & GitHub",
-        "GitHub CLI and project scripts",
-        settingsGlyphs.sourceControl,
-      ),
-      ...page("discord", "Discord", "Activity status", settingsGlyphs.discord, desktop),
-      ...page("assistants", "Remote MCP", "Manage threads from other apps", settingsGlyphs.assistants),
     ],
   },
   {
     label: "Account",
-    pages: [
-      ...page("account", "Sign-in", "Your Cerium account", settingsGlyphs.account),
-      ...page("devices", "Devices", "Where you're signed in", settingsGlyphs.devices),
-    ],
+    pages: [...page("account", "Account", "Sign-in, devices and synced data", settingsGlyphs.account)],
   },
 ];
 
@@ -156,91 +126,383 @@ const pages = groups.flatMap((group) => group.pages);
 
 const groupOf = (id: SettingsCategory) => groups.find((group) => group.pages.some((each) => each.id === id));
 
-/** General's settings only the desktop app has, which a browser's search leaves out. */
-const desktopOnly: ReadonlySet<string> = new Set([
-  "Start with Windows",
-  "Open at login",
-  "Slim old threads",
-  "Send crash reports",
-  "Welcome tour",
-  "Chromium third-party notices",
-]);
+export interface SettingIndexEntry {
+  readonly name: string;
+  readonly category: SettingsCategory;
+  readonly tab?: string | undefined;
+  readonly anchor?: string | undefined;
+  readonly keywords?: string | undefined;
+  readonly desktopOnly?: boolean | undefined;
+  readonly dictationOnly?: boolean | undefined;
+}
 
-/** Every setting by name, with the page that holds it, for the sidebar's search. */
-const settingsIndex: ReadonlyArray<{ readonly name: string; readonly category: SettingsCategory }> = (
-  [
-    ["general", "Start with Windows"],
-    ["general", "Open at login"],
-    ["general", "Slim old threads"],
-    ["general", "When a limit runs out"],
-    ["general", "Send crash reports"],
-    ["general", "Welcome tour"],
-    ["general", "GitHub"],
-    ["general", "Chromium third-party notices"],
-    ["appearance", "Theme"],
-    ["appearance", "Light or dark mode"],
-    ["appearance", "Conversation text size"],
-    ["appearance", "Window scale"],
-    ["appearance", "Window opacity"],
-    ["notifications", "Show notifications"],
-    ["notifications", "Play a sound"],
-    ["notifications", "Count on the taskbar"],
-    ["notifications", "Count on the Dock icon"],
-    ["notifications", "Notify me when"],
-    ["keyboard", "Send messages with"],
-    ["keyboard", "Composer autocomplete"],
-    ["keyboard", "Shortcuts"],
-    ["dictation", "Dictation language"],
-    ["dictation", "Speech model"],
-    ["updates", "Check for updates"],
-    ["updates", "Update channel"],
-    ["updates", "Download automatically"],
-    ["updates", "What's new"],
-    ["threads", "Default model"],
-    ["threads", "Reasoning effort"],
-    ["threads", "Model speed"],
-    ["threads", "Access"],
-    ["threads", "Where new work threads run"],
-    ["threads", "Name new threads"],
-    ["threads", "Inbox auto-archive cap"],
-    ["teams", "Teams"],
-    ["teams", "Role rosters"],
-    ["advisor", "Advisor"],
-    ["advisor", "Advisor model"],
-    ["prompts", "Saved prompts"],
-    ["effortRouter", "Pick effort automatically"],
-    ["effortRouter", "OpenRouter key"],
-    ["computerUse", "Let agents use this computer"],
-    ["computerUse", "Mouse and keyboard"],
-    ["computerUse", "Accessibility permission"],
-    ["harnesses", "Installed CLIs"],
-    ["harnesses", "Sign-ins"],
-    ["mcp", "MCP servers"],
-    ["mcp", "Server tools"],
-    ["mcp", "Add a server to another harness"],
-    ["skills", "Skills"],
-    ["skills", "Add a skill to another harness"],
-    ["instructions", "Project instructions"],
-    ["limits", "Limits"],
-    ["limits", "Usage limits"],
-    ["limits", "Free resets"],
-    ["tokens", "Tokens & cost"],
-    ["tokens", "Token usage"],
-    ["sourceControl", "GitHub CLI"],
-    ["sourceControl", "Project scripts"],
-    ["discord", "Show activity on Discord"],
-    ["assistants", "Allow remote MCP"],
-    ["assistants", "MCP server address"],
-    ["assistants", "Connected apps"],
-    ["account", "Sign in"],
-    ["account", "Sign out"],
-    ["devices", "Devices"],
-    ["devices", "Device name"],
-  ] as const
-)
-  .map(([category, name]) => ({ category, name }))
+/** Every setting by name, with its page, optional tab, and scroll anchor, for settings search. */
+const rawIndex: ReadonlyArray<SettingIndexEntry> = [
+  // General
+  {
+    name: "Open at login",
+    category: "general",
+    anchor: "start-at-login",
+    keywords: "startup start with windows boot",
+    desktopOnly: true,
+  },
+  {
+    name: "Start with Windows",
+    category: "general",
+    anchor: "start-at-login",
+    keywords: "startup login boot",
+    desktopOnly: true,
+  },
+  {
+    name: "Keep awake",
+    category: "general",
+    anchor: "keep-awake",
+    keywords: "sleep power remote access",
+    desktopOnly: true,
+  },
+  {
+    name: "Open files in",
+    category: "general",
+    anchor: "editor",
+    keywords: "editor vscode cursor zed jetbrains ide",
+    desktopOnly: true,
+  },
+  {
+    name: "cerium command",
+    category: "general",
+    anchor: "cli",
+    keywords: "command line cli path launcher",
+    desktopOnly: true,
+  },
+  {
+    name: "Slim old threads",
+    category: "general",
+    anchor: "slim-threads",
+    keywords: "storage database screenshots",
+    desktopOnly: true,
+  },
+  {
+    name: "Send crash reports",
+    category: "general",
+    anchor: "crash-reports",
+    keywords: "privacy telemetry diagnostics",
+    desktopOnly: true,
+  },
+  { name: "Check for updates", category: "general", anchor: "updates", keywords: "version release" },
+  {
+    name: "Update channel",
+    category: "general",
+    anchor: "update-channel",
+    keywords: "stable nightly beta",
+    desktopOnly: true,
+  },
+  {
+    name: "Download automatically",
+    category: "general",
+    anchor: "auto-download",
+    keywords: "updates background",
+    desktopOnly: true,
+  },
+  {
+    name: "What's new",
+    category: "general",
+    anchor: "updates",
+    keywords: "changelog releases",
+    desktopOnly: true,
+  },
+  { name: "Welcome tour", category: "general", keywords: "onboarding guide", desktopOnly: true },
+  {
+    name: "GitHub repository",
+    category: "general",
+    anchor: "github-repo",
+    keywords: "source code issues about",
+  },
+  { name: "Privacy policy", category: "general", anchor: "privacy-policy", keywords: "about legal" },
+  { name: "Terms of Service", category: "general", anchor: "terms", keywords: "about legal" },
+  {
+    name: "Third-party notices",
+    category: "general",
+    anchor: "third-party-notices",
+    keywords: "licenses open source chromium about",
+  },
+  // Appearance
+  { name: "Theme", category: "appearance", anchor: "theme", keywords: "palette colors" },
+  { name: "Light or dark mode", category: "appearance", anchor: "theme", keywords: "system appearance" },
+  { name: "Conversation text", category: "appearance", anchor: "text-size", keywords: "font size reading" },
+  {
+    name: "Window scale",
+    category: "appearance",
+    anchor: "window-scale",
+    keywords: "zoom size",
+    desktopOnly: true,
+  },
+  {
+    name: "Window opacity",
+    category: "appearance",
+    anchor: "window-opacity",
+    keywords: "glass vibrancy acrylic transparency",
+    desktopOnly: true,
+  },
+  // Notifications
+  {
+    name: "Show notifications",
+    category: "notifications",
+    anchor: "show-notifications",
+    keywords: "alerts push",
+  },
+  {
+    name: "Count on the Dock icon",
+    category: "notifications",
+    anchor: "notification-badge",
+    keywords: "badge taskbar unread",
+    desktopOnly: true,
+  },
+  {
+    name: "Notify me when",
+    category: "notifications",
+    anchor: "notify-when",
+    keywords: "approvals finished failed limit alerts",
+  },
+  {
+    name: "Notification sound",
+    category: "notifications",
+    anchor: "notification-sound",
+    keywords: "audio play a sound chime",
+    desktopOnly: true,
+  },
+  {
+    name: "Cerium's own sounds",
+    category: "notifications",
+    anchor: "cue-sounds",
+    keywords: "audio cues chimes",
+    desktopOnly: true,
+  },
+  // Input
+  {
+    name: "Send messages with",
+    category: "input",
+    anchor: "send-key",
+    keywords: "enter ctrl enter newline keyboard",
+  },
+  {
+    name: "Composer autocomplete",
+    category: "input",
+    anchor: "autocomplete",
+    keywords: "tab suggestions next prompt",
+  },
+  {
+    name: "Attach long pastes as files",
+    category: "input",
+    anchor: "long-paste",
+    keywords: "clipboard paste file",
+  },
+  {
+    name: "Dictation language",
+    category: "input",
+    anchor: "dictation-language",
+    keywords: "voice speech whisper microphone",
+    dictationOnly: true,
+  },
+  {
+    name: "Speech model",
+    category: "input",
+    anchor: "speech-model",
+    keywords: "dictation voice whisper",
+    dictationOnly: true,
+  },
+  {
+    name: "Keyboard shortcuts",
+    category: "input",
+    anchor: "shortcuts",
+    keywords: "keybindings hotkeys rebind",
+  },
+  // Threads
+  {
+    name: "Work default model",
+    category: "threads",
+    anchor: "work-model",
+    keywords: "default model reasoning effort speed",
+  },
+  {
+    name: "Chat default model",
+    category: "threads",
+    anchor: "chat-model",
+    keywords: "chat model reasoning effort speed",
+  },
+  {
+    name: "Access",
+    category: "threads",
+    anchor: "access",
+    keywords: "permissions auto full access read only ask",
+  },
+  {
+    name: "Where work threads run",
+    category: "threads",
+    anchor: "workplace",
+    keywords: "worktree local git branch",
+  },
+  {
+    name: "Name new threads",
+    category: "threads",
+    anchor: "thread-titles",
+    keywords: "titles auto title naming",
+  },
+  {
+    name: "Inbox auto-archive cap",
+    category: "threads",
+    anchor: "inbox-cap",
+    keywords: "archive limit inbox",
+  },
+  // Capabilities
+  {
+    name: "Advisor",
+    category: "capabilities",
+    anchor: "advisor",
+    keywords: "advisor model second opinion stuck",
+  },
+  {
+    name: "Pick effort automatically",
+    category: "capabilities",
+    anchor: "effort-router",
+    keywords: "effort router auto",
+  },
+  {
+    name: "Agents a lead starts",
+    category: "capabilities",
+    anchor: "effort-router-children",
+    keywords: "effort router children subagents",
+  },
+  {
+    name: "OpenRouter key",
+    category: "capabilities",
+    anchor: "openrouter-key",
+    keywords: "effort router byok api key",
+  },
+  {
+    name: "Let agents use this computer",
+    category: "capabilities",
+    anchor: "computer-use",
+    keywords: "computer use desktop accessibility",
+  },
+  {
+    name: "Mouse and keyboard",
+    category: "capabilities",
+    anchor: "computer-use-input",
+    keywords: "computer use physical input pointer",
+  },
+  // Teams
+  { name: "Teams", category: "teams", keywords: "role rosters multi-agent models" },
+  // Prompts
+  { name: "Saved prompts", category: "prompts", keywords: "slash commands / templates" },
+  // Harnesses
+  { name: "Installed CLIs", category: "harnesses", keywords: "claude codex cursor opencode devin sign-ins" },
+  { name: "Harness sign-ins", category: "harnesses", keywords: "login auth providers" },
+  // Projects
+  {
+    name: "Project scripts",
+    category: "projects",
+    tab: "scripts",
+    anchor: "project-scripts",
+    keywords: "setup run teardown actions cerium.toml",
+  },
+  {
+    name: "Project instructions",
+    category: "projects",
+    tab: "instructions",
+    anchor: "project-instructions",
+    keywords: "agents.md claude.md sync canonical",
+  },
+  {
+    name: "MCP servers",
+    category: "projects",
+    tab: "mcp",
+    anchor: "mcp-servers",
+    keywords: "server tools harness config",
+  },
+  {
+    name: "Skills",
+    category: "projects",
+    tab: "skills",
+    anchor: "skills",
+    keywords: "harness skills folders",
+  },
+  // Usage
+  {
+    name: "Subscription limits",
+    category: "usage",
+    tab: "limits",
+    anchor: "usage-limits",
+    keywords: "quota meters plan free resets",
+  },
+  {
+    name: "When a limit runs out",
+    category: "usage",
+    tab: "limits",
+    anchor: "limit-policy",
+    keywords: "wait resume pause stop limit policy",
+  },
+  {
+    name: "Tokens & cost",
+    category: "usage",
+    tab: "tokens",
+    anchor: "tokens-cost",
+    keywords: "spend token usage chart breakdown",
+  },
+  // Integrations
+  { name: "GitHub CLI", category: "integrations", anchor: "github", keywords: "gh pull requests issues git" },
+  {
+    name: "Show activity on Discord",
+    category: "integrations",
+    anchor: "discord",
+    keywords: "discord rich presence status",
+    desktopOnly: true,
+  },
+  {
+    name: "Name the project on Discord",
+    category: "integrations",
+    anchor: "discord-project",
+    keywords: "discord folder",
+    desktopOnly: true,
+  },
+  {
+    name: "External MCP",
+    category: "integrations",
+    anchor: "external-mcp",
+    keywords: "remote mcp server address connected apps assistants",
+  },
+  {
+    name: "Allow external MCP",
+    category: "integrations",
+    anchor: "remote-mcp-enabled",
+    keywords: "remote mcp",
+  },
+  {
+    name: "MCP server address",
+    category: "integrations",
+    anchor: "remote-mcp-address",
+    keywords: "remote mcp connector url",
+  },
+  // Account
+  { name: "Sign in & sign out", category: "account", keywords: "cerium account cloud relay" },
+  {
+    name: "Devices",
+    category: "account",
+    anchor: "devices",
+    keywords: "device name computers phones rename remove",
+  },
+  {
+    name: "Export synced data",
+    category: "account",
+    anchor: "export-data",
+    keywords: "json download backup account",
+  },
+  { name: "Delete synced data", category: "account", anchor: "delete-data", keywords: "erase relay account" },
+];
+
+export const settingsIndex: ReadonlyArray<SettingIndexEntry> = rawIndex
   .filter(({ category }) => pages.some((each) => each.id === category))
-  .filter(({ name }) => desktop || !desktopOnly.has(name));
+  .filter(({ desktopOnly }) => desktop || !desktopOnly)
+  .filter(({ dictationOnly }) => DICTATION || !dictationOnly);
 
 /** The pages this window offers, which the command palette lists to jump to, each with its heading. */
 export const settingsPages: ReadonlyArray<Page & { readonly group: string }> = groups.flatMap((group) =>
@@ -253,15 +515,21 @@ export const settingsLabel = (category: SettingsCategory) =>
 
 interface SettingsNavProps {
   readonly category: SettingsCategory;
-  readonly onSelect: (category: SettingsCategory) => void;
+  readonly onSelect: (category: SettingsCategory, jump?: SettingsJump) => void;
   /** Settings are showing: the current page takes focus, ready for the arrow keys. */
   readonly active: boolean;
-  /**
-   * The narrow window's list of pages, each opening its page; its top bar has the way back.
-   * Keyboard shortcuts are left out: a phone has no keyboard to speak of.
-   */
+  /** The narrow window's list of pages, each opening its page; its top bar has the way back. */
   readonly compact?: boolean;
 }
+
+const searchHits = (needle: string): ReadonlyArray<SettingIndexEntry> => {
+  if (needle === "") return [];
+  const words = needle.split(/\s+/).filter((word) => word !== "");
+  return settingsIndex.filter((entry) => {
+    const haystack = `${entry.name} ${settingsLabel(entry.category)} ${entry.keywords ?? ""}`.toLowerCase();
+    return words.every((word) => haystack.includes(word));
+  });
+};
 
 /** The sidebar while settings are open: the search, and the pages under their headings. */
 export function SettingsNav({ category, onSelect, active, compact = false }: SettingsNavProps) {
@@ -289,46 +557,80 @@ export function SettingsNav({ category, onSelect, active, compact = false }: Set
     End: pages.length - 1,
   };
 
+  const needle = query.trim().toLowerCase();
+  const hits = searchHits(needle);
+
   if (compact) {
     return (
-      <nav aria-label="Settings" className="flex flex-col gap-5 px-3 pt-2 pb-6">
-        {groups.map((group) => {
-          const shown = group.pages.filter(({ id }) => id !== "keyboard");
-          if (shown.length === 0) return null;
-          return (
-            <section key={group.label} className="flex flex-col gap-1.5">
-              <h3 className="px-3 text-meta font-medium text-fg-tertiary">{group.label}</h3>
-              <div className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-xl bg-surface-raised">
-                {shown.map(({ id, label, description, icon: Icon }) => (
+      <div className="flex flex-col gap-4 px-3 pt-2 pb-6">
+        <div className="overflow-hidden rounded-lg border border-line-subtle bg-surface-sunken">
+          <SearchBar
+            flush
+            value={query}
+            onChange={setQuery}
+            placeholder="Search settings"
+            label="Search all settings"
+          />
+        </div>
+        {needle !== "" ? (
+          hits.length === 0 ? (
+            <p className="px-2 py-1.5 text-meta text-fg-tertiary">No settings match.</p>
+          ) : (
+            <div className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-xl bg-surface-raised">
+              {hits.map((entry) => {
+                const Icon = pages.find((each) => each.id === entry.category)?.icon ?? settingsGlyphs.general;
+                return (
                   <Button
-                    key={id}
-                    onClick={() => onSelect(id)}
-                    className="flex min-h-13 items-center gap-3 px-3 py-2 text-left transition-colors active:bg-surface-active"
+                    key={`${entry.category}:${entry.name}`}
+                    onClick={() => {
+                      setQuery("");
+                      onSelect(entry.category, { tab: entry.tab, anchor: entry.anchor });
+                    }}
+                    className="flex min-h-12 items-center gap-3 px-3 py-2 text-left transition-colors active:bg-surface-active"
                   >
                     <Icon size={18} className="shrink-0 text-fg-tertiary" />
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="text-reading text-fg-primary">{label}</span>
-                      <span className="truncate text-meta text-fg-tertiary">{description}</span>
+                      <span className="truncate text-reading text-fg-primary">{entry.name}</span>
+                      <span className="truncate text-meta text-fg-tertiary">
+                        {settingsLabel(entry.category)}
+                      </span>
                     </span>
                     <ChevronRight size={16} strokeWidth={1.75} className="text-fg-tertiary" />
                   </Button>
-                ))}
-              </div>
-            </section>
-          );
-        })}
-      </nav>
+                );
+              })}
+            </div>
+          )
+        ) : (
+          <nav aria-label="Settings" className="flex flex-col gap-5">
+            {groups.map((group) =>
+              group.pages.length === 0 ? null : (
+                <section key={group.label} className="flex flex-col gap-1.5">
+                  <h3 className="px-3 text-meta font-medium text-fg-tertiary">{group.label}</h3>
+                  <div className="flex flex-col divide-y divide-line-subtle overflow-hidden rounded-xl bg-surface-raised">
+                    {group.pages.map(({ id, label, description, icon: Icon }) => (
+                      <Button
+                        key={id}
+                        onClick={() => onSelect(id)}
+                        className="flex min-h-13 items-center gap-3 px-3 py-2 text-left transition-colors active:bg-surface-active"
+                      >
+                        <Icon size={18} className="shrink-0 text-fg-tertiary" />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="text-reading text-fg-primary">{label}</span>
+                          <span className="truncate text-meta text-fg-tertiary">{description}</span>
+                        </span>
+                        <ChevronRight size={16} strokeWidth={1.75} className="text-fg-tertiary" />
+                      </Button>
+                    ))}
+                  </div>
+                </section>
+              ),
+            )}
+          </nav>
+        )}
+      </div>
     );
   }
-
-  const needle = query.trim().toLowerCase();
-  const hits =
-    needle === ""
-      ? []
-      : settingsIndex.filter(
-          ({ name, category: id }) =>
-            name.toLowerCase().includes(needle) || settingsLabel(id).toLowerCase().includes(needle),
-        );
 
   return (
     <div className="flex h-full flex-col">
@@ -348,20 +650,20 @@ export function SettingsNav({ category, onSelect, active, compact = false }: Set
           {hits.length === 0 ? (
             <p className="px-2 py-1.5 text-meta text-fg-tertiary">No settings match.</p>
           ) : (
-            hits.map(({ name, category: id }) => {
-              const Icon = pages.find((each) => each.id === id)?.icon ?? settingsGlyphs.general;
+            hits.map((entry) => {
+              const Icon = pages.find((each) => each.id === entry.category)?.icon ?? settingsGlyphs.general;
               return (
                 <Button
-                  key={`${id}:${name}`}
+                  key={`${entry.category}:${entry.name}`}
                   onClick={() => {
                     setQuery("");
-                    onSelect(id);
+                    onSelect(entry.category, { tab: entry.tab, anchor: entry.anchor });
                   }}
                   className="flex h-9 items-center gap-2.5 rounded-md px-2 text-left text-body text-fg-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-fg-primary"
                 >
                   <Icon size={16} className="shrink-0 text-fg-tertiary" />
-                  <span className="min-w-0 flex-1 truncate">{name}</span>
-                  <span className="shrink-0 text-meta text-fg-tertiary">{settingsLabel(id)}</span>
+                  <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+                  <span className="shrink-0 text-meta text-fg-tertiary">{settingsLabel(entry.category)}</span>
                 </Button>
               );
             })
@@ -409,17 +711,6 @@ export function SettingsNav({ category, onSelect, active, compact = false }: Set
           ),
         )}
       </nav>
-      <div className="border-t border-line-subtle px-2 py-2">
-        <a
-          href="https://github.com/CeriumHQ/cerium"
-          target="_blank"
-          rel="noreferrer"
-          className="flex h-7.5 items-center gap-2.5 rounded-md px-2 text-meta text-fg-tertiary transition-colors duration-150 hover:bg-surface-hover hover:text-fg-primary"
-        >
-          <span className="min-w-0 flex-1 truncate">GitHub</span>
-          <ArrowUpRight size={13} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
-        </a>
-      </div>
     </div>
   );
 }
@@ -427,18 +718,23 @@ export function SettingsNav({ category, onSelect, active, compact = false }: Set
 /** The open page, filling the main panel. */
 export function SettingsView({
   category,
+  jump,
+  jumpSeq,
   active,
   harnesses,
   onOpen,
   project,
 }: {
   category: SettingsCategory;
+  /** Optional tab or anchor from a search jump or deep link. */
+  jump?: SettingsJump | undefined;
+  jumpSeq?: number | undefined;
   /** The page is visible in the frame, including on a phone where it has its own pane. */
   active: boolean;
   /** Which harnesses can run, for the choices that depend on them. */
   harnesses: ReadonlyArray<HarnessIndicator>;
   /** Opens another page, for a page that points the way to one. */
-  onOpen?: (category: SettingsCategory) => void;
+  onOpen?: (category: SettingsCategory, jump?: SettingsJump) => void;
   /** The folder of the thread Settings was opened from, which the pages about a project open on. */
   project?: string | undefined;
 }) {
@@ -448,11 +744,20 @@ export function SettingsView({
     setPage({ category, active, enter: page.active && active && page.category !== category });
   }
   return (
-    <SettingsPageContext value={{ group: groupOf(category)?.label, enter: page.enter }}>
+    <SettingsPageContext
+      value={{
+        group: groupOf(category)?.label,
+        enter: page.enter,
+        anchor: jump?.anchor,
+        anchorSeq: jumpSeq,
+      }}
+    >
       <SettingsProject value={project}>
         <SettingsContent
           key={category}
           category={category}
+          tab={jump?.tab}
+          tabSeq={jumpSeq}
           harnesses={harnesses}
           {...(onOpen ? { onOpen } : {})}
         />
@@ -463,14 +768,19 @@ export function SettingsView({
 
 function SettingsContent({
   category,
+  tab,
+  tabSeq,
   harnesses,
   onOpen,
 }: {
   category: SettingsCategory;
+  tab?: string | undefined;
+  tabSeq?: number | undefined;
   harnesses: ReadonlyArray<HarnessIndicator>;
-  onOpen?: (category: SettingsCategory) => void;
+  onOpen?: (category: SettingsCategory, jump?: SettingsJump) => void;
 }) {
-  const open = (to: SettingsCategory) => (onOpen ? { onOpen: () => onOpen(to) } : {});
+  const open = (to: SettingsCategory, next?: SettingsJump) =>
+    onOpen ? { onOpen: () => onOpen(to, next) } : {};
   switch (category) {
     case "general":
       return <GeneralSettings />;
@@ -478,50 +788,39 @@ function SettingsContent({
       return <AppearanceSettings />;
     case "notifications":
       return <NotificationSettings />;
-    case "keyboard":
-      return <KeyboardSettings />;
-    case "dictation":
-      return <DictationSettings />;
-    case "updates":
-      return <UpdateSettings />;
+    case "input":
+      return <InputSettings />;
     case "threads":
       return <ThreadSettings harnesses={harnesses} {...open("harnesses")} />;
+    case "capabilities":
+      return <CapabilitiesSettings harnesses={harnesses} />;
     case "teams":
       return <TeamsSettings harnesses={harnesses} {...open("harnesses")} />;
-    case "advisor":
-      return <AdvisorSettings harnesses={harnesses} />;
     case "prompts":
       return <PromptSettings />;
-    case "effortRouter":
-      return <EffortRouterSettings />;
-    case "computerUse":
-      return <ComputerUseSettings />;
     case "harnesses":
       return <HarnessSettings />;
-    case "mcp":
-      return <McpSettings harnesses={harnesses} {...open("harnesses")} />;
-    case "skills":
-      return <SkillsSettings harnesses={harnesses} {...open("harnesses")} />;
-    case "instructions":
-      return <InstructionSettings harnesses={harnesses} {...open("harnesses")} />;
-    case "limits":
+    case "projects":
       return (
-        <LimitsSettings
+        <ProjectsSettings
           harnesses={harnesses}
+          initialTab={tab}
+          tabSeq={tabSeq}
           {...(onOpen ? { onOpenHarnesses: () => onOpen("harnesses") } : {})}
         />
       );
-    case "tokens":
-      return <TokensSettings />;
-    case "sourceControl":
-      return <SourceControlSettings />;
-    case "discord":
-      return <DiscordSettings />;
-    case "assistants":
-      return <AssistantSettings {...open("account")} />;
+    case "usage":
+      return (
+        <UsageSettings
+          harnesses={harnesses}
+          initialTab={tab}
+          tabSeq={tabSeq}
+          {...(onOpen ? { onOpenHarnesses: () => onOpen("harnesses") } : {})}
+        />
+      );
+    case "integrations":
+      return <IntegrationsSettings {...(onOpen ? { onOpenAccount: () => onOpen("account") } : {})} />;
     case "account":
       return <AccountSettings />;
-    case "devices":
-      return <DeviceSettings {...open("account")} />;
   }
 }
