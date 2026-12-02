@@ -349,7 +349,7 @@ Every third-party package in the runtime dependency closure bundled into `apps/u
 - `vfile-location@5.0.3` — MIT (ui) — Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
 - `vfile-message@4.0.3` — MIT (ui) — Copyright (c) Titus Wormer <tituswormer@gmail.com>
 - `web-namespaces@2.0.1` — MIT (ui) — Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
-- `ws@8.22.0` — MIT (backend) — Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>; Copyright (c) 2013 Arnout Kazemier and contributors
+- `ws@8.23.0` — MIT (backend) — Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>; Copyright (c) 2013 Arnout Kazemier and contributors
 - `zwitch@2.0.4` — MIT (ui) — Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
 
 ## Upstream NOTICE files
