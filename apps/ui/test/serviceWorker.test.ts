@@ -44,7 +44,8 @@ const setup = (
   const caches = new Map<string, ReturnType<typeof memoryCache>>();
   const notifications: Array<{ title: string; options: unknown }> = [];
   const badges: Array<number | "cleared"> = [];
-  const windows: Array<{ url: string; messages: Array<unknown>; focused: number }> = [];
+  const windows: Array<{ url: string; messages: Array<unknown>; focused: number; visibilityState?: string }> =
+    [];
   const opened: Array<string> = [];
   const cache = (name: string) => {
     let found = caches.get(name);
@@ -62,6 +63,7 @@ const setup = (
       matchAll: async () =>
         windows.map((each) => ({
           url: each.url,
+          visibilityState: each.visibilityState,
           focus: async function () {
             each.focused++;
             return this;
@@ -218,6 +220,18 @@ describe("the service worker's notifications", () => {
     await worker.dispatch("push", push({ machine: "desk", threadId: "thr_1", title: "Done", body: "" }));
     await worker.dispatch("push", push({ machine: "desk", threadId: "thr_2", title: "Done", body: "" }));
     expect(worker.badges).toEqual([1, 2]);
+  });
+
+  it("doesn't show a push over an app window that's already visible", async () => {
+    const worker = setup(async () => page(""));
+    worker.windows.push({ url: `${ORIGIN}/`, messages: [], focused: 0, visibilityState: "visible" });
+    worker.windows.push({ url: `${ORIGIN}/app/`, messages: [], focused: 0, visibilityState: "hidden" });
+    await worker.dispatch("push", push({ machine: "desk", threadId: "thr_1", title: "Done", body: "" }));
+    expect(worker.notifications).toHaveLength(1);
+
+    worker.windows.push({ url: `${ORIGIN}/v/1.2.3/`, messages: [], focused: 0, visibilityState: "visible" });
+    await worker.dispatch("push", push({ machine: "desk", threadId: "thr_2", title: "Done", body: "" }));
+    expect(worker.notifications).toHaveLength(1);
   });
 
   it("tells an open app window which machine's thread was tapped", async () => {

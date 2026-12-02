@@ -220,6 +220,7 @@ const decodeMessage = Schema.decodeUnknownOption(Schema.fromJsonString(RelayMess
 /** How often a connected device pings the relay, and how long a silent connection is trusted. */
 const PING_EVERY = "15 seconds";
 const SILENT_FOR = "40 seconds";
+const PRESENCE_EVERY = "30 seconds";
 /**
  * How long a check waits for the relay's answer. A suspended page or a sleeping machine often finds
  * its socket still open but dead, which only an unanswered ping tells. After a long absence, or with
@@ -492,11 +493,21 @@ export class Account extends Context.Service<
               ),
             );
             yield* writer.write("ping").pipe(Effect.delay(PING_EVERY), Effect.forever, Effect.forkScoped);
-            if (presence !== undefined) {
-              yield* writeDeviceFrame(writer, { _tag: "Presence", ...presence }).pipe(
-                Effect.catchTag("AccountError", () => Effect.void),
-              );
-            }
+            const sendPresence = () =>
+              presence === undefined
+                ? Effect.void
+                : writeDeviceFrame(writer, { _tag: "Presence", ...presence }).pipe(
+                    Effect.catchTag("AccountError", () => Effect.void),
+                  );
+            yield* sendPresence();
+            const presenceBeat = Effect.suspend(() =>
+              presence?.visible === true ? sendPresence() : Effect.void,
+            );
+            yield* Effect.sleep(PRESENCE_EVERY).pipe(
+              Effect.andThen(presenceBeat),
+              Effect.forever,
+              Effect.forkScoped,
+            );
             if (offeringAssistants) {
               yield* writeDeviceFrame(writer, { _tag: "OfferAssistants", enabled: true }).pipe(
                 Effect.catchTag("AccountError", () => Effect.void),

@@ -43,6 +43,7 @@ interface FetchEvent extends ExtendableEvent {
 
 interface WindowClient {
   readonly url: string;
+  readonly visibilityState?: string;
   focus(): Promise<WindowClient>;
   postMessage(message: unknown, transfer?: Transferable[]): void;
 }
@@ -236,6 +237,15 @@ const isAppWindow = (client: WindowClient) => {
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export function serviceWorker(worker: ServiceWorkerScope) {
+  const appWindowVisible = async () => {
+    try {
+      const windows = await worker.clients.matchAll({ type: "window", includeUncontrolled: true });
+      return windows.some((client) => isAppWindow(client) && client.visibilityState === "visible");
+    } catch {
+      return false;
+    }
+  };
+
   /** Badges the app's icon with how many notifications are showing; best effort, where supported. */
   const syncBadge = async () => {
     try {
@@ -348,16 +358,18 @@ export function serviceWorker(worker: ServiceWorkerScope) {
     const threadId = text(payload.threadId);
     const thread = machine && threadId ? { machine, threadId } : undefined;
     event.waitUntil(
-      worker.registration
-        .showNotification(text(payload.title) ?? "Cerium", {
+      (async () => {
+        if (await appWindowVisible()) return;
+        await worker.registration.showNotification(text(payload.title) ?? "Cerium", {
           body: text(payload.body) ?? "",
           // One notification per thread: a newer one replaces it, and still alerts.
           tag: thread ? `${thread.machine}:${thread.threadId}` : "cerium",
           renotify: true,
           icon: "/icon-192.png",
           ...(thread ? { data: thread } : {}),
-        })
-        .then(syncBadge),
+        });
+        await syncBadge();
+      })(),
     );
   });
 
