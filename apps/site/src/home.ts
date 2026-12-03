@@ -4,8 +4,6 @@ import "./styles/ui.css";
 
 import { startArtifact } from "./artifact.ts";
 import { startChrome } from "./chrome.ts";
-import { bindCopyButtons } from "./copy.ts";
-import { handheld, windows } from "./platform.ts";
 import { savedPalette, setPalette } from "./palette.ts";
 
 /** Splits a headline's lines into letters the width animation can stretch one by one. */
@@ -49,7 +47,6 @@ const enter = () => document.documentElement.classList.add("ready");
 void document.fonts.load('1em "Anybody Variable"').then(enter, enter);
 
 startArtifact(document.querySelector<HTMLElement>("[data-artifact]")!);
-bindCopyButtons();
 
 // The hero's window: one view of the app at a time, crossfading. Two views have no phone capture, so
 // a phone's tablist leaves them out and falls back to the thread when the window narrows onto one.
@@ -89,44 +86,6 @@ narrow.addEventListener("change", () => {
   const current = tabs.find((tab) => tab.getAttribute("aria-selected") === "true");
   if (current && !shown().includes(current)) show(tabs[0]!);
 });
-
-// The headless install: one command per system, the visitor's first.
-const hostBox = document.querySelector<HTMLElement>("[data-host-install]");
-if (hostBox) {
-  const hostTabs = [...hostBox.querySelectorAll<HTMLButtonElement>("[data-host-tab]")];
-  const promptOut = hostBox.querySelector<HTMLElement>("[data-host-prompt-out]");
-  const cmdOut = hostBox.querySelector<HTMLElement>("[data-host-cmd-out]");
-  const copyBtn = hostBox.querySelector<HTMLButtonElement>("[data-host-copy]");
-  const selectHostTab = (id: string) => {
-    const active = hostTabs.find((tab) => tab.dataset["hostTab"] === id) ?? hostTabs[0];
-    if (!active) return;
-    for (const tab of hostTabs) {
-      const selected = tab === active;
-      tab.setAttribute("aria-selected", String(selected));
-      tab.tabIndex = selected ? 0 : -1;
-    }
-    const command = active.dataset["hostCommand"] ?? "";
-    if (promptOut) promptOut.textContent = active.dataset["hostPrompt"] ?? "$";
-    if (cmdOut) cmdOut.textContent = command;
-    if (copyBtn) {
-      copyBtn.dataset["copy"] = command;
-      copyBtn.textContent = "Copy";
-      delete copyBtn.dataset["copied"];
-    }
-  };
-  for (const tab of hostTabs)
-    tab.addEventListener("click", () => selectHostTab(tab.dataset["hostTab"] ?? ""));
-  hostBox.querySelector('[role="tablist"]')?.addEventListener("keydown", (event) => {
-    const at = hostTabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
-    const to = stepFor((event as KeyboardEvent).key, Math.max(at, 0), hostTabs.length);
-    if (to === undefined) return;
-    event.preventDefault();
-    const next = hostTabs[to]!;
-    selectHostTab(next.dataset["hostTab"] ?? "");
-    next.focus();
-  });
-  selectHostTab(!handheld && windows ? "windows" : "unix");
-}
 
 // The closing word is sized to span the page's column.
 const word = document.querySelector<HTMLElement>("[data-fit]")!;

@@ -40,48 +40,17 @@ main {
 .hero-copy {
   display: grid;
   justify-items: start;
-  gap: 1.625rem;
+  gap: 0.875rem;
 }
 
-/* Which agents, before a word of the pitch: their marks, overlapped as the app stacks a thread's helpers. */
+/* Pure editorial eyebrow—no pill, no border, no badge chrome. */
 .kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.625rem;
   margin: 0;
-  padding: 0.25rem 0.875rem 0.25rem 0.3125rem;
-  border-radius: 62rem;
-  background: var(--surface-raised);
-  box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 0.06),
-    inset 0 0 0 1px var(--line-subtle);
-  color: var(--fg-secondary);
-  font-size: 0.8125rem;
-  font-weight: 520;
-  line-height: 1.3;
-}
-
-.kicker-marks {
-  display: flex;
-}
-
-.kicker-marks .tile {
-  width: 1.375rem;
-  height: 1.375rem;
-  border-radius: 50%;
-  background: linear-gradient(var(--surface-raised) 0 0), var(--page);
-  box-shadow:
-    0 0 0 2px var(--page),
-    inset 0 0 0 1px var(--line-subtle);
-}
-
-.kicker-marks .tile + .tile {
-  margin-left: -0.3125rem;
-}
-
-.kicker-marks svg {
-  width: 0.6875rem;
-  height: 0.6875rem;
+  color: var(--fg-tertiary);
+  font-size: 0.875rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.4;
 }
 
 .hero-title {
@@ -465,10 +434,7 @@ main {
 
 @media (max-width: 420px) {
   .kicker {
-    font-size: 0.75rem;
-  }
-  .kicker-marks .tile:nth-child(n + 4) {
-    display: none;
+    font-size: 0.8125rem;
   }
 }
 

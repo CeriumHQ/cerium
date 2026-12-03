@@ -92,7 +92,7 @@
       </a>
       <nav aria-label="Site">
         <a class="hide-narrow" href="#thread">How it works</a>
-        <a class="hide-narrow" href="#harnesses">Harnesses</a>
+        <a class="hide-narrow" href="#harnesses">Agents</a>
         <a href="/remote/">Remote</a>
         <a class="hide-narrow" href="https://github.com/CeriumHQ/cerium">GitHub</a>
         <a class="button button-solid" href="/downloads/">Download</a>
@@ -104,29 +104,7 @@
       <section class="hero" aria-labelledby="hero-title">
         <div class="wrap hero-head">
           <div class="hero-copy">
-            <p class="kicker" data-rise>
-              <span class="kicker-marks" aria-hidden="true">
-                <span class="tile m-claude"
-                  ><svg><use href="/icons.svg#mark-claude" /></svg
-                ></span>
-                <span class="tile m-openai"
-                  ><svg><use href="/icons.svg#mark-openai" /></svg
-                ></span>
-                <span class="tile m-cursor"
-                  ><svg><use href="/icons.svg#mark-cursor" /></svg
-                ></span>
-                <span class="tile m-opencode"
-                  ><svg><use href="/icons.svg#mark-opencode" /></svg
-                ></span>
-                <span class="tile m-copilot"
-                  ><svg><use href="/icons.svg#mark-copilot" /></svg
-                ></span>
-                <span class="tile m-devin"
-                  ><svg><use href="/icons.svg#mark-devin" /></svg
-                ></span>
-              </span>
-              <span>The open-source ADE for nine coding agents</span>
-            </p>
+            <p class="kicker" data-rise>Open-source workspace for nine coding agents</p>
             <h1 class="display hero-title" id="hero-title" data-split>
               <span>One thread.</span>
               <span>Every agent.</span>
@@ -142,7 +120,7 @@
                 <svg aria-hidden="true" data-system-mark><use href="/icons.svg#mark-windows" /></svg>
                 <span data-download-label>Download for Windows</span>
               </a>
-              <a class="button button-glass" href="#headless">
+              <a class="button button-glass" href="/remote/">
                 <svg aria-hidden="true"><use href="/icons.svg#mark-terminal" /></svg>
                 <span>Run in browser</span>
               </a>
@@ -468,20 +446,20 @@
             <li>
               <b>Ask one lead</b>
               <span
-                >Start a thread on any harness you're signed into, in a fresh git worktree if you like.</span
+                >Start a thread with any agent you already use, in its own isolated branch if you like.</span
               >
             </li>
             <li>
               <b>It staffs a cross-lab team</b>
               <span
-                >An injected local MCP bus lets the lead spawn helpers from other labs, each with scoped
+                >Your lead brings in specialists from other labs for tests, docs, or reviews, each with scoped
                 permissions.</span
               >
             </li>
             <li>
               <b>Watch, review, ship</b>
               <span
-                >Every helper's transcript stays inspectable live, and a rival model reviews the diff before
+                >Follow every helper live in the same thread, then let a rival model review the diff before
                 you commit.</span
               >
             </li>
@@ -493,7 +471,7 @@
       <section class="band moves" aria-labelledby="moves-title">
         <div class="wrap">
           <div class="head">
-            <h2 class="title" id="moves-title">What one harness can't do alone</h2>
+            <h2 class="title" id="moves-title">What one agent can't do alone</h2>
             <p class="lede">
               Tune tradeoffs with live controls instead of prose, catch blind spots with a rival model, and
               recover broken CI before you open your laptop.
@@ -568,7 +546,6 @@
                   src="./src/media/app/review-cerium.webp"
                   width="1478"
                   height="1089"
-                  loading="lazy"
                   data-shot="review"
                   alt="GPT-6 Luna on Codex reviewing three files changed by a Claude turn, with two findings quoting lines of src/queue.ts."
                 />
@@ -588,7 +565,6 @@
                   src="./src/media/app/automation-cerium.webp"
                   width="880"
                   height="1444"
-                  loading="lazy"
                   data-shot="automation"
                   alt="Fix failing CI automation triggered when CI fails, using a fresh worktree per run on Opus 5.5 with cross-lab review enabled."
                 />
@@ -600,15 +576,14 @@
             <li>
               <b>Rate-limit failover</b>
               <span
-                >Hit a cap mid-refactor and the thread carries on in another harness, history and plan
+                >Hit a cap mid-refactor and the thread carries on in another agent, history and plan
                 intact.</span
               >
             </li>
             <li>
               <b>Worktrees &amp; checkpoints</b>
               <span
-                >Isolated git worktrees per thread, with turn checkpoints that rewind chat and files
-                together.</span
+                >Isolated workspaces per thread, with checkpoints that rewind chat and files together.</span
               >
             </li>
             <li>
@@ -621,7 +596,7 @@
             <li>
               <b>Terminals, preview &amp; Hub</b>
               <span
-                >Per-thread shells, a browser preview agents can drive, and one Hub for every harness's MCP
+                >Per-thread shells, a browser preview agents can drive, and one Hub for all your agents' tools
                 and skills.</span
               >
             </li>
@@ -629,217 +604,69 @@
         </div>
       </section>
 
-      <!-- Which harnesses, how each signs in, and what never leaves the machine: told once. -->
-      <section class="band harnesses" id="harnesses" aria-labelledby="harnesses-title">
+      <!-- Supported agents: clean recognition without setup or architecture jargon. -->
+      <section class="band agents" id="harnesses" aria-labelledby="harnesses-title">
         <div class="wrap">
-          <div class="head">
-            <h2 class="title" id="harnesses-title">Nine harnesses. Zero markup. Local-first.</h2>
-            <p class="lede">
-              Install the CLIs you already use and sign in with them directly. Cerium finds them on its own,
-              never reads your tokens or keys, and sits nowhere between you and your providers.
-            </p>
+          <div class="agents-head">
+            <h2 class="subtitle" id="harnesses-title">Works with the agents you already pay for</h2>
+            <p>Sign in with your existing subscriptions directly—no extra fees, no middleman.</p>
           </div>
-
-          <ul class="roster" aria-label="Supported harnesses">
+          <ul class="agent-strip" aria-label="Supported coding agents">
             <li>
-              <span class="tile tile-lg m-claude"
+              <span class="tile m-claude"
                 ><svg aria-hidden="true"><use href="/icons.svg#mark-claude" /></svg
               ></span>
-              <b>Claude Code</b><span>Claude Agent SDK</span><code>claude login</code>
+              <span>Claude Code</span>
             </li>
             <li>
-              <span class="tile tile-lg m-openai"
+              <span class="tile m-openai"
                 ><svg aria-hidden="true"><use href="/icons.svg#mark-openai" /></svg
               ></span>
-              <b>Codex</b><span>codex app-server</span><code>codex login</code>
+              <span>Codex</span>
             </li>
             <li>
-              <span class="tile tile-lg m-cursor"
+              <span class="tile m-cursor"
                 ><svg aria-hidden="true"><use href="/icons.svg#mark-cursor" /></svg
               ></span>
-              <b>Cursor</b><span>@cursor/sdk</span><i>Browser sign-in</i>
+              <span>Cursor</span>
             </li>
             <li>
-              <span class="tile tile-lg m-opencode"
+              <span class="tile m-opencode"
                 ><svg aria-hidden="true"><use href="/icons.svg#mark-opencode" /></svg
               ></span>
-              <b>OpenCode</b><span>opencode serve</span><code>opencode auth login</code>
+              <span>OpenCode</span>
             </li>
             <li>
-              <span class="tile tile-lg m-meta"
+              <span class="tile m-meta"
                 ><svg aria-hidden="true"><use href="/icons.svg#mark-meta" /></svg
               ></span>
-              <b>Muse Code</b><span>muse serve</span><code>muse login</code>
+              <span>Muse Code</span>
             </li>
             <li>
-              <span class="tile tile-lg m-antigravity"
+              <span class="tile m-antigravity"
                 ><svg aria-hidden="true"><use href="/icons.svg#mark-antigravity" /></svg
               ></span>
-              <b>Antigravity</b><span>Antigravity CLI (ACP)</span><code>agy acp --login</code>
+              <span>Antigravity</span>
             </li>
             <li>
-              <span class="tile tile-lg m-copilot"
+              <span class="tile m-copilot"
                 ><svg aria-hidden="true"><use href="/icons.svg#mark-copilot" /></svg
               ></span>
-              <b>GitHub Copilot</b><span>Copilot CLI (JSON-RPC)</span><code>copilot login</code>
+              <span>GitHub Copilot</span>
             </li>
             <li>
-              <span class="tile tile-lg m-grok"
+              <span class="tile m-grok"
                 ><svg aria-hidden="true"><use href="/icons.svg#mark-grok" /></svg
               ></span>
-              <b>Grok Build</b><span>Grok Build CLI (ACP)</span><code>grok login</code>
+              <span>Grok Build</span>
             </li>
             <li>
-              <span class="tile tile-lg m-devin"
+              <span class="tile m-devin"
                 ><svg aria-hidden="true"><use href="/icons.svg#mark-devin" /></svg
               ></span>
-              <b>Devin</b><span>Devin CLI (ACP)</span><code>devin auth login</code>
+              <span>Devin</span>
             </li>
           </ul>
-
-          <div class="trust pane">
-            <div
-              class="machine"
-              role="img"
-              aria-label="Cerium architecture: the UI talks to the local backend over WebSocket, the backend writes every event to a local SQLite log and coordinates your harnesses over an MCP bus, and each harness connects directly to its own provider."
-            >
-              <p class="machine-label" aria-hidden="true">Your machine or server</p>
-              <div class="flow" aria-hidden="true">
-                <p class="node"><b>Cerium UI</b>React</p>
-                <p class="wire"><span>WebSocket</span></p>
-                <p class="node"><b>Backend</b>Effect</p>
-                <p class="wire"></p>
-                <p class="node"><b>SQLite</b>event log</p>
-              </div>
-              <p class="bus" aria-hidden="true"><span>MCP bus: spawn, message, stop</span></p>
-              <p class="machine-note" aria-hidden="true">
-                <span class="beam"></span>Each harness talks straight to its own provider
-              </p>
-            </div>
-            <dl class="facts">
-              <div>
-                <dt>No model proxy</dt>
-                <dd>Cerium runs no agent loop of its own and relays none of your model traffic.</dd>
-              </div>
-              <div>
-                <dt>Local event log</dt>
-                <dd>Every thread, tool call, and diff is stored in SQLite on your machine.</dd>
-              </div>
-              <div>
-                <dt>No usage analytics</dt>
-                <dd>No tracking. Scrubbed crash reports are on by default and off in one click.</dd>
-              </div>
-              <div>
-                <dt>Verifiable builds</dt>
-                <dd>Built in public GitHub Actions with SLSA provenance attestations.</dd>
-              </div>
-            </dl>
-            <p class="trust-links">
-              Remote sync is opt-in. <a class="link" href="/privacy/">Privacy policy</a>
-              <a class="link" href="/terms/">Terms</a>
-              <a class="link" href="/remote/">Remote access</a>
-            </p>
-          </div>
-        </div>
-      </section>
-
-      <!-- Headless host CLI: the local browser UI, or a 24/7 server. The full options live at /downloads/#headless. -->
-      <section class="band headless" id="headless" aria-labelledby="headless-title">
-        <div class="wrap run">
-          <div class="run-copy">
-            <h2 class="title" id="headless-title">Desktop, browser, or a 24/7 server</h2>
-            <p class="lede">
-              One install gives you <code>cerium-host</code>. Open the full UI in your browser with no account
-              and no desktop installer, or keep it running on a VPS and steer it from your phone.
-            </p>
-            <p class="run-links">
-              <a class="link" href="/remote/">Remote access</a>
-              <a class="link" href="/downloads/#headless">All install options</a>
-              <a class="link" href="https://github.com/CeriumHQ/cerium/blob/main/apps/cli/README.md"
-                >CLI docs</a
-              >
-            </p>
-          </div>
-          <div class="host-box pane" data-host-install>
-            <div class="host-bar">
-              <div class="host-tabs" role="tablist" aria-label="Install method">
-                <button
-                  type="button"
-                  class="host-tab"
-                  role="tab"
-                  aria-selected="true"
-                  data-host-tab="unix"
-                  data-host-prompt="$"
-                  data-host-command="curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh"
-                >
-                  macOS &amp; Linux
-                </button>
-                <button
-                  type="button"
-                  class="host-tab"
-                  role="tab"
-                  aria-selected="false"
-                  tabindex="-1"
-                  data-host-tab="windows"
-                  data-host-prompt=">"
-                  data-host-command="irm https://cerium.nonlooped.xyz/install.ps1 | iex"
-                >
-                  Windows
-                </button>
-              </div>
-              <span class="host-runtime">x64 &amp; ARM64 · Node 24 bundled · SHA-256 verified</span>
-            </div>
-            <div class="host-step">
-              <p class="host-label">Install</p>
-              <div class="host-cmd">
-                <span class="host-line">
-                  <span class="host-prompt" aria-hidden="true" data-host-prompt-out>$</span>
-                  <code data-host-cmd-out>curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh</code>
-                </span>
-                <button
-                  type="button"
-                  class="copy-button"
-                  data-copy="curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh"
-                  data-host-copy
-                  aria-label="Copy install command"
-                >
-                  Copy
-                </button>
-              </div>
-            </div>
-            <div class="host-step">
-              <p class="host-label">Open in your browser</p>
-              <div class="host-cmd">
-                <span class="host-line">
-                  <span class="host-prompt" aria-hidden="true">$</span>
-                  <code>cerium-host ui</code>
-                </span>
-                <button
-                  type="button"
-                  class="copy-button"
-                  data-copy="cerium-host ui"
-                  aria-label="Copy local browser command"
-                >
-                  Copy
-                </button>
-              </div>
-            </div>
-            <div class="host-step">
-              <p class="host-label">Or run 24/7</p>
-              <div class="host-cmd host-cmd-multi">
-                <pre><code>cerium-host login
-cerium-host service install</code></pre>
-                <button
-                  type="button"
-                  class="copy-button"
-                  data-copy="cerium-host login&#10;cerium-host service install"
-                  aria-label="Copy remote server commands"
-                >
-                  Copy
-                </button>
-              </div>
-            </div>
-          </div>
         </div>
       </section>
 
@@ -858,7 +685,7 @@ cerium-host service install</code></pre>
                 <svg aria-hidden="true" data-system-mark><use href="/icons.svg#mark-windows" /></svg>
                 <span data-download-label>Download for Windows</span>
               </a>
-              <a class="button button-glass" href="#headless">
+              <a class="button button-glass" href="/remote/">
                 <svg aria-hidden="true"><use href="/icons.svg#mark-terminal" /></svg>
                 <span>Run in browser</span>
               </a>
