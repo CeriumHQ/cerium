@@ -479,6 +479,18 @@ html:active-view-transition-type(launch)::view-transition-new(root) {
   }
 
   /*
+   * A message box whose sent text is held over it until the transcript takes it: the text seems to
+   * stay in the box, so neither the placeholder nor the caret shows beneath it.
+   */
+  [data-launching] > :not([contenteditable]) {
+    visibility: hidden;
+  }
+
+  [data-launching] > [contenteditable] {
+    caret-color: transparent;
+  }
+
+  /*
    * Something that arrives in a list while it's in view, such as a reply in the transcript, rising
    * into place; a message sent from the message box rises further, out of the box.
    */

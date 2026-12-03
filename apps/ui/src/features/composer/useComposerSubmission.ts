@@ -150,7 +150,7 @@ export function useComposerSubmission({
     const message = withComments(text, comments);
     // Its text stays where it was written until the transcript shows it and flies it there. One sent
     // behind a running turn waits in the box instead.
-    if (!running && input.current) launch(input.current, message);
+    if (!running && input.current) launch(input.current, message, key);
     setDrafts((current) => withoutDraft(current, key));
     onClear();
     const release = holdRenderer();

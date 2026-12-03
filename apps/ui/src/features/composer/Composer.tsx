@@ -30,6 +30,7 @@ import { isSendKey, longPasteAtom, sendKeyAtom } from "../settings/preferences.t
 import { AttachmentTray } from "./AttachmentTray.tsx";
 import { BackgroundTray, type Background } from "./BackgroundTray.tsx";
 import { CommentTray } from "./CommentTray.tsx";
+import { useHoldsLaunch } from "./flight.ts";
 import {
   segmentsOf,
   emptyDraft,
@@ -387,7 +388,9 @@ export function Composer({
     !needsFolder &&
     !projectsOpen &&
     !deviceOpen;
-  const inline = oneLine || compact || rests;
+  // A message just sent stays in the box until the transcript takes it, so the box keeps its shape.
+  const holdsLaunch = useHoldsLaunch(draftKey);
+  const inline = oneLine || ((compact || rests) && !holdsLaunch);
   // The glass carries the message, controls and trays between the one-line and open shapes.
   const glass = useRef<HTMLDivElement>(null);
   const failedFiles = draft.attachments.filter((attachment) => attachment.state._tag === "Failed").length;
@@ -739,6 +742,8 @@ export function Composer({
             blur of what scrolls under it and the shadow it casts below, never as a dark slab over the glass. */}
         <div
           ref={glass}
+          // A message just sent holds the box's shape until it rises clear of the box's top edge.
+          data-composer=""
           className={`pointer-events-auto relative border bg-surface-film shadow-film backdrop-blur-2xl transition-colors ${
             dragging ? "border-accent" : "border-line-strong"
           } ${inline ? `flex flex-wrap content-start items-end rounded-[24px] p-1 ${lineRow}` : "rounded-[18px]"} ${
