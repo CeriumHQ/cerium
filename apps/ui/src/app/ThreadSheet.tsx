@@ -12,7 +12,6 @@ import {
   GitBranch,
   GitPullRequestArrow,
   Globe,
-  Monitor,
   Play,
   RefreshCw,
   Settings2,
@@ -59,9 +58,6 @@ export interface ThreadSheetProps {
   readonly connectionStatus?: ShownStatus | undefined;
   /** Tries the line again now; the Retry button spins until what it returns settles. */
   readonly onRetry?: (() => unknown) | undefined;
-  /** Offered while the account has another computer to drive. */
-  readonly onSwitchMachine?: (() => void) | undefined;
-  readonly hasOtherMachines?: boolean | undefined;
   readonly workspace?: CompactWorkspace | undefined;
   readonly run?: RunProps | undefined;
   readonly agents: ReadonlyArray<ProviderId>;
@@ -100,8 +96,6 @@ export function ThreadSheet({
   title,
   connectionStatus,
   onRetry,
-  onSwitchMachine,
-  hasOtherMachines = false,
   workspace,
   run,
   agents,
@@ -181,20 +175,7 @@ export function ThreadSheet({
           </div>
         ) : (
           <div key="main" className={`${pageClass} pb-1`}>
-            {degraded ? (
-              <ConnectionCard
-                status={connectionStatus}
-                onRetry={onRetry}
-                onSwitchMachine={
-                  hasOtherMachines && onSwitchMachine
-                    ? () => {
-                        close();
-                        onSwitchMachine();
-                      }
-                    : undefined
-                }
-              />
-            ) : null}
+            {degraded ? <ConnectionCard status={connectionStatus} onRetry={onRetry} /> : null}
             {workspace ? (
               <SheetSection title="Workspace">
                 <WorkspaceSummary workspace={workspace} onOpen={() => goTo("workspace")} />
@@ -232,15 +213,7 @@ export function ThreadSheet({
   );
 }
 
-function ConnectionCard({
-  status,
-  onRetry,
-  onSwitchMachine,
-}: {
-  status: ShownStatus;
-  onRetry: (() => unknown) | undefined;
-  onSwitchMachine: (() => void) | undefined;
-}) {
+function ConnectionCard({ status, onRetry }: { status: ShownStatus; onRetry: (() => unknown) | undefined }) {
   const [retrying, setRetrying] = useState(false);
   const live = useRef(true);
   useEffect(
@@ -300,15 +273,6 @@ function ConnectionCard({
           </Button>
         ) : null}
       </div>
-      {onSwitchMachine ? (
-        <SheetRow
-          onClick={onSwitchMachine}
-          icon={<Monitor size={16} strokeWidth={1.75} />}
-          trailing={<ChevronRight size={16} strokeWidth={1.75} />}
-        >
-          Switch computer
-        </SheetRow>
-      ) : null}
     </div>
   );
 }

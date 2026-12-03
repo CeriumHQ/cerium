@@ -9,6 +9,7 @@ import type {
   WorkspaceChoice,
 } from "@cerium/protocol";
 
+import type { DrivenMachine } from "../../backend/machine.ts";
 import type { AgentContext } from "../agents/model.ts";
 import type { Followup } from "./followup.ts";
 import type { HandoffChoice, ModelSwitch } from "./models.ts";
@@ -106,6 +107,8 @@ export type ComposerTarget =
       /** The chosen project folder, if any. */
       readonly folder: string | undefined;
       readonly onChooseFolder: (folder: string) => void;
+      /** Switches which computer this new thread will run on. */
+      readonly onChooseMachine?: ((machine: DrivenMachine | undefined) => void) | undefined;
       /** The backend accepts a work thread without a project folder. */
       readonly supportsNoProject: boolean;
       /** Providers whose harness is installed and logged in. */

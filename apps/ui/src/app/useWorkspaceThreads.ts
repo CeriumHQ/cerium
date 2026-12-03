@@ -366,6 +366,7 @@ export function useWorkspaceThreads({
     selectedSummary,
     overviews,
     account,
+    heard,
     thisComputer,
     drivenId,
     drivenDevice,

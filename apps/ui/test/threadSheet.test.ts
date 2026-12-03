@@ -78,9 +78,8 @@ describe("ThreadSheet", () => {
     vi.useFakeTimers();
     let settle = () => {};
     const onRetry = vi.fn<() => Promise<void>>(() => new Promise<void>((resolve) => (settle = resolve)));
-    const onSwitchMachine = vi.fn<() => void>();
     const offline: ShownStatus = { kind: "offline", machine: "studio-mac", presence: "Last seen 3m ago" };
-    await render(base({ connectionStatus: offline, onRetry, onSwitchMachine, hasOtherMachines: true }));
+    await render(base({ connectionStatus: offline, onRetry }));
     expect(text()).toContain("studio-mac");
     expect(text()).toContain("Last seen 3m ago");
     const retry = button("Retry connection")!;
@@ -94,20 +93,6 @@ describe("ThreadSheet", () => {
       await vi.advanceTimersByTimeAsync(1_000);
     });
     expect(retry.textContent).toBe("Retry");
-
-    await act(async () => button("Switch computer")?.click());
-    expect(onSwitchMachine).toHaveBeenCalledOnce();
-  });
-
-  it("hides Switch computer without another computer", async () => {
-    await render(
-      base({
-        connectionStatus: { kind: "reconnecting" },
-        onRetry: () => undefined,
-        onSwitchMachine: () => {},
-      }),
-    );
-    expect(text()).toContain("Reconnecting…");
     expect(button("Switch computer")).toBeUndefined();
   });
 

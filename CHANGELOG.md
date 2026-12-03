@@ -13,6 +13,7 @@ All notable changes to Cerium are recorded here. The format follows
 
 ### Changed
 
+- Device selection moved out of the window chrome and into a new thread's message box: each new thread picks the computer it runs on, remembers your latest choice, and opening a thread or tab switches to its computer without losing the others' open tabs.
 - Inbox cards say where each thread stands: the request it waits on, with **Allow** and **Deny** for a tool request, the step it's on and how long its turn has run, or what it left (lines and files changed, open review findings, CI). The inbox draws its Needs you, Working, Unread, Pinned and time groups as labelled sections.
 - A file opened from a conversation, such as a diff from Source control or a turn's changes, opens beside it when the pane can split, so the thread and its message box stay in view.
 - The rail keeps a usage ring only for a harness under a quarter left or with a thread at work, and folds the rest into one meter. On a phone the places are labelled and the rings leave the tab bar; a harness running low marks Settings instead.

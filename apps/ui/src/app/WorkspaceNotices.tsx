@@ -1,10 +1,8 @@
-import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import { Cause } from "effect";
 import { AsyncResult } from "effect/reactivity";
-import { useContext } from "react";
 
 import { connectionProblemAtom } from "../backend/client.ts";
-import { driveMachine } from "../backend/machine.ts";
 import { WEB } from "../backend/target.ts";
 import { UnreachableNotice } from "../features/account/AccountNotice.tsx";
 import { presenceLabel } from "../features/account/model.ts";
@@ -32,7 +30,6 @@ export function WorkspaceNotices({
   readonly threads: WorkspaceThreads;
   readonly errors: ReturnType<typeof useWorkspaceErrors>;
 }) {
-  const registry = useContext(RegistryContext);
   const { connection, drivenDevice, backendFailure, threadsResult } = threads;
   const problem = useAtomValue(connectionProblemAtom);
   // A phone says how the line stands in its bar and the thread's sheet, leaving the transcript its room.
@@ -48,7 +45,6 @@ export function WorkspaceNotices({
                 machine={driven.name}
                 presence={drivenDevice && !drivenDevice.online ? presenceLabel(drivenDevice) : undefined}
                 reason={problem}
-                onBack={WEB ? undefined : () => driveMachine(registry, undefined)}
               />
             </NoticeSwap>
           )
