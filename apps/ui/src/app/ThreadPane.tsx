@@ -62,8 +62,8 @@ import {
 import { sentPrompts } from "../features/composer/promptHistory.ts";
 import type { AskSide } from "../features/composer/SideQuestion.tsx";
 import type { Followup } from "../features/composer/followup.ts";
-import { draftProjectFolder, segmentsOf } from "../features/composer/draft.ts";
-import { draftsAtom, draftStartAtom, startedNow, withDraft } from "../features/composer/drafts.ts";
+import { draftProjectFolder, hasContent, segmentsOf } from "../features/composer/draft.ts";
+import { draftAtom, draftsAtom, draftStartAtom, startedNow, withDraft } from "../features/composer/drafts.ts";
 import { NewThreadStarts } from "../features/composer/NewThreadStarts.tsx";
 import {
   cancelMessage,
@@ -399,6 +399,8 @@ export function ThreadPane({
   const events = AsyncResult.getOrElse(useAtomValue(summaryAtom), (): ReadonlyArray<AgentEvent> => []);
   const draftStart = useAtomValue(draftStartAtom(draftKey));
   const newFolder = draftProjectFolder(draftStart, folder);
+  /** The new thread's message holds something, so its starts give way to it. */
+  const drafted = hasContent(useAtomValue(draftAtom(draftKey)));
 
   const lead = viewed ? leadOf(viewed.agents) : undefined;
   const child = viewed?.agents.find((agent) => agent.id === inspectedAgent && agent.parentId !== undefined);
@@ -782,26 +784,30 @@ export function ThreadPane({
                 onSeat={setSeat}
                 boxHeight={composerHeight}
                 starts={
-                  <NewThreadStarts
-                    mode={mode}
-                    folder={newFolder}
-                    github={github}
-                    onPick={(start) => {
-                      registry.set(
-                        draftsAtom,
-                        withDraft(registry.get(draftsAtom), draftKey, (draft) => ({
-                          ...draft,
-                          segments: [{ kind: "text", text: start.text }],
-                          start: {
-                            ...(draft.start ?? startedNow({ mode })),
-                            ...(start.folder === undefined ? {} : { folder: start.folder, noProject: false }),
-                            ...(start.taskId === undefined ? {} : { taskId: start.taskId }),
-                          },
-                        })),
-                      );
-                      input.current?.focus();
-                    }}
-                  />
+                  drafted ? undefined : (
+                    <NewThreadStarts
+                      mode={mode}
+                      folder={newFolder}
+                      github={github}
+                      onPick={(start) => {
+                        registry.set(
+                          draftsAtom,
+                          withDraft(registry.get(draftsAtom), draftKey, (draft) => ({
+                            ...draft,
+                            segments: [{ kind: "text", text: start.text }],
+                            start: {
+                              ...(draft.start ?? startedNow({ mode })),
+                              ...(start.folder === undefined
+                                ? {}
+                                : { folder: start.folder, noProject: false }),
+                              ...(start.taskId === undefined ? {} : { taskId: start.taskId }),
+                            },
+                          })),
+                        );
+                        input.current?.focus();
+                      }}
+                    />
+                  )
                 }
               />
             )}
