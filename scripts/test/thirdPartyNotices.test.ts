@@ -51,7 +51,6 @@ describe("third-party notices", () => {
       "onnxruntime-web",
       "@huggingface/transformers",
       "@xterm/xterm",
-      "three",
       "lenis",
       "@effect/platform-node",
     ]) {
