@@ -5,8 +5,9 @@ import { type ModelInfo, type ModelSpeed, type ProviderId, type Team } from "@ce
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { Check, ChevronDown, GitFork, Search, Star, Zap } from "lucide-react";
-import { useState, type KeyboardEvent } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 
+import { useCompact } from "../../app/compact.ts";
 import { usageRings, type UsageRing } from "../../app/railModel.ts";
 import { usageAtom } from "../../backend/usage.ts";
 import { ProviderLogo } from "../../components/ProviderLogo.tsx";
@@ -551,15 +552,27 @@ function MenuPopup({
       : undefined;
   const wide = teamSide !== undefined || tunes;
   // With a rail or a side panel the menu keeps one height, so switching tab or model doesn't move it.
-  // On a phone that height is what fits above the message box, under the status bar: the rail and the
-  // list scroll inside it rather than stretching it off the top of the screen, as the keyboard would.
+  // On a phone it's a sheet from the bottom of the screen (app.css), with the rail across its top: the
+  // list scrolls inside it, and the keyboard, once the search is tapped, lifts it.
   const fixed = browse.railed || tunes;
+  const popup = useRef<HTMLDivElement>(null);
+  const compact = useCompact();
   return (
     <Combobox.Portal>
-      <Combobox.Positioner side={side} align={align} sideOffset={6} className="z-50 outline-none">
+      <Combobox.Backdrop className="phone-sheet-scrim" />
+      <Combobox.Positioner
+        side={side}
+        align={align}
+        sideOffset={6}
+        className="phone-sheet-positioner z-50 outline-none"
+      >
         <Combobox.Popup
           aria-label="Models"
-          className={`flex max-w-(--available-width) origin-(--transform-origin) overflow-hidden rounded-xl border border-line-subtle bg-surface-overlay text-fg-primary shadow-overlay backdrop-blur-2xl transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0 ${wide ? "w-[39rem]" : "w-[27rem]"} ${fixed ? "h-[min(30rem,calc(var(--available-height)-env(safe-area-inset-top)-0.5rem))] md:h-[min(24.5rem,calc(var(--available-height)-0.5rem))]" : "max-md:max-h-[calc(var(--available-height)-env(safe-area-inset-top)-0.5rem)]"}`}
+          ref={popup}
+          // On a phone the sheet is for picking, not typing: the keyboard stays down until the search
+          // is tapped, and the sheet doesn't scroll the page to a field still sliding in.
+          initialFocus={compact ? popup : true}
+          className={`phone-sheet-popup phone-sheet-flush flex max-w-(--available-width) max-md:flex-col origin-(--transform-origin) overflow-hidden rounded-xl border border-line-subtle bg-surface-overlay text-fg-primary shadow-overlay backdrop-blur-2xl transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0 ${wide ? "w-[39rem]" : "w-[27rem]"} ${fixed ? "max-md:h-[min(40rem,calc(var(--app-height,100dvh)*0.85))] md:h-[min(24.5rem,calc(var(--available-height)-0.5rem))]" : ""}`}
         >
           {browse.railed ? <Rail tabs={tabs} available={available} browse={browse} /> : null}
           <div className="flex min-w-0 flex-1 max-md:min-h-0 max-md:flex-col">
@@ -576,7 +589,7 @@ function MenuPopup({
               </div>
               <ScrollArea
                 className={fixed ? "flex-1" : ""}
-                viewportClassName={`scroll-py-1 ${fixed ? "" : "max-h-[min(17rem,calc(var(--available-height)-4rem))]"}`}
+                viewportClassName={`scroll-py-1 ${fixed ? "" : "max-h-[min(17rem,calc(var(--available-height)-4rem))] max-md:max-h-[calc(var(--app-height,100dvh)*0.6)]"}`}
               >
                 <Combobox.Empty>
                   <p className="px-3 py-5 text-center text-meta leading-relaxed text-fg-tertiary">{empty}</p>
@@ -783,7 +796,7 @@ function Rail({
       }}
       orientation="vertical"
       aria-label="Harness"
-      className="flex w-12 shrink-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-r border-line-subtle bg-surface-sunken/40 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:w-13"
+      className="flex w-12 shrink-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-r border-line-subtle bg-surface-sunken/40 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:w-auto max-md:flex-row max-md:overflow-x-auto max-md:overflow-y-hidden max-md:border-r-0 max-md:bg-transparent max-md:px-2 max-md:pt-2.5 max-md:pb-1"
     >
       {tabs.map((tab) => (
         <Tooltip key={tab} label={railLabel(tab)} side="right">
@@ -792,7 +805,7 @@ function Rail({
             aria-label={railLabel(tab)}
             // The search keeps focus, so typing and the arrow keys carry on after a click.
             onMouseDown={(event) => event.preventDefault()}
-            className="relative grid size-8 shrink-0 place-items-center rounded-md text-fg-tertiary transition-colors select-none after:absolute after:inset-y-2 after:-right-2 after:w-0.5 after:rounded-full after:bg-accent after:opacity-0 after:transition-opacity hover:bg-surface-hover hover:text-fg-secondary data-pressed:bg-surface-selected data-pressed:text-fg-primary data-pressed:after:opacity-100 max-md:size-10 max-md:after:-right-1.5"
+            className="relative grid size-8 shrink-0 place-items-center rounded-md text-fg-tertiary transition-colors select-none after:absolute after:inset-y-2 after:-right-2 after:w-0.5 after:rounded-full after:bg-accent after:opacity-0 after:transition-opacity hover:bg-surface-hover hover:text-fg-secondary data-pressed:bg-surface-selected data-pressed:text-fg-primary data-pressed:after:opacity-100 max-md:size-11 max-md:rounded-xl max-md:after:hidden"
           >
             {tab === "favorites" ? (
               <Star size={15} strokeWidth={1.75} className="fill-current" />

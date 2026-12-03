@@ -14,13 +14,23 @@ export function MenuTrigger({ children }: { children: ReactElement }) {
   return <BaseMenu.Trigger render={children} />;
 }
 
-// A long menu, such as every project, scrolls inside the space the window leaves it.
+// A long menu, such as every project, scrolls inside the space the window leaves it. On a phone it
+// rises from the bottom as a sheet instead (app.css): give its positioner `phoneSheetPositioner` and
+// put a `<PhoneScrim>` before it.
 export const menuPopupClass =
-  "max-h-(--available-height) min-w-40 origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-xl border border-line-subtle bg-surface-overlay p-1 text-fg-primary shadow-overlay backdrop-blur-2xl transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0 max-md:min-w-52";
+  "phone-sheet-popup max-h-(--available-height) min-w-40 origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-xl border border-line-subtle bg-surface-overlay p-1 text-fg-primary shadow-overlay backdrop-blur-2xl transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0 max-md:min-w-52";
 
 // Touch needs taller rows and bigger text, like the thread list's.
 const itemClass =
   "flex cursor-default items-center gap-2 rounded-lg px-2 py-1.5 text-body outline-none select-none data-disabled:opacity-40 data-highlighted:bg-surface-hover max-md:gap-2.5 max-md:py-2.5 max-md:text-[15px]";
+
+/** A menu's positioner on a phone: docked to the bottom of the screen, as `.phone-sheet-positioner`. */
+export const phoneSheetPositioner = "phone-sheet-positioner";
+
+/** The scrim under a menu that shows as a sheet on a phone; nothing on a wider window. */
+export function PhoneScrim() {
+  return <BaseMenu.Backdrop className="phone-sheet-scrim" />;
+}
 
 export function MenuPopup({
   children,
@@ -33,7 +43,13 @@ export function MenuPopup({
 }) {
   return (
     <BaseMenu.Portal>
-      <BaseMenu.Positioner side={side} align={align} sideOffset={4} className="z-50 outline-none">
+      <PhoneScrim />
+      <BaseMenu.Positioner
+        side={side}
+        align={align}
+        sideOffset={4}
+        className={`z-50 outline-none ${phoneSheetPositioner}`}
+      >
         <BaseMenu.Popup className={menuPopupClass}>{children}</BaseMenu.Popup>
       </BaseMenu.Positioner>
     </BaseMenu.Portal>
@@ -97,7 +113,11 @@ export function MenuSubmenu({
         <ChevronRight size={13} strokeWidth={1.75} className="ml-auto -mr-0.5 text-fg-tertiary" />
       </BaseMenu.SubmenuTrigger>
       <BaseMenu.Portal>
-        <BaseMenu.Positioner sideOffset={2} alignOffset={-4} className="z-50 outline-none">
+        <BaseMenu.Positioner
+          sideOffset={2}
+          alignOffset={-4}
+          className={`z-50 outline-none ${phoneSheetPositioner}`}
+        >
           <BaseMenu.Popup className={menuPopupClass}>{children}</BaseMenu.Popup>
         </BaseMenu.Positioner>
       </BaseMenu.Portal>
@@ -216,7 +236,8 @@ export function ContextMenuArea({ children, menu }: { children: ReactElement; me
     <ContextMenu.Root onOpenChange={watchFocus}>
       <ContextMenu.Trigger render={children} />
       <ContextMenu.Portal>
-        <ContextMenu.Positioner className="z-50 outline-none">
+        <ContextMenu.Backdrop className="phone-sheet-scrim" />
+        <ContextMenu.Positioner className={`z-50 outline-none ${phoneSheetPositioner}`}>
           <ContextMenu.Popup finalFocus={finalFocus} className={menuPopupClass}>
             {menu}
           </ContextMenu.Popup>
@@ -261,7 +282,7 @@ export function PointMenu({
           align="start"
           sideOffset={-5}
           alignOffset={2}
-          className="z-50 outline-none"
+          className={`z-50 outline-none ${phoneSheetPositioner}`}
         >
           <BaseMenu.Popup finalFocus={false} className={menuPopupClass}>
             {children}

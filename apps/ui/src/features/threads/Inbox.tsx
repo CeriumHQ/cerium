@@ -730,7 +730,7 @@ function BoxPanel({
         </output>
       )}
       <ScrollArea className="flex-1" viewportRef={viewport}>
-        <nav ref={content} aria-label={label} className="px-2 pb-3">
+        <nav ref={content} aria-label={label} className="px-2 pb-3 max-md:pb-24">
           <ul className="flex flex-col gap-0.5">{children}</ul>
           {typeof empty === "string" ? (
             <p className="px-2 py-12 text-center text-meta text-fg-tertiary max-md:text-[14px]">{empty}</p>

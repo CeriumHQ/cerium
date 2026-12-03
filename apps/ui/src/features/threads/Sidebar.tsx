@@ -157,8 +157,9 @@ export function Sidebar({
   }, []);
 
   return (
-    <div ref={root} className="flex h-full flex-col">
-      <div className="flex items-center gap-1 px-2 pt-1 pb-3">
+    <div ref={root} className="group/home relative flex h-full flex-col">
+      {/* On a phone the search moves beside the Work and Chat switch, and New thread to the corner. */}
+      <div className="flex items-center gap-1 px-2 pt-1 pb-3 max-md:hidden">
         <Button
           onClick={onNewThread}
           data-statement
@@ -179,7 +180,15 @@ export function Sidebar({
         />
       </div>
 
-      <ModeSwitch mode={mode} threads={threads} onChange={onModeChange} />
+      <div className="flex items-center max-md:gap-1 max-md:pt-1 max-md:pr-2">
+        <ModeSwitch mode={mode} threads={threads} onChange={onModeChange} />
+        <IconButton
+          icon={Search}
+          label="Search and commands"
+          onClick={() => onSearchOpenChange(true)}
+          className="mb-2 size-10 md:hidden"
+        />
+      </div>
 
       {mode === "work" ? (
         <Inbox
@@ -219,6 +228,14 @@ export function Sidebar({
           onMarkRead={onMarkRead}
         />
       )}
+      {/* A phone's New thread, where the thumb rests, above the tabs; the bulk bar takes its place. */}
+      <Button
+        onClick={onNewThread}
+        className="absolute right-4 bottom-4 z-20 flex h-13 items-center gap-2 rounded-full bg-accent pr-5 pl-4 text-[15px] font-semibold text-accent-fg shadow-overlay transition-[scale,background-color] duration-150 ease-out-soft select-none active:scale-[0.96] active:bg-accent-strong md:hidden group-has-[[aria-label='Bulk_actions']]/home:hidden"
+      >
+        <SquarePen size={18} strokeWidth={2} aria-hidden />
+        {mode === "work" ? "New thread" : "New chat"}
+      </Button>
     </div>
   );
 }
@@ -251,7 +268,7 @@ function ModeSwitch({
         if (next === "work" || next === "chat") onChange(next);
       }}
       aria-label="List"
-      className={`mx-2 mb-2 ${segmentedTrackClass}`}
+      className={`mx-2 mb-2 min-w-0 flex-1 ${segmentedTrackClass}`}
     >
       {(["work", "chat"] as const).map((each) => {
         const count = each === mode ? 0 : waiting(each);
@@ -340,7 +357,7 @@ function ChatList({
   return (
     <>
       <ScrollArea className="flex-1">
-        <nav className="flex flex-col gap-3 px-2 pb-3" aria-label="Chats">
+        <nav className="flex flex-col gap-3 px-2 pb-3 max-md:pb-24" aria-label="Chats">
           <DraftSection drafts={drafts} list="chat" mark="dot" {...draftActions} />
           {paged.map((section) => (
             <ChatGroup

@@ -165,13 +165,14 @@ export function MessageMenuArea({
         onContextMenu={(event) => setHit(hitAt(event))}
       >
         {children}
-        {/* The menu's Add to Tasks within reach of a pointer and the keyboard, in the message's corner. */}
+        {/* The menu's Add to Tasks within reach of a pointer and the keyboard, in the message's corner.
+            A finger holds the message for the menu instead, so the corner doesn't sit on its words. */}
         {onAddTask === undefined || text.trim() === "" ? null : (
           <Tooltip label="Add to Tasks" side="top">
             <Button
               aria-label="Add to Tasks"
               onClick={() => onAddTask(text)}
-              className={`absolute -top-1 right-0 z-10 grid size-6 place-items-center rounded-md border border-line-subtle bg-surface-overlay text-fg-tertiary shadow-overlay backdrop-blur-xl transition-[opacity,color] duration-150 ease-out-soft outline-none select-none hover:text-fg-primary focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus-ring pointer-coarse:size-8 ${
+              className={`absolute -top-1 right-0 z-10 grid size-6 place-items-center rounded-md border border-line-subtle bg-surface-overlay text-fg-tertiary shadow-overlay backdrop-blur-xl transition-[opacity,color] duration-150 ease-out-soft outline-none select-none hover:text-fg-primary focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus-ring pointer-coarse:hidden ${
                 actionsOnHover
                   ? "pointer-fine:pointer-events-none pointer-fine:opacity-0 pointer-fine:group-hover/message:pointer-events-auto pointer-fine:group-hover/message:opacity-100 pointer-fine:focus-visible:opacity-100"
                   : ""

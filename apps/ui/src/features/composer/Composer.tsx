@@ -610,25 +610,33 @@ export function Composer({
     ),
   });
 
+  // A phone's one line has room for a word or two beside its buttons, so it says the short form.
+  const short = narrow && inline;
   const placeholder = listening
     ? "Listening…"
     : outbox
-      ? outbox.machine
+      ? outbox.machine && !short
         ? `Queue a message for ${outbox.machine}`
         : "Queue a message"
       : running
-        ? "Queue a follow-up"
+        ? short
+          ? "Follow up"
+          : "Queue a follow-up"
         : resumes
-          ? thread?.ended === "failed"
-            ? "Send a message to try again"
-            : "Send a message to pick this thread back up"
+          ? short
+            ? "Reply"
+            : thread?.ended === "failed"
+              ? "Send a message to try again"
+              : "Send a message to pick this thread back up"
           : target.kind === "new"
             ? starting.length > 1
               ? `Message ${starting.length} models at once`
               : target.mode === "chat"
                 ? "Ask anything"
                 : "Describe the task"
-            : `Message ${threadShown?.label}`;
+            : short
+              ? "Message"
+              : `Message ${threadShown?.label}`;
 
   const openModels = () => {
     if (!isNew && !lead.threadPicker) return false;

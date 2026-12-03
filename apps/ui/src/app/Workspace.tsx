@@ -521,7 +521,9 @@ export function Workspace() {
           view={settingsOpen ? "settings" : (place ?? "home")}
           onSelect={(view) => {
             if (view === "settings") {
-              if (settingsOpen) setSettingsOpen(false);
+              // On a phone Settings is a tab: tapping it again goes back to its first page.
+              if (settingsOpen && compact) setSettingsPane("nav");
+              else if (settingsOpen) setSettingsOpen(false);
               else openSettings();
             } else if (view === "github" || view === "tasks" || view === "automations") {
               places.openPlace(view);
