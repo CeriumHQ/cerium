@@ -6,7 +6,6 @@ import { startArtifact } from "./artifact.ts";
 import { startChrome } from "./chrome.ts";
 import { bindCopyButtons } from "./copy.ts";
 import { handheld, windows } from "./platform.ts";
-import type { Prism } from "./prism.ts";
 import { savedPalette, setPalette } from "./palette.ts";
 
 /** Splits a headline's lines into letters the width animation can stretch one by one. */
@@ -33,6 +32,15 @@ const split = (root: HTMLElement) => {
   root.setAttribute("aria-label", [...root.children].map((line) => line.textContent).join(" "));
 };
 
+/** The arrow, Home, and End keys a tablist or radio group moves its choice with. */
+const stepFor = (key: string, at: number, count: number): number | undefined => {
+  if (key === "ArrowRight" || key === "ArrowDown") return (at + 1) % count;
+  if (key === "ArrowLeft" || key === "ArrowUp") return (at - 1 + count) % count;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+  return undefined;
+};
+
 startChrome({ appOnHandheld: true });
 
 for (const root of document.querySelectorAll<HTMLElement>("[data-split]")) split(root);
@@ -40,27 +48,59 @@ for (const root of document.querySelectorAll<HTMLElement>("[data-split]")) split
 const enter = () => document.documentElement.classList.add("ready");
 void document.fonts.load('1em "Anybody Variable"').then(enter, enter);
 
-const hero = document.querySelector<HTMLElement>(".hero")!;
-const labels = [...hero.querySelectorAll<HTMLElement>("[data-band]")];
-labels.forEach((label, i) => label.style.setProperty("--i", String(i)));
-// The prism's scene loads on its own, so the headline never waits for three.js.
-let prism: Prism | undefined;
-/** What tints the prism's glass: the theme's accent, thinned, so the glass stays clear. */
-const GLASS = "color-mix(in oklab, var(--accent) 45%, white)";
-
 startArtifact(document.querySelector<HTMLElement>("[data-artifact]")!);
 bindCopyButtons();
 
+// The hero's window: one view of the app at a time, crossfading. Two views have no phone capture, so
+// a phone's tablist leaves them out and falls back to the thread when the window narrows onto one.
+const tabs = [...document.querySelectorAll<HTMLButtonElement>("[data-views] [role='tab']")];
+const views = [...document.querySelectorAll<HTMLElement>("[data-view]")];
+const narrow = matchMedia("(max-width: 700px)");
+const shown = () => tabs.filter((tab) => !(narrow.matches && tab.hasAttribute("data-wide-only")));
+const show = (tab: HTMLButtonElement) => {
+  for (const each of tabs) {
+    const selected = each === tab;
+    each.setAttribute("aria-selected", String(selected));
+    each.tabIndex = selected ? 0 : -1;
+  }
+  for (const view of views) {
+    const on = view.dataset.view === tab.dataset.tab;
+    view.toggleAttribute("data-on", on);
+    view.toggleAttribute("inert", !on);
+    if (on) view.removeAttribute("aria-hidden");
+    else view.setAttribute("aria-hidden", "true");
+    // The first view loads first; the rest follow lazily, and one asked for loads at once.
+    if (on) for (const img of view.querySelectorAll("img")) img.loading = "eager";
+  }
+  tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+};
+for (const tab of tabs) tab.addEventListener("click", () => show(tab));
+document.querySelector("[data-views]")?.addEventListener("keydown", (event) => {
+  const list = shown();
+  const at = list.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
+  const to = stepFor((event as KeyboardEvent).key, Math.max(at, 0), list.length);
+  if (to === undefined) return;
+  event.preventDefault();
+  const next = list[to]!;
+  show(next);
+  next.focus();
+});
+narrow.addEventListener("change", () => {
+  const current = tabs.find((tab) => tab.getAttribute("aria-selected") === "true");
+  if (current && !shown().includes(current)) show(tabs[0]!);
+});
+
+// The headless install: one command per system, the visitor's first.
 const hostBox = document.querySelector<HTMLElement>("[data-host-install]");
 if (hostBox) {
-  const tabs = [...hostBox.querySelectorAll<HTMLButtonElement>("[data-host-tab]")];
+  const hostTabs = [...hostBox.querySelectorAll<HTMLButtonElement>("[data-host-tab]")];
   const promptOut = hostBox.querySelector<HTMLElement>("[data-host-prompt-out]");
   const cmdOut = hostBox.querySelector<HTMLElement>("[data-host-cmd-out]");
   const copyBtn = hostBox.querySelector<HTMLButtonElement>("[data-host-copy]");
   const selectHostTab = (id: string) => {
-    const active = tabs.find((tab) => tab.dataset["hostTab"] === id) ?? tabs[0];
+    const active = hostTabs.find((tab) => tab.dataset["hostTab"] === id) ?? hostTabs[0];
     if (!active) return;
-    for (const tab of tabs) {
+    for (const tab of hostTabs) {
       const selected = tab === active;
       tab.setAttribute("aria-selected", String(selected));
       tab.tabIndex = selected ? 0 : -1;
@@ -74,14 +114,14 @@ if (hostBox) {
       delete copyBtn.dataset["copied"];
     }
   };
-  for (const tab of tabs) tab.addEventListener("click", () => selectHostTab(tab.dataset["hostTab"] ?? ""));
+  for (const tab of hostTabs)
+    tab.addEventListener("click", () => selectHostTab(tab.dataset["hostTab"] ?? ""));
   hostBox.querySelector('[role="tablist"]')?.addEventListener("keydown", (event) => {
-    const key = (event as KeyboardEvent).key;
-    const step = key === "ArrowRight" ? 1 : key === "ArrowLeft" ? -1 : 0;
-    if (step === 0) return;
+    const at = hostTabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
+    const to = stepFor((event as KeyboardEvent).key, Math.max(at, 0), hostTabs.length);
+    if (to === undefined) return;
     event.preventDefault();
-    const at = tabs.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
-    const next = tabs[(at + step + tabs.length) % tabs.length]!;
+    const next = hostTabs[to]!;
     selectHostTab(next.dataset["hostTab"] ?? "");
     next.focus();
   });
@@ -98,8 +138,8 @@ const fit = () => {
 void document.fonts.load('300 1em "Anybody Variable"').then(fit, fit);
 addEventListener("resize", fit);
 
-// Picking a theme dresses the whole page in it: the hero's prism, and each picture of the app, which
-// was taken in every theme (scripts/shoot.ts).
+// Picking a theme dresses the whole page in it, and each picture of the app, which was taken in every
+// theme (scripts/shoot.ts).
 const pictures = import.meta.glob<string>("./media/app/*.webp", {
   eager: true,
   query: "?url",
@@ -107,13 +147,15 @@ const pictures = import.meta.glob<string>("./media/app/*.webp", {
 });
 const shots = [...document.querySelectorAll<HTMLImageElement | HTMLSourceElement>("[data-shot]")];
 const picks = [...document.querySelectorAll<HTMLButtonElement>("[data-pick]")];
+const pickName = document.querySelector<HTMLElement>("[data-pick-name]");
 const pick = (id: string) => {
   setPalette(id);
   for (const button of picks) {
     button.setAttribute("aria-checked", String(button.dataset.pick === id));
     button.tabIndex = button.dataset.pick === id ? 0 : -1;
   }
-  const name = picks.find((button) => button.dataset.pick === id)?.textContent.trim() ?? id;
+  const name = picks.find((button) => button.dataset.pick === id)?.getAttribute("aria-label") ?? id;
+  if (pickName) pickName.textContent = name;
   for (const shot of shots) {
     const phone = shot.hasAttribute("data-phone") ? "-phone" : "";
     const url = pictures[`./media/app/${shot.dataset.shot}-${id}${phone}.webp`];
@@ -127,59 +169,16 @@ const pick = (id: string) => {
     if (shot.hasAttribute("data-shot-alt"))
       shot.alt = shot.alt.replace(/in the .+ theme/, `in the ${name} theme`);
   }
-  prism?.tint(GLASS);
 };
 for (const button of picks) button.addEventListener("click", () => pick(button.dataset.pick!));
 // Arrow keys move the choice, as a radio group's do.
 document.querySelector("[data-picker]")?.addEventListener("keydown", (event) => {
-  const key = (event as KeyboardEvent).key;
-  const step =
-    key === "ArrowRight" || key === "ArrowDown" ? 1 : key === "ArrowLeft" || key === "ArrowUp" ? -1 : 0;
-  if (step === 0) return;
-  event.preventDefault();
   const at = picks.findIndex((button) => button.getAttribute("aria-checked") === "true");
-  const next = picks[(at + step + picks.length) % picks.length]!;
+  const to = stepFor((event as KeyboardEvent).key, Math.max(at, 0), picks.length);
+  if (to === undefined) return;
+  event.preventDefault();
+  const next = picks[to]!;
   pick(next.dataset.pick!);
   next.focus();
 });
 pick(savedPalette());
-
-// A restored scroll position or a link to a lower section can skip the scene entirely.
-const canvas = hero.querySelector<HTMLCanvasElement>("[data-scene]")!;
-let inView = false;
-let loading = false;
-const startScene = async () => {
-  if (loading || !inView || document.hidden || document.readyState !== "complete") return;
-  loading = true;
-  const { mountPrism } = await import("./prism.ts");
-  if (!inView || document.hidden) {
-    loading = false;
-    return;
-  }
-  seen.disconnect();
-  document.removeEventListener("visibilitychange", startScene);
-  prism = mountPrism(
-    canvas,
-    labels.map((label) => ({ label, color: getComputedStyle(label).getPropertyValue("--band").trim() })),
-    hero.querySelector<HTMLElement>(".hero-copy")!,
-  );
-  if (prism === undefined) {
-    hero.toggleAttribute("data-no-webgl", true);
-    hero.toggleAttribute("data-lit", true);
-    return;
-  }
-  prism.tint(GLASS);
-  prism.play();
-  // The labels land as their bands reach them.
-  setTimeout(() => hero.toggleAttribute("data-lit", true), 1700);
-};
-const seen = new IntersectionObserver(
-  ([entry]) => {
-    inView = entry!.intersectionRatio >= 0.001;
-    void startScene();
-  },
-  { threshold: 0.001 },
-);
-seen.observe(hero);
-addEventListener("load", startScene, { once: true });
-document.addEventListener("visibilitychange", startScene);

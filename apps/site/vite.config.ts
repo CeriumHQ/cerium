@@ -7,8 +7,6 @@ import { defineConfig } from "vite-plus";
 export default defineConfig({
   build: {
     target: "es2022",
-    // The hero's three.js scene is one chunk, loaded after the page is up.
-    chunkSizeWarningLimit: 600,
     rolldownOptions: {
       input: {
         home: join(import.meta.dirname, "index.html"),

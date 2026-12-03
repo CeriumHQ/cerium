@@ -1,113 +1,92 @@
 @import "./base.css";
 
-/* ── Hero ── */
+/* The home page's own rhythm: bands a little closer than the other pages', so the story stays short. */
+main {
+  --band: clamp(4.5rem, 10vh, 7rem);
+}
+
+/* ── Hero: the pitch, then the app itself under it, inside the first screen. ── */
 
 .hero {
-  /* The scene's backdrop, read by the canvas so the glass refracts the page's own colour. */
-  --scene: oklch(from var(--page) calc(l - 0.03) c h);
   position: relative;
-  height: 100svh;
-  min-height: 40rem;
-  overflow: hidden;
   isolation: isolate;
+  padding-top: clamp(6.25rem, 12vh, 8rem);
 }
 
-.hero-scene,
-.hero-fallback {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: -1;
-}
-
-.hero-fallback {
-  display: none;
-  place-items: center;
-  color: var(--fg-primary);
-}
-
-.hero-fallback svg {
-  width: 30vmin;
-  height: 30vmin;
-  translate: 18vw -6vh;
-  opacity: 0.85;
-}
-
-.hero[data-no-webgl] .hero-scene {
-  display: none;
-}
-
-.hero[data-no-webgl] .hero-fallback {
-  display: grid;
-}
-
-/* The scene's edges sink into the page, and the copy gets a floor of shade to stand on. */
-.hero::after {
+/* The light the page is lit by: a soft wash from above, as on the app's glass. */
+.hero::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: 0 0 auto;
+  height: 56rem;
   z-index: -1;
   pointer-events: none;
   background:
-    linear-gradient(to top, var(--page) 0%, transparent 42%),
-    radial-gradient(120% 90% at 30% 60%, transparent 40%, oklch(from var(--page) l c h / 0.6) 100%);
+    radial-gradient(48% 30rem at 50% -8rem, oklch(from var(--fg-primary) l c h / 0.07), transparent 72%),
+    radial-gradient(
+      36% 22rem at 82% 10rem,
+      color-mix(in oklab, var(--accent) 7%, transparent),
+      transparent 70%
+    );
 }
 
-/* Each band's harness, carried at its beam's far end, as the app names an agent: a tile and a name. */
-.bands {
-  position: absolute;
-  inset: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  pointer-events: none;
-}
-
-.bands li {
-  position: absolute;
-  top: 0;
-  left: 0;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  translate: -12.5rem -12.5rem;
-  transform: translate(-100%, -50%);
-  padding: 0.25rem 0.6875rem 0.25rem 0.25rem;
-  border-radius: 0.5625rem;
-  font-size: 0.8125rem;
-  font-weight: 520;
-  color: var(--fg-primary);
-  white-space: nowrap;
-  background: var(--surface-overlay);
-  box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 0.08),
-    inset 0 0 0 1px var(--line-subtle),
-    0 0.625rem 1.5rem -0.875rem oklch(0 0 0 / 0.7);
-  backdrop-filter: blur(0.875rem) saturate(1.4);
-  opacity: 0;
-  transition: opacity 700ms var(--ease-out);
-}
-
-.bands .tile {
-  --mark: var(--band);
-}
-
-.hero[data-lit] .bands li {
-  opacity: 1;
-  transition-delay: calc(var(--i, 0) * 60ms);
+.hero-head {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 1.75rem clamp(2rem, 5vw, 5rem);
+  align-items: end;
 }
 
 .hero-copy {
-  position: absolute;
-  inset: auto var(--side) clamp(2.5rem, 7vh, 5rem);
   display: grid;
-  gap: clamp(1.5rem, 3.5vh, 2.5rem);
+  justify-items: start;
+  gap: 1.625rem;
+}
+
+/* Which agents, before a word of the pitch: their marks, overlapped as the app stacks a thread's helpers. */
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0.25rem 0.875rem 0.25rem 0.3125rem;
+  border-radius: 62rem;
+  background: var(--surface-raised);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.06),
+    inset 0 0 0 1px var(--line-subtle);
+  color: var(--fg-secondary);
+  font-size: 0.8125rem;
+  font-weight: 520;
+  line-height: 1.3;
+}
+
+.kicker-marks {
+  display: flex;
+}
+
+.kicker-marks .tile {
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  background: linear-gradient(var(--surface-raised) 0 0), var(--page);
+  box-shadow:
+    0 0 0 2px var(--page),
+    inset 0 0 0 1px var(--line-subtle);
+}
+
+.kicker-marks .tile + .tile {
+  margin-left: -0.3125rem;
+}
+
+.kicker-marks svg {
+  width: 0.6875rem;
+  height: 0.6875rem;
 }
 
 .hero-title {
-  font-size: clamp(3.25rem, 1rem + 7vw, 7.75rem);
   display: grid;
+  font-size: clamp(3rem, 0.25rem + 6vw, 6.5rem);
 }
 
 .hero-title > span {
@@ -115,32 +94,293 @@
   white-space: nowrap;
 }
 
-.hero-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: 1.5rem 3rem;
+.hero-side {
+  display: grid;
+  gap: 1.25rem;
+  padding-bottom: 0.375rem;
 }
 
-.hero-foot .lede {
-  max-width: 40ch;
+.hero-side .lede {
+  max-width: 38ch;
 }
 
 .hero-actions {
-  display: grid;
-  grid-template-columns: auto auto;
-  justify-content: end;
+  display: flex;
+  flex-wrap: wrap;
   gap: 0.625rem;
 }
 
 .hero-fact {
-  grid-column: 1 / -1;
-  margin: 2px 0 0;
+  margin: -0.25rem 0 0;
+  color: var(--fg-tertiary);
+  font-size: 0.8125rem;
+}
+
+/* ── The stage: the app's window, a tablist of its views, and the ten themes it comes in. ── */
+
+.stage {
+  margin-top: clamp(2rem, 4.5vh, 3rem);
+  scroll-margin-top: 5rem;
+}
+
+.stage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 0.875rem;
+}
+
+.views {
+  display: inline-flex;
+  max-width: 100%;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 0.6875rem;
+  background: var(--surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--line-subtle);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.views::-webkit-scrollbar {
+  display: none;
+}
+
+.view-tab {
+  flex: none;
+  padding: 0.4375rem 0.875rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--fg-secondary);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 520;
+  line-height: 1.25;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 150ms var(--ease-out),
+    color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out);
+}
+
+.view-tab:hover {
+  color: var(--fg-primary);
+}
+
+.view-tab[aria-selected="true"] {
+  background: var(--surface-raised);
+  color: var(--fg-primary);
+  box-shadow:
+    inset 0 1px 0 oklch(1 0 0 / 0.08),
+    0 1px 2px oklch(0 0 0 / 0.25);
+}
+
+.view-tab:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Each swatch draws itself in its own theme: the page's glass, cut by its accent. */
+.swatches {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.swatch-name {
+  min-width: 5.5em;
+  margin-right: 0.375rem;
   color: var(--fg-tertiary);
   font-size: 0.8125rem;
   text-align: right;
 }
+
+.swatch {
+  display: grid;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  transition: box-shadow 200ms var(--ease-out);
+}
+
+.swatch i {
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--page) 0 50%, var(--accent) 50% 100%);
+  box-shadow:
+    inset 0 0 0 1px oklch(1 0 0 / 0.16),
+    0 0 0 1px oklch(0 0 0 / 0.3);
+  transition: scale 200ms var(--ease-out);
+}
+
+.swatch:hover i {
+  scale: 1.14;
+}
+
+.swatch[aria-checked="true"] {
+  box-shadow: 0 0 0 1.5px var(--fg-primary);
+}
+
+.swatch:focus-visible {
+  border-radius: 50%;
+}
+
+/* The window, lit from behind by the spectrum a prism splits white into: the brand's light, kept low. */
+.window {
+  position: relative;
+  display: grid;
+  isolation: isolate;
+}
+
+.window::before {
+  content: "";
+  position: absolute;
+  inset: -2.5rem 4% 45%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(26% 60% at 14% 60%, var(--spectrum-1), transparent 72%),
+    radial-gradient(26% 60% at 32% 44%, var(--spectrum-2), transparent 72%),
+    radial-gradient(26% 60% at 50% 36%, var(--spectrum-3), transparent 72%),
+    radial-gradient(26% 60% at 68% 44%, var(--spectrum-4), transparent 72%),
+    radial-gradient(26% 60% at 86% 60%, var(--spectrum-5), transparent 72%);
+  filter: blur(3.5rem);
+  opacity: 0.2;
+}
+
+/* Where the light catches the glass's top edge. */
+.window::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--spectrum-1) 18%,
+    var(--spectrum-2) 34%,
+    var(--spectrum-3) 50%,
+    var(--spectrum-4) 66%,
+    var(--spectrum-5) 82%,
+    transparent
+  );
+  opacity: 0.65;
+}
+
+.view {
+  grid-area: 1 / 1;
+  margin: 0;
+  min-width: 0;
+  opacity: 0;
+  scale: 0.992;
+  transition:
+    opacity 420ms var(--ease-out),
+    scale 520ms var(--ease-out);
+}
+
+.view[data-on] {
+  opacity: 1;
+  scale: 1;
+}
+
+.view img {
+  width: 100%;
+  height: auto;
+  border-radius: clamp(0.5rem, 1vw, 0.875rem);
+  background: color-mix(in oklab, var(--window) 94%, transparent);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 2px 0.375rem oklch(0 0 0 / 0.3),
+    0 3.125rem 6.25rem -2.5rem oklch(0 0 0 / 0.85);
+  transition: background-color 700ms var(--ease-out);
+}
+
+/* A card out of a thread, set on the window's glass at the same size as the whole-window views. */
+.view-card {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3 / 2;
+  border-radius: clamp(0.5rem, 1vw, 0.875rem);
+  background:
+    radial-gradient(70% 60% at 50% 0%, oklch(from var(--fg-primary) l c h / 0.05), transparent 70%),
+    color-mix(in oklab, var(--window) 94%, transparent);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 2px 0.375rem oklch(0 0 0 / 0.3),
+    0 3.125rem 6.25rem -2.5rem oklch(0 0 0 / 0.85);
+}
+
+.view-card picture {
+  display: contents;
+}
+
+.view-card img {
+  width: auto;
+  max-width: 82%;
+  height: 84%;
+  border-radius: 0.625rem;
+  background: var(--window);
+  box-shadow:
+    0 0 0 1px var(--line-subtle),
+    var(--shadow-raised);
+}
+
+/* How a thread runs, in three lines under the window. */
+.how {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem clamp(1.5rem, 4vw, 3.5rem);
+  margin: clamp(2.25rem, 5vh, 3.25rem) 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: how;
+}
+
+.how li {
+  display: grid;
+  gap: 0.3125rem;
+  align-content: start;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line-subtle);
+  counter-increment: how;
+}
+
+.how b {
+  display: flex;
+  align-items: baseline;
+  gap: 0.625rem;
+  font-weight: 600;
+}
+
+.how b::before {
+  content: counter(how, decimal-leading-zero);
+  color: var(--fg-tertiary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.how span {
+  color: var(--fg-secondary);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+/* ── Entrance ── */
 
 /* The headline's letters stretch out from narrow as they appear, as the app's welcome does. */
 [data-split] [data-letter] {
@@ -171,7 +411,16 @@
 }
 
 .ready [data-rise] {
-  animation: rise 900ms var(--ease-out) 800ms both;
+  animation: rise 900ms var(--ease-out) 520ms both;
+}
+
+.ready .kicker[data-rise] {
+  animation-delay: 80ms;
+}
+
+.ready .stage[data-rise] {
+  animation-duration: 1100ms;
+  animation-delay: 300ms;
 }
 
 @keyframes rise {
@@ -184,30 +433,92 @@
   }
 }
 
+@media (max-width: 1000px) {
+  .stage-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 860px) {
+  .hero-head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .how {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+}
+
 @media (max-width: 760px) {
-  .hero {
-    min-height: 43.75rem;
-  }
-  .hero-copy {
-    bottom: 1.75rem;
-  }
   .hero-title {
     font-size: 13.4vw;
     font-stretch: 104%;
   }
-  .hero-actions {
-    justify-content: start;
-  }
-  /* The copy stays short here, so the mark and its nine labels have the room above it. */
-  .hero-foot .lede {
+  .hero-side .lede {
     max-width: none;
   }
-  .hero-fact {
+  .hero-actions .button {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 420px) {
+  .kicker {
+    font-size: 0.75rem;
+  }
+  .kicker-marks .tile:nth-child(n + 4) {
     display: none;
   }
-  .bands li {
-    font-size: 0.75rem;
-    gap: 0.375rem;
-    padding: 3px 0.5625rem 3px 3px;
+}
+
+/* A phone shows the app as a phone runs it: one capture at a time, as tall as a phone's screen. */
+@media (max-width: 700px) {
+  .view-tab[data-wide-only] {
+    display: none;
+  }
+  .stage-bar {
+    align-items: stretch;
+  }
+  .views {
+    align-self: flex-start;
+  }
+  .swatches {
+    gap: 0.125rem;
+  }
+  .swatch-name {
+    display: none;
+  }
+  .window {
+    width: min(100%, 22.5rem);
+    margin-inline: auto;
+    align-items: start;
+  }
+  .window::before {
+    inset: -2rem -12% 55%;
+    opacity: 0.24;
+  }
+  .window::after {
+    left: 16%;
+    right: 16%;
+  }
+  .view img,
+  .view-card {
+    border-radius: 1.5rem;
+  }
+  .view-card {
+    aspect-ratio: auto;
+    background: none;
+    box-shadow: none;
+  }
+  .view-card img {
+    width: 100%;
+    max-width: none;
+    height: auto;
+    border-radius: 1.5rem;
+    box-shadow:
+      0 0 0 1px var(--line-strong),
+      0 2px 0.375rem oklch(0 0 0 / 0.3),
+      0 3.125rem 6.25rem -2.5rem oklch(0 0 0 / 0.85);
   }
 }

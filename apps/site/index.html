@@ -93,8 +93,6 @@
       <nav aria-label="Site">
         <a class="hide-narrow" href="#thread">How it works</a>
         <a class="hide-narrow" href="#harnesses">Harnesses</a>
-        <a class="hide-narrow" href="/guides/">Guides</a>
-        <a class="hide-narrow" href="#headless">CLI &amp; browser</a>
         <a href="/remote/">Remote</a>
         <a class="hide-narrow" href="https://github.com/CeriumHQ/cerium">GitHub</a>
         <a class="button button-solid" href="/downloads/">Download</a>
@@ -102,69 +100,42 @@
     </header>
 
     <main>
-      <!-- One white beam in, nine out: one prompt, a whole team. -->
+      <!-- The pitch in one line, and the app itself right under it: the proof comes before the scroll. -->
       <section class="hero" aria-labelledby="hero-title">
-        <canvas class="hero-scene" data-scene aria-hidden="true"></canvas>
-        <div class="hero-fallback" aria-hidden="true">
-          <svg><use href="/icons.svg#mark-cerium" /></svg>
-        </div>
-        <ol class="bands" aria-label="Supported local coding harnesses">
-          <li data-band style="--band: #d97757">
-            <span class="tile m-claude"
-              ><svg aria-hidden="true"><use href="/icons.svg#mark-claude" /></svg></span
-            >Claude Code
-          </li>
-          <li data-band style="--band: #f0b43c">
-            <span class="tile m-antigravity"
-              ><svg aria-hidden="true"><use href="/icons.svg#mark-antigravity" /></svg></span
-            >Antigravity
-          </li>
-          <li data-band style="--band: #10a37f">
-            <span class="tile m-openai"
-              ><svg aria-hidden="true"><use href="/icons.svg#mark-openai" /></svg></span
-            >Codex
-          </li>
-          <li data-band style="--band: #4fd0e0">
-            <span class="tile m-grok"
-              ><svg aria-hidden="true"><use href="/icons.svg#mark-grok" /></svg></span
-            >Grok Build
-          </li>
-          <li data-band style="--band: #0294de">
-            <span class="tile m-devin"
-              ><svg aria-hidden="true"><use href="/icons.svg#mark-devin" /></svg></span
-            >Devin
-          </li>
-          <li data-band style="--band: #0866ff">
-            <span class="tile m-meta"
-              ><svg aria-hidden="true"><use href="/icons.svg#mark-meta" /></svg></span
-            >Muse Code
-          </li>
-          <li data-band style="--band: #a371f7">
-            <span class="tile m-copilot"
-              ><svg aria-hidden="true"><use href="/icons.svg#mark-copilot" /></svg></span
-            >GitHub Copilot
-          </li>
-          <li data-band style="--band: #e8e8ea">
-            <span class="tile m-cursor"
-              ><svg aria-hidden="true"><use href="/icons.svg#mark-cursor" /></svg></span
-            >Cursor
-          </li>
-          <li data-band style="--band: #a8a29e">
-            <span class="tile m-opencode"
-              ><svg aria-hidden="true"><use href="/icons.svg#mark-opencode" /></svg></span
-            >OpenCode
-          </li>
-        </ol>
-
-        <div class="hero-copy">
-          <h1 class="display hero-title" id="hero-title" data-split>
-            <span>One thread.</span>
-            <span>Every agent.</span>
-          </h1>
-          <div class="hero-foot" data-rise>
+        <div class="wrap hero-head">
+          <div class="hero-copy">
+            <p class="kicker" data-rise>
+              <span class="kicker-marks" aria-hidden="true">
+                <span class="tile m-claude"
+                  ><svg><use href="/icons.svg#mark-claude" /></svg
+                ></span>
+                <span class="tile m-openai"
+                  ><svg><use href="/icons.svg#mark-openai" /></svg
+                ></span>
+                <span class="tile m-cursor"
+                  ><svg><use href="/icons.svg#mark-cursor" /></svg
+                ></span>
+                <span class="tile m-opencode"
+                  ><svg><use href="/icons.svg#mark-opencode" /></svg
+                ></span>
+                <span class="tile m-copilot"
+                  ><svg><use href="/icons.svg#mark-copilot" /></svg
+                ></span>
+                <span class="tile m-devin"
+                  ><svg><use href="/icons.svg#mark-devin" /></svg
+                ></span>
+              </span>
+              <span>The open-source ADE for nine coding agents</span>
+            </p>
+            <h1 class="display hero-title" id="hero-title" data-split>
+              <span>One thread.</span>
+              <span>Every agent.</span>
+            </h1>
+          </div>
+          <div class="hero-side" data-rise>
             <p class="lede">
-              Let Claude Code delegate tests to Codex, docs to OpenCode, and diff reviews to Cursor inside one
-              thread, on the subscriptions you already pay for, with zero API markup.
+              Claude Code hands tests to Codex, docs to OpenCode, and review to Cursor, all in one thread, on
+              the subscriptions you already pay for.
             </p>
             <div class="hero-actions">
               <a class="button button-solid" href="/downloads/" data-download>
@@ -175,69 +146,238 @@
                 <svg aria-hidden="true"><use href="/icons.svg#mark-terminal" /></svg>
                 <span>Run in browser</span>
               </a>
-              <p class="hero-fact">
-                Free and open source (Apache 2.0). Desktop app, local browser UI, or 24/7 headless host.
-              </p>
             </div>
+            <p class="hero-fact">Free under Apache 2.0 · Local-first · No account required</p>
           </div>
         </div>
-      </section>
 
-      <!-- The proof: the app itself, with a finished thread open (scripts/stage.ts, scripts/shoot.ts). -->
-      <section class="band thread" id="thread" aria-labelledby="thread-title">
-        <div class="wrap">
-          <div class="head">
-            <h2 class="title" id="thread-title">One prompt. A cross-lab team.</h2>
-            <p class="lede">
-              Other workspaces stick agents in separate tabs. Cerium injects a local MCP bus so a lead agent
-              spawns helpers from any harness you're signed into, scopes their permissions, and keeps every
-              transcript inspectable live.
-            </p>
-          </div>
-
-          <figure class="shot shot-window">
-            <picture>
-              <source
-                media="(max-width: 700px)"
-                srcset="./src/media/app/thread-cerium-phone.webp"
-                width="1236"
-                height="2676"
-                data-shot="thread"
-                data-phone
-              />
-              <img
-                src="./src/media/app/thread-cerium.webp"
-                width="2880"
-                height="1920"
-                loading="lazy"
-                data-shot="thread"
-                alt="Cerium thread showing a Claude lead asked to add a rateLimit option; it delegated tests to Codex, docs to OpenCode, and a read-only timing review to Cursor, then summarized each result."
-              />
-            </picture>
-          </figure>
-        </div>
-      </section>
-
-      <!-- Three things a team does that one agent can't, each drawn as the app draws it. -->
-      <section class="band moves" aria-labelledby="moves-title">
-        <div class="wrap">
-          <div class="head">
-            <h2 class="title" id="moves-title">What one harness can't do alone</h2>
-            <p class="lede">
-              Catch blind spots with a rival model, tune tradeoffs with live controls instead of prose, and
-              recover broken CI before you even open your laptop.
-            </p>
-          </div>
-
-          <article class="move">
-            <div class="move-copy">
-              <h3 class="subtitle">Have another lab review the diff</h3>
-              <p>
-                Models miss their own blind spots. Point Codex at a patch Claude wrote before you commit;
-                every finding quotes the exact diff lines and sends back to the lead agent in one click.
-              </p>
+        <!-- The app, in any of its views and any of its themes (scripts/stage.ts, scripts/shoot.ts). -->
+        <div class="wrap stage" id="thread" data-rise>
+          <div class="stage-bar">
+            <div class="views" role="tablist" aria-label="App view" data-views>
+              <button
+                type="button"
+                class="view-tab"
+                role="tab"
+                id="tab-thread"
+                aria-controls="view-thread"
+                aria-selected="true"
+                data-tab="thread"
+              >
+                Cross-lab thread
+              </button>
+              <button
+                type="button"
+                class="view-tab"
+                role="tab"
+                id="tab-review"
+                aria-controls="view-review"
+                aria-selected="false"
+                tabindex="-1"
+                data-tab="review"
+              >
+                Diff review
+              </button>
+              <button
+                type="button"
+                class="view-tab"
+                role="tab"
+                id="tab-failover"
+                aria-controls="view-failover"
+                aria-selected="false"
+                tabindex="-1"
+                data-tab="failover"
+                data-wide-only
+              >
+                Rate-limit failover
+              </button>
+              <button
+                type="button"
+                class="view-tab"
+                role="tab"
+                id="tab-ci-fix"
+                aria-controls="view-ci-fix"
+                aria-selected="false"
+                tabindex="-1"
+                data-tab="ci-fix"
+                data-wide-only
+              >
+                CI auto-fix
+              </button>
+              <button
+                type="button"
+                class="view-tab"
+                role="tab"
+                id="tab-home"
+                aria-controls="view-home"
+                aria-selected="false"
+                tabindex="-1"
+                data-tab="home"
+              >
+                Start
+              </button>
             </div>
-            <figure class="shot shot-card">
+            <div class="swatches" role="radiogroup" aria-label="Theme" data-picker>
+              <span class="swatch-name" aria-hidden="true" data-pick-name>Cerium</span>
+              <button
+                type="button"
+                class="swatch"
+                role="radio"
+                aria-checked="true"
+                aria-label="Cerium"
+                title="Cerium"
+                data-pick="cerium"
+              >
+                <i data-palette="cerium" data-theme="dark"></i>
+              </button>
+              <button
+                type="button"
+                class="swatch"
+                role="radio"
+                aria-checked="false"
+                tabindex="-1"
+                aria-label="Ink"
+                title="Ink"
+                data-pick="ink"
+              >
+                <i data-palette="ink" data-theme="dark"></i>
+              </button>
+              <button
+                type="button"
+                class="swatch"
+                role="radio"
+                aria-checked="false"
+                tabindex="-1"
+                aria-label="Paper"
+                title="Paper"
+                data-pick="paper"
+              >
+                <i data-palette="paper" data-theme="dark"></i>
+              </button>
+              <button
+                type="button"
+                class="swatch"
+                role="radio"
+                aria-checked="false"
+                tabindex="-1"
+                aria-label="Concrete"
+                title="Concrete"
+                data-pick="concrete"
+              >
+                <i data-palette="concrete" data-theme="dark"></i>
+              </button>
+              <button
+                type="button"
+                class="swatch"
+                role="radio"
+                aria-checked="false"
+                tabindex="-1"
+                aria-label="Cherry"
+                title="Cherry"
+                data-pick="cherry"
+              >
+                <i data-palette="cherry" data-theme="dark"></i>
+              </button>
+              <button
+                type="button"
+                class="swatch"
+                role="radio"
+                aria-checked="false"
+                tabindex="-1"
+                aria-label="Phosphor"
+                title="Phosphor"
+                data-pick="phosphor"
+              >
+                <i data-palette="phosphor" data-theme="dark"></i>
+              </button>
+              <button
+                type="button"
+                class="swatch"
+                role="radio"
+                aria-checked="false"
+                tabindex="-1"
+                aria-label="Lagoon"
+                title="Lagoon"
+                data-pick="lagoon"
+              >
+                <i data-palette="lagoon" data-theme="dark"></i>
+              </button>
+              <button
+                type="button"
+                class="swatch"
+                role="radio"
+                aria-checked="false"
+                tabindex="-1"
+                aria-label="Flamingo"
+                title="Flamingo"
+                data-pick="flamingo"
+              >
+                <i data-palette="flamingo" data-theme="dark"></i>
+              </button>
+              <button
+                type="button"
+                class="swatch"
+                role="radio"
+                aria-checked="false"
+                tabindex="-1"
+                aria-label="Midnight"
+                title="Midnight"
+                data-pick="midnight"
+              >
+                <i data-palette="midnight" data-theme="dark"></i>
+              </button>
+              <button
+                type="button"
+                class="swatch"
+                role="radio"
+                aria-checked="false"
+                tabindex="-1"
+                aria-label="Neon"
+                title="Neon"
+                data-pick="neon"
+              >
+                <i data-palette="neon" data-theme="dark"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="window">
+            <figure
+              class="view"
+              id="view-thread"
+              role="tabpanel"
+              aria-labelledby="tab-thread"
+              data-view="thread"
+              data-on
+            >
+              <picture>
+                <source
+                  media="(max-width: 700px)"
+                  srcset="./src/media/app/thread-cerium-phone.webp"
+                  width="1236"
+                  height="2676"
+                  data-shot="thread"
+                  data-phone
+                />
+                <img
+                  src="./src/media/app/thread-cerium.webp"
+                  width="2880"
+                  height="1920"
+                  fetchpriority="high"
+                  data-shot="thread"
+                  alt="Cerium thread showing a Claude lead asked to add a rateLimit option; it delegated tests to Codex, docs to OpenCode, and a read-only timing review to Cursor, then summarized each result."
+                />
+              </picture>
+            </figure>
+            <figure
+              class="view view-card"
+              id="view-review"
+              role="tabpanel"
+              aria-labelledby="tab-review"
+              data-view="review"
+              aria-hidden="true"
+              inert
+            >
               <picture>
                 <source
                   media="(max-width: 700px)"
@@ -257,268 +397,368 @@
                 />
               </picture>
             </figure>
-          </article>
-
-          <article class="move">
-            <div class="move-copy">
-              <h3 class="subtitle">Interactive artifacts, not walls of markdown</h3>
-              <p>
-                When prose isn't enough, agents render live HTML charts, timelines, and simulators inline.
-                Drag a slider to test a tradeoff, then send your chosen numbers straight back to the thread.
-              </p>
-            </div>
-            <div class="artifact pane" data-artifact>
-              <div class="knobs">
-                <label>
-                  <span>count<output data-out="count">6</output></span>
-                  <input type="range" min="1" max="12" value="6" data-knob="count" />
-                </label>
-                <label>
-                  <span>interval<output data-out="interval">60 ms</output></span>
-                  <input type="range" min="20" max="200" step="10" value="60" data-knob="interval" />
-                </label>
-                <label>
-                  <span>concurrency<output data-out="concurrency">6</output></span>
-                  <input type="range" min="1" max="8" value="6" data-knob="concurrency" />
-                </label>
-              </div>
-              <dl class="stats">
-                <div>
-                  <dt>24 jobs done in</dt>
-                  <dd><b data-stat="total">254</b> ms</dd>
-                  <dd data-stat="free">234 ms unlimited</dd>
-                </div>
-                <div>
-                  <dt>Peak starts per window</dt>
-                  <dd><b data-stat="peak">6</b> of <span data-stat="count">6</span></dd>
-                  <dd class="ok">within limit</dd>
-                </div>
-                <div>
-                  <dt>Max queue wait</dt>
-                  <dd><b data-stat="wait">209</b> ms</dd>
-                  <dd data-stat="last">job 24, queued at 0 ms</dd>
-                </div>
-              </dl>
-              <svg
-                class="chart"
-                data-chart
-                role="img"
-                aria-label="Timeline of 24 jobs starting under the rate limit"
-              ></svg>
-              <p class="legend">
-                <span class="l-run">Running</span><span class="l-start">Job start</span
-                ><span class="l-free">Unlimited finish</span>
-              </p>
-            </div>
-          </article>
-
-          <article class="move">
-            <div class="move-copy">
-              <h3 class="subtitle">Automations that fix failing CI</h3>
-              <p>
-                Trigger threads on a schedule, on GitHub events, or the moment a check fails. Cerium pulls the
-                failed logs, fixes the break in a fresh git worktree, and pushes the patch.
-              </p>
-            </div>
-            <figure class="shot shot-panel">
+            <figure
+              class="view"
+              id="view-failover"
+              role="tabpanel"
+              aria-labelledby="tab-failover"
+              data-view="failover"
+              aria-hidden="true"
+              inert
+            >
               <img
-                src="./src/media/app/automation-cerium.webp"
-                width="880"
-                height="1444"
+                src="./src/media/app/failover-cerium.webp"
+                width="2880"
+                height="1920"
                 loading="lazy"
-                data-shot="automation"
-                alt="Fix failing CI automation triggered on CI failure, using a fresh worktree per run on Opus 5.5 with cross-lab review enabled."
+                data-shot="failover"
+                alt="A Claude turn hits its 5-hour limit mid-refactor and the thread continues on Codex with GPT-6 Luna, which finishes the change and reports all 38 tests passing."
               />
             </figure>
-          </article>
+            <figure
+              class="view"
+              id="view-ci-fix"
+              role="tabpanel"
+              aria-labelledby="tab-ci-fix"
+              data-view="ci-fix"
+              aria-hidden="true"
+              inert
+            >
+              <img
+                src="./src/media/app/ci-fix-cerium.webp"
+                width="2880"
+                height="1920"
+                loading="lazy"
+                data-shot="ci-fix"
+                alt="A thread started by a failed CI run on main: the agent found a backoff test waiting on real timers, switched it to fake timers, and all 37 tests pass."
+              />
+            </figure>
+            <figure
+              class="view"
+              id="view-home"
+              role="tabpanel"
+              aria-labelledby="tab-home"
+              data-view="home"
+              aria-hidden="true"
+              inert
+            >
+              <picture>
+                <source
+                  media="(max-width: 700px)"
+                  srcset="./src/media/app/home-cerium-phone.webp"
+                  width="1236"
+                  height="2676"
+                  data-shot="home"
+                  data-phone
+                />
+                <img
+                  src="./src/media/app/home-cerium.webp"
+                  width="2880"
+                  height="1920"
+                  loading="lazy"
+                  data-shot="home"
+                  data-shot-alt
+                  alt="Cerium as it opens, in the Cerium theme: its threads on the left and a new thread asking what to work on."
+                />
+              </picture>
+            </figure>
+          </div>
 
-          <dl class="rest">
-            <div>
-              <dt>Rate-limit failover</dt>
-              <dd>
-                Hit a cap halfway through a refactor? Switch harnesses mid-thread, and your history, edits,
-                and plan carry straight over.
-              </dd>
-            </div>
-            <div>
-              <dt>Worktrees and checkpoints</dt>
-              <dd>
-                Isolated git worktrees per thread with inline staging, commits, and PRs. Turn checkpoints
-                rewind conversation and files together.
-              </dd>
-            </div>
-            <div>
-              <dt>Phone and web control</dt>
-              <dd>
-                Steer your desktop or server from any browser with push alerts, offline queueing, mobile diff
-                review, and a touch terminal. <a class="link" href="/remote/">See how remote works</a>.
-              </dd>
-            </div>
-            <div>
-              <dt>Terminals, preview, and computer use</dt>
-              <dd>
-                Per-thread shells, an inspectable browser preview agents can drive, and opt-in computer use
-                with live per-agent cursors.
-              </dd>
-            </div>
-            <div>
-              <dt>One Hub across every harness</dt>
-              <dd>
-                Manage MCP servers, skills, and project instructions from one screen, and import existing
-                sessions from eight local CLIs.
-              </dd>
-            </div>
-            <div>
-              <dt>Forks, <code>/btw</code>, and offline dictation</dt>
-              <dd>
-                Branch a thread at any turn, ask private <code>/btw</code> side questions, split panes, and
-                dictate locally with on-device Whisper.
-              </dd>
-            </div>
-          </dl>
+          <ol class="how">
+            <li>
+              <b>Ask one lead</b>
+              <span
+                >Start a thread on any harness you're signed into, in a fresh git worktree if you like.</span
+              >
+            </li>
+            <li>
+              <b>It staffs a cross-lab team</b>
+              <span
+                >An injected local MCP bus lets the lead spawn helpers from other labs, each with scoped
+                permissions.</span
+              >
+            </li>
+            <li>
+              <b>Watch, review, ship</b>
+              <span
+                >Every helper's transcript stays inspectable live, and a rival model reviews the diff before
+                you commit.</span
+              >
+            </li>
+          </ol>
         </div>
       </section>
 
-      <!-- Which harnesses, and that each keeps its own sign-in. -->
-      <section class="band harnesses" id="harnesses" aria-labelledby="harnesses-title">
-        <div class="wrap split">
-          <div class="split-copy">
-            <h2 class="title" id="harnesses-title">Nine harnesses. Zero markup.</h2>
+      <!-- What a team does that one agent can't, each drawn as the app draws it. -->
+      <section class="band moves" aria-labelledby="moves-title">
+        <div class="wrap">
+          <div class="head">
+            <h2 class="title" id="moves-title">What one harness can't do alone</h2>
             <p class="lede">
-              Install the CLIs you already use and sign in with them directly. Cerium discovers them
-              automatically, never reads your tokens or API keys, and puts no proxy between your machine and
-              your providers.
+              Tune tradeoffs with live controls instead of prose, catch blind spots with a rival model, and
+              recover broken CI before you open your laptop.
             </p>
           </div>
-          <table class="roster pane">
-            <thead>
-              <tr>
-                <th scope="col">Harness</th>
-                <th scope="col">Integration</th>
-                <th scope="col">Sign-in</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">
-                  <span class="tile m-claude"
-                    ><svg aria-hidden="true"><use href="/icons.svg#mark-claude" /></svg></span
-                  >Claude Code
-                </th>
-                <td>Claude Agent SDK</td>
-                <td><code>claude</code> login</td>
-              </tr>
-              <tr>
-                <th scope="row">
-                  <span class="tile m-openai"
-                    ><svg aria-hidden="true"><use href="/icons.svg#mark-openai" /></svg></span
-                  >Codex
-                </th>
-                <td><code>codex app-server</code></td>
-                <td><code>codex login</code></td>
-              </tr>
-              <tr>
-                <th scope="row">
-                  <span class="tile m-cursor"
-                    ><svg aria-hidden="true"><use href="/icons.svg#mark-cursor" /></svg></span
-                  >Cursor
-                </th>
-                <td><code>@cursor/sdk</code></td>
-                <td>Cursor browser sign-in</td>
-              </tr>
-              <tr>
-                <th scope="row">
-                  <span class="tile m-opencode"
-                    ><svg aria-hidden="true"><use href="/icons.svg#mark-opencode" /></svg></span
-                  >OpenCode
-                </th>
-                <td><code>opencode serve</code></td>
-                <td><code>opencode auth login</code></td>
-              </tr>
-              <tr>
-                <th scope="row">
-                  <span class="tile m-meta"
-                    ><svg aria-hidden="true"><use href="/icons.svg#mark-meta" /></svg></span
-                  >Muse Code
-                </th>
-                <td><code>muse serve</code></td>
-                <td><code>muse login</code></td>
-              </tr>
-              <tr>
-                <th scope="row">
-                  <span class="tile m-antigravity"
-                    ><svg aria-hidden="true"><use href="/icons.svg#mark-antigravity" /></svg></span
-                  >Antigravity
-                </th>
-                <td>Antigravity CLI (ACP)</td>
-                <td><code>agy acp --login</code></td>
-              </tr>
-              <tr>
-                <th scope="row">
-                  <span class="tile m-copilot"
-                    ><svg aria-hidden="true"><use href="/icons.svg#mark-copilot" /></svg></span
-                  >GitHub Copilot
-                </th>
-                <td>Copilot CLI (JSON-RPC)</td>
-                <td><code>copilot login</code></td>
-              </tr>
-              <tr>
-                <th scope="row">
-                  <span class="tile m-grok"
-                    ><svg aria-hidden="true"><use href="/icons.svg#mark-grok" /></svg></span
-                  >Grok Build
-                </th>
-                <td>Grok Build CLI (ACP)</td>
-                <td><code>grok login</code></td>
-              </tr>
-              <tr>
-                <th scope="row">
-                  <span class="tile m-devin"
-                    ><svg aria-hidden="true"><use href="/icons.svg#mark-devin" /></svg></span
-                  >Devin
-                </th>
-                <td>Devin CLI (ACP)</td>
-                <td><code>devin auth login</code></td>
-              </tr>
-            </tbody>
-          </table>
+
+          <div class="bento">
+            <article class="cell cell-artifact">
+              <div class="cell-copy">
+                <p class="cell-tag">Live artifact · try it</p>
+                <h3 class="subtitle">Interactive artifacts, not walls of markdown</h3>
+                <p>
+                  When prose isn't enough, agents answer with live HTML charts, timelines, and simulators
+                  inline. This one runs: drag a slider, then send the numbers you chose back to the thread.
+                </p>
+              </div>
+              <div class="artifact pane" data-artifact>
+                <div class="knobs">
+                  <label>
+                    <span>count<output data-out="count">6</output></span>
+                    <input type="range" min="1" max="12" value="6" data-knob="count" />
+                  </label>
+                  <label>
+                    <span>interval<output data-out="interval">60 ms</output></span>
+                    <input type="range" min="20" max="200" step="10" value="60" data-knob="interval" />
+                  </label>
+                  <label>
+                    <span>concurrency<output data-out="concurrency">6</output></span>
+                    <input type="range" min="1" max="8" value="6" data-knob="concurrency" />
+                  </label>
+                </div>
+                <dl class="stats">
+                  <div>
+                    <dt>24 jobs done in</dt>
+                    <dd><b data-stat="total">254</b> ms</dd>
+                    <dd data-stat="free">234 ms unlimited</dd>
+                  </div>
+                  <div>
+                    <dt>Peak starts per window</dt>
+                    <dd><b data-stat="peak">6</b> of <span data-stat="count">6</span></dd>
+                    <dd class="ok">within limit</dd>
+                  </div>
+                  <div>
+                    <dt>Max queue wait</dt>
+                    <dd><b data-stat="wait">209</b> ms</dd>
+                    <dd data-stat="last">job 24, queued at 0 ms</dd>
+                  </div>
+                </dl>
+                <svg
+                  class="chart"
+                  data-chart
+                  role="img"
+                  aria-label="Timeline of 24 jobs starting under the rate limit"
+                ></svg>
+                <p class="legend">
+                  <span class="l-run">Running</span><span class="l-start">Job start</span
+                  ><span class="l-free">Unlimited finish</span>
+                </p>
+              </div>
+            </article>
+
+            <article class="cell cell-review">
+              <div class="cell-copy">
+                <h3 class="subtitle">Have another lab review the diff</h3>
+                <p>
+                  Models miss their own blind spots. Point Codex at a patch Claude wrote; each finding quotes
+                  the exact lines and goes back to the lead in one click.
+                </p>
+              </div>
+              <figure class="cell-shot">
+                <img
+                  src="./src/media/app/review-cerium.webp"
+                  width="1478"
+                  height="1089"
+                  loading="lazy"
+                  data-shot="review"
+                  alt="GPT-6 Luna on Codex reviewing three files changed by a Claude turn, with two findings quoting lines of src/queue.ts."
+                />
+              </figure>
+            </article>
+
+            <article class="cell cell-auto">
+              <div class="cell-copy">
+                <h3 class="subtitle">Automations that fix failing CI</h3>
+                <p>
+                  Start threads on a schedule, on GitHub events, or the moment a check fails. Cerium reads the
+                  logs, fixes the break in a fresh worktree, and pushes.
+                </p>
+              </div>
+              <figure class="cell-shot">
+                <img
+                  src="./src/media/app/automation-cerium.webp"
+                  width="880"
+                  height="1444"
+                  loading="lazy"
+                  data-shot="automation"
+                  alt="Fix failing CI automation triggered when CI fails, using a fresh worktree per run on Opus 5.5 with cross-lab review enabled."
+                />
+              </figure>
+            </article>
+          </div>
+
+          <ul class="perks">
+            <li>
+              <b>Rate-limit failover</b>
+              <span
+                >Hit a cap mid-refactor and the thread carries on in another harness, history and plan
+                intact.</span
+              >
+            </li>
+            <li>
+              <b>Worktrees &amp; checkpoints</b>
+              <span
+                >Isolated git worktrees per thread, with turn checkpoints that rewind chat and files
+                together.</span
+              >
+            </li>
+            <li>
+              <b>Phone &amp; web control</b>
+              <span
+                >Steer your desktop or server from any browser, with push alerts and mobile diff review.
+                <a class="link" href="/remote/">How remote works</a></span
+              >
+            </li>
+            <li>
+              <b>Terminals, preview &amp; Hub</b>
+              <span
+                >Per-thread shells, a browser preview agents can drive, and one Hub for every harness's MCP
+                and skills.</span
+              >
+            </li>
+          </ul>
         </div>
       </section>
 
-      <!-- Headless host CLI & local browser UI for servers, workstations, and zero-installer setups. -->
-      <section class="band headless" id="headless" aria-labelledby="headless-title">
-        <div class="wrap split">
-          <div class="split-copy">
-            <h2 class="title" id="headless-title">Run in your browser or on any server</h2>
+      <!-- Which harnesses, how each signs in, and what never leaves the machine: told once. -->
+      <section class="band harnesses" id="harnesses" aria-labelledby="harnesses-title">
+        <div class="wrap">
+          <div class="head">
+            <h2 class="title" id="harnesses-title">Nine harnesses. Zero markup. Local-first.</h2>
             <p class="lede">
-              Install <code>cerium-host</code> once. Launch the full UI locally in your browser with no
-              account and no desktop installer, or run it 24/7 on a VPS or home box and steer it from
-              <a class="link" href="/remote/">your phone or web browser</a>.
+              Install the CLIs you already use and sign in with them directly. Cerium finds them on its own,
+              never reads your tokens or keys, and sits nowhere between you and your providers.
             </p>
+          </div>
+
+          <ul class="roster" aria-label="Supported harnesses">
+            <li>
+              <span class="tile tile-lg m-claude"
+                ><svg aria-hidden="true"><use href="/icons.svg#mark-claude" /></svg
+              ></span>
+              <b>Claude Code</b><span>Claude Agent SDK</span><code>claude login</code>
+            </li>
+            <li>
+              <span class="tile tile-lg m-openai"
+                ><svg aria-hidden="true"><use href="/icons.svg#mark-openai" /></svg
+              ></span>
+              <b>Codex</b><span>codex app-server</span><code>codex login</code>
+            </li>
+            <li>
+              <span class="tile tile-lg m-cursor"
+                ><svg aria-hidden="true"><use href="/icons.svg#mark-cursor" /></svg
+              ></span>
+              <b>Cursor</b><span>@cursor/sdk</span><i>Browser sign-in</i>
+            </li>
+            <li>
+              <span class="tile tile-lg m-opencode"
+                ><svg aria-hidden="true"><use href="/icons.svg#mark-opencode" /></svg
+              ></span>
+              <b>OpenCode</b><span>opencode serve</span><code>opencode auth login</code>
+            </li>
+            <li>
+              <span class="tile tile-lg m-meta"
+                ><svg aria-hidden="true"><use href="/icons.svg#mark-meta" /></svg
+              ></span>
+              <b>Muse Code</b><span>muse serve</span><code>muse login</code>
+            </li>
+            <li>
+              <span class="tile tile-lg m-antigravity"
+                ><svg aria-hidden="true"><use href="/icons.svg#mark-antigravity" /></svg
+              ></span>
+              <b>Antigravity</b><span>Antigravity CLI (ACP)</span><code>agy acp --login</code>
+            </li>
+            <li>
+              <span class="tile tile-lg m-copilot"
+                ><svg aria-hidden="true"><use href="/icons.svg#mark-copilot" /></svg
+              ></span>
+              <b>GitHub Copilot</b><span>Copilot CLI (JSON-RPC)</span><code>copilot login</code>
+            </li>
+            <li>
+              <span class="tile tile-lg m-grok"
+                ><svg aria-hidden="true"><use href="/icons.svg#mark-grok" /></svg
+              ></span>
+              <b>Grok Build</b><span>Grok Build CLI (ACP)</span><code>grok login</code>
+            </li>
+            <li>
+              <span class="tile tile-lg m-devin"
+                ><svg aria-hidden="true"><use href="/icons.svg#mark-devin" /></svg
+              ></span>
+              <b>Devin</b><span>Devin CLI (ACP)</span><code>devin auth login</code>
+            </li>
+          </ul>
+
+          <div class="trust pane">
+            <div
+              class="machine"
+              role="img"
+              aria-label="Cerium architecture: the UI talks to the local backend over WebSocket, the backend writes every event to a local SQLite log and coordinates your harnesses over an MCP bus, and each harness connects directly to its own provider."
+            >
+              <p class="machine-label" aria-hidden="true">Your machine or server</p>
+              <div class="flow" aria-hidden="true">
+                <p class="node"><b>Cerium UI</b>React</p>
+                <p class="wire"><span>WebSocket</span></p>
+                <p class="node"><b>Backend</b>Effect</p>
+                <p class="wire"></p>
+                <p class="node"><b>SQLite</b>event log</p>
+              </div>
+              <p class="bus" aria-hidden="true"><span>MCP bus: spawn, message, stop</span></p>
+              <p class="machine-note" aria-hidden="true">
+                <span class="beam"></span>Each harness talks straight to its own provider
+              </p>
+            </div>
             <dl class="facts">
               <div>
-                <dt>Local browser mode</dt>
-                <dd>
-                  <code>npx @ceriumhq/host ui</code> or <code>cerium-host ui</code> opens Cerium on
-                  <code>127.0.0.1</code> with no sign-in and no Electron download. Attaches straight to an
-                  existing local daemon if one is running.
-                </dd>
+                <dt>No model proxy</dt>
+                <dd>Cerium runs no agent loop of its own and relays none of your model traffic.</dd>
               </div>
               <div>
-                <dt>24/7 background service</dt>
-                <dd>
-                  Installs as a systemd user unit on Linux, LaunchAgent on macOS, or scheduled task on
-                  Windows, with automatic SSH sign-in handoff.
-                </dd>
+                <dt>Local event log</dt>
+                <dd>Every thread, tool call, and diff is stored in SQLite on your machine.</dd>
               </div>
               <div>
-                <dt>Verified &amp; self-updating</dt>
-                <dd>
-                  Bundles Node 24, checks SHA-256 digests, ships with GitHub build attestations, and updates
-                  via <code>cerium-host update</code> or from your phone.
-                </dd>
+                <dt>No usage analytics</dt>
+                <dd>No tracking. Scrubbed crash reports are on by default and off in one click.</dd>
+              </div>
+              <div>
+                <dt>Verifiable builds</dt>
+                <dd>Built in public GitHub Actions with SLSA provenance attestations.</dd>
               </div>
             </dl>
+            <p class="trust-links">
+              Remote sync is opt-in. <a class="link" href="/privacy/">Privacy policy</a>
+              <a class="link" href="/terms/">Terms</a>
+              <a class="link" href="/remote/">Remote access</a>
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Headless host CLI: the local browser UI, or a 24/7 server. The full options live at /downloads/#headless. -->
+      <section class="band headless" id="headless" aria-labelledby="headless-title">
+        <div class="wrap run">
+          <div class="run-copy">
+            <h2 class="title" id="headless-title">Desktop, browser, or a 24/7 server</h2>
+            <p class="lede">
+              One install gives you <code>cerium-host</code>. Open the full UI in your browser with no account
+              and no desktop installer, or keep it running on a VPS and steer it from your phone.
+            </p>
+            <p class="run-links">
+              <a class="link" href="/remote/">Remote access</a>
+              <a class="link" href="/downloads/#headless">All install options</a>
+              <a class="link" href="https://github.com/CeriumHQ/cerium/blob/main/apps/cli/README.md"
+                >CLI docs</a
+              >
+            </p>
           </div>
           <div class="host-box pane" data-host-install>
             <div class="host-bar">
@@ -532,7 +772,7 @@
                   data-host-prompt="$"
                   data-host-command="curl -fsSL https://cerium.nonlooped.xyz/install.sh | sh"
                 >
-                  Linux &amp; macOS
+                  macOS &amp; Linux
                 </button>
                 <button
                   type="button"
@@ -547,10 +787,10 @@
                   Windows
                 </button>
               </div>
-              <span class="host-runtime">x64 &amp; ARM64, Node 24 included</span>
+              <span class="host-runtime">x64 &amp; ARM64 · Node 24 bundled · SHA-256 verified</span>
             </div>
             <div class="host-step">
-              <p class="host-label">1. Install</p>
+              <p class="host-label">Install</p>
               <div class="host-cmd">
                 <span class="host-line">
                   <span class="host-prompt" aria-hidden="true" data-host-prompt-out>$</span>
@@ -568,7 +808,7 @@
               </div>
             </div>
             <div class="host-step">
-              <p class="host-label">2. Open locally in your browser (no account required)</p>
+              <p class="host-label">Open in your browser</p>
               <div class="host-cmd">
                 <span class="host-line">
                   <span class="host-prompt" aria-hidden="true">$</span>
@@ -585,7 +825,7 @@
               </div>
             </div>
             <div class="host-step">
-              <p class="host-label">Or run 24/7 as a remote server</p>
+              <p class="host-label">Or run 24/7</p>
               <div class="host-cmd host-cmd-multi">
                 <pre><code>cerium-host login
 cerium-host service install</code></pre>
@@ -599,267 +839,6 @@ cerium-host service install</code></pre>
                 </button>
               </div>
             </div>
-            <div class="host-foot">
-              <span class="host-note"
-                >SHA-256 verified + GitHub attested. Pass <code>--nightly</code> for main builds.</span
-              >
-              <span class="host-links">
-                <a class="link" href="/remote/">Remote access</a>
-                <a class="link" href="/downloads/#headless">All options</a>
-                <a class="link" href="https://github.com/CeriumHQ/cerium/blob/main/apps/cli/README.md"
-                  >CLI docs</a
-                >
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- The app's ten themes. Picking one dresses this page and its pictures in it, the prism included. -->
-      <section class="band themes" aria-labelledby="themes-title">
-        <div class="wrap">
-          <div class="head">
-            <h2 class="title" id="themes-title">Ten themes, dark and light</h2>
-            <p class="lede">
-              Each palette styles the chrome, accent, and syntax colors together. Pick one to preview it on
-              this page.
-            </p>
-          </div>
-          <div class="samples" role="radiogroup" aria-label="Theme" data-picker>
-            <button class="sample" role="radio" aria-checked="true" data-pick="cerium">
-              <span class="sample-pair" aria-hidden="true">
-                <span class="sample-glass" data-palette="cerium" data-theme="dark"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-                <span class="sample-glass" data-palette="cerium" data-theme="light"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-              </span>
-              <span class="sample-name">Cerium</span>
-            </button>
-            <button class="sample" role="radio" aria-checked="false" data-pick="ink">
-              <span class="sample-pair" aria-hidden="true">
-                <span class="sample-glass" data-palette="ink" data-theme="dark"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-                <span class="sample-glass" data-palette="ink" data-theme="light"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-              </span>
-              <span class="sample-name">Ink</span>
-            </button>
-            <button class="sample" role="radio" aria-checked="false" data-pick="paper">
-              <span class="sample-pair" aria-hidden="true">
-                <span class="sample-glass" data-palette="paper" data-theme="dark"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-                <span class="sample-glass" data-palette="paper" data-theme="light"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-              </span>
-              <span class="sample-name">Paper</span>
-            </button>
-            <button class="sample" role="radio" aria-checked="false" data-pick="concrete">
-              <span class="sample-pair" aria-hidden="true">
-                <span class="sample-glass" data-palette="concrete" data-theme="dark"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-                <span class="sample-glass" data-palette="concrete" data-theme="light"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-              </span>
-              <span class="sample-name">Concrete</span>
-            </button>
-            <button class="sample" role="radio" aria-checked="false" data-pick="cherry">
-              <span class="sample-pair" aria-hidden="true">
-                <span class="sample-glass" data-palette="cherry" data-theme="dark"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-                <span class="sample-glass" data-palette="cherry" data-theme="light"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-              </span>
-              <span class="sample-name">Cherry</span>
-            </button>
-            <button class="sample" role="radio" aria-checked="false" data-pick="phosphor">
-              <span class="sample-pair" aria-hidden="true">
-                <span class="sample-glass" data-palette="phosphor" data-theme="dark"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-                <span class="sample-glass" data-palette="phosphor" data-theme="light"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-              </span>
-              <span class="sample-name">Phosphor</span>
-            </button>
-            <button class="sample" role="radio" aria-checked="false" data-pick="lagoon">
-              <span class="sample-pair" aria-hidden="true">
-                <span class="sample-glass" data-palette="lagoon" data-theme="dark"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-                <span class="sample-glass" data-palette="lagoon" data-theme="light"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-              </span>
-              <span class="sample-name">Lagoon</span>
-            </button>
-            <button class="sample" role="radio" aria-checked="false" data-pick="flamingo">
-              <span class="sample-pair" aria-hidden="true">
-                <span class="sample-glass" data-palette="flamingo" data-theme="dark"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-                <span class="sample-glass" data-palette="flamingo" data-theme="light"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-              </span>
-              <span class="sample-name">Flamingo</span>
-            </button>
-            <button class="sample" role="radio" aria-checked="false" data-pick="midnight">
-              <span class="sample-pair" aria-hidden="true">
-                <span class="sample-glass" data-palette="midnight" data-theme="dark"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-                <span class="sample-glass" data-palette="midnight" data-theme="light"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-              </span>
-              <span class="sample-name">Midnight</span>
-            </button>
-            <button class="sample" role="radio" aria-checked="false" data-pick="neon">
-              <span class="sample-pair" aria-hidden="true">
-                <span class="sample-glass" data-palette="neon" data-theme="dark"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-                <span class="sample-glass" data-palette="neon" data-theme="light"
-                  ><i class="s-accent"></i><i class="s-k"></i><i class="s-f"></i><i class="s-s"></i
-                ></span>
-              </span>
-              <span class="sample-name">Neon</span>
-            </button>
-          </div>
-          <figure class="shot shot-window">
-            <picture>
-              <source
-                media="(max-width: 700px)"
-                srcset="./src/media/app/home-cerium-phone.webp"
-                width="1236"
-                height="2676"
-                data-shot="home"
-                data-phone
-              />
-              <img
-                src="./src/media/app/home-cerium.webp"
-                width="2880"
-                height="1920"
-                loading="lazy"
-                data-shot="home"
-                data-shot-alt
-                alt="Cerium as it opens, in the Cerium theme: its threads on the left and a new thread asking what to work on."
-              />
-            </picture>
-          </figure>
-        </div>
-      </section>
-
-      <!-- Where things run and what leaves the machine. -->
-      <section class="band local" aria-labelledby="local-title">
-        <div class="wrap split">
-          <div class="split-copy">
-            <h2 class="title" id="local-title">How Cerium handles your data</h2>
-            <p class="lede">
-              Cerium runs no agent loop of its own and proxies zero model traffic. Each harness talks straight
-              to its own provider while an injected MCP bus coordinates them and logs every event to local
-              SQLite.
-            </p>
-            <dl class="facts">
-              <div>
-                <dt>No usage analytics</dt>
-                <dd>
-                  Cerium collects no usage analytics or ad tracking. Default-on scrubbed crash reports can be
-                  turned off in Settings.
-                </dd>
-              </div>
-              <div>
-                <dt>Verifiable builds</dt>
-                <dd>
-                  Every desktop package and CLI archive is built in public GitHub Actions with SLSA build
-                  provenance attestations.
-                </dd>
-              </div>
-              <div>
-                <dt>Optional remote sync</dt>
-                <dd>
-                  Signing in sends a copy of thread history, drafts, and tasks to the relay for use across
-                  devices.
-                  <a class="link" href="/remote/">Remote access</a> ·
-                  <a class="link" href="/privacy/">Privacy policy</a> ·
-                  <a class="link" href="/terms/">Terms</a>
-                </dd>
-              </div>
-            </dl>
-          </div>
-          <div
-            class="machine pane"
-            role="img"
-            aria-label="Cerium architecture: React UI connects to the Effect backend over WebSocket, the backend writes to a local SQLite event log and coordinates local harnesses over an MCP bus. Everything runs on your machine or server."
-          >
-            <p class="machine-label" aria-hidden="true">Your machine or server</p>
-            <div class="flow" aria-hidden="true">
-              <p class="node"><b>Cerium UI</b>React</p>
-              <p class="wire"><span>RPC over WebSocket</span></p>
-              <p class="node"><b>Cerium backend</b>Effect</p>
-              <p class="wire"></p>
-              <p class="node"><b>SQLite</b>event log</p>
-            </div>
-            <p class="bus" aria-hidden="true"><span>MCP bus: spawn, message, stop</span></p>
-            <ul class="machine-harnesses" aria-hidden="true">
-              <li>
-                <span class="tile m-claude"
-                  ><svg aria-hidden="true"><use href="/icons.svg#mark-claude" /></svg></span
-                ><span class="sr-only">Claude Code</span>
-              </li>
-              <li>
-                <span class="tile m-openai"
-                  ><svg aria-hidden="true"><use href="/icons.svg#mark-openai" /></svg></span
-                ><span class="sr-only">Codex</span>
-              </li>
-              <li>
-                <span class="tile m-cursor"
-                  ><svg aria-hidden="true"><use href="/icons.svg#mark-cursor" /></svg></span
-                ><span class="sr-only">Cursor</span>
-              </li>
-              <li>
-                <span class="tile m-opencode"
-                  ><svg aria-hidden="true"><use href="/icons.svg#mark-opencode" /></svg></span
-                ><span class="sr-only">OpenCode</span>
-              </li>
-              <li>
-                <span class="tile m-meta"
-                  ><svg aria-hidden="true"><use href="/icons.svg#mark-meta" /></svg></span
-                ><span class="sr-only">Muse Code</span>
-              </li>
-              <li>
-                <span class="tile m-antigravity"
-                  ><svg aria-hidden="true"><use href="/icons.svg#mark-antigravity" /></svg></span
-                ><span class="sr-only">Antigravity</span>
-              </li>
-              <li>
-                <span class="tile m-copilot"
-                  ><svg aria-hidden="true"><use href="/icons.svg#mark-copilot" /></svg></span
-                ><span class="sr-only">GitHub Copilot</span>
-              </li>
-              <li>
-                <span class="tile m-grok"
-                  ><svg aria-hidden="true"><use href="/icons.svg#mark-grok" /></svg></span
-                ><span class="sr-only">Grok Build</span>
-              </li>
-              <li>
-                <span class="tile m-devin"
-                  ><svg aria-hidden="true"><use href="/icons.svg#mark-devin" /></svg></span
-                ><span class="sr-only">Devin</span>
-              </li>
-            </ul>
-            <p class="machine-note" aria-hidden="true">Each harness connects directly to its own provider.</p>
           </div>
         </div>
       </section>
@@ -879,11 +858,14 @@ cerium-host service install</code></pre>
                 <svg aria-hidden="true" data-system-mark><use href="/icons.svg#mark-windows" /></svg>
                 <span data-download-label>Download for Windows</span>
               </a>
-              <a class="button button-glass" href="/downloads/#headless">
+              <a class="button button-glass" href="#headless">
                 <svg aria-hidden="true"><use href="/icons.svg#mark-terminal" /></svg>
                 <span>Run in browser</span>
               </a>
-              <a class="button button-glass" href="/remote/">Remote access</a>
+              <a class="button button-glass" href="https://github.com/CeriumHQ/cerium">
+                <svg aria-hidden="true"><use href="/icons.svg#mark-github" /></svg>
+                <span>Star on GitHub</span>
+              </a>
             </div>
           </div>
         </div>

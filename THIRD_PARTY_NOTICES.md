@@ -33,7 +33,7 @@ The desktop app uses ONNX Runtime Web, including its optional downloadable WebAs
 
 - **elkjs 0.9.3** is distributed unmodified in bundled UI assets under the Eclipse Public License 2.0 (full text below). Its source code is available from its upstream repository: https://github.com/kieler/elkjs.
 
-## Bundled third-party packages (314)
+## Bundled third-party packages (313)
 
 Every third-party package in the runtime dependency closure bundled into `apps/ui` (desktop UI, CLI local UI, and web client), `apps/site` (website), and the bundled backend packages (`@effect/platform-node*`):
 
@@ -328,7 +328,6 @@ Every third-party package in the runtime dependency closure bundled into `apps/u
 - `style-to-object@1.0.14` — MIT (ui) — Copyright (c) 2017 Menglin "Mark" Xu <mark@remarkablemark.org>
 - `stylis@4.4.0` — MIT (ui) — Copyright (c) 2016-present Sultan Tarimo
 - `temml@0.14.0` — MIT (ui) — Copyright (c) 2020 Ron Kok
-- `three@0.186.1` — MIT (site) — Copyright © 2010-2026 three.js authors
 - `tinyexec@1.3.1` — MIT (ui) — Copyright (c) 2024 Tinylibs
 - `trim-lines@3.0.1` — MIT (ui) — Copyright (c) 2015 Titus Wormer <mailto:tituswormer@gmail.com>
 - `trough@2.2.0` — MIT (ui) — Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
