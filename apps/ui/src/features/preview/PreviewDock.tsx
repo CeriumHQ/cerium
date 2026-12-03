@@ -20,16 +20,17 @@ export function PreviewDock({ preview, children }: { preview: ReactNode; childre
   const row = useRef<HTMLDivElement>(null);
   const [rowWidth, setRowWidth] = useState(0);
   const [share, setShare] = useState(storedShare);
+  const hasPreview = preview != null;
   useLayoutEffect(() => {
     const element = row.current;
-    if (element === null) return;
+    if (!hasPreview || element === null) return;
     const measure = () => setRowWidth(element.clientWidth);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
-  const shows = preview != null && rowWidth > 0;
+  }, [hasPreview]);
+  const shows = hasPreview && rowWidth > 0;
   const layout = dockLayout(rowWidth, share);
   const panel = useRef<HTMLElement>(null);
   const phase = usePresence(shows, panel);
@@ -66,7 +67,7 @@ export function PreviewDock({ preview, children }: { preview: ReactNode; childre
           } ${
             layout.covers
               ? "absolute inset-0 z-20 bg-surface-pane transition-[translate,opacity] data-[phase=entering]:starting:translate-x-4 data-[phase=leaving]:translate-x-4"
-              : "w-(--preview-width) shrink-0 transition-[width,opacity] data-[phase=entering]:starting:w-0 data-[phase=leaving]:w-0"
+              : "w-(--preview-width) shrink-0 transition-[translate,opacity] data-[phase=entering]:starting:translate-x-4 data-[phase=leaving]:pointer-events-none data-[phase=leaving]:absolute data-[phase=leaving]:top-0 data-[phase=leaving]:right-0 data-[phase=leaving]:bottom-0 data-[phase=leaving]:z-20 data-[phase=leaving]:translate-x-4"
           }`}
         >
           <div className={`h-full w-(--preview-width) ${layout.covers ? "" : "border-l border-line-subtle"}`}>

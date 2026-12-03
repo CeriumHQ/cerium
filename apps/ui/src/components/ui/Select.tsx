@@ -42,7 +42,7 @@ export function SelectPopup({
         alignItemWithTrigger={false}
         className="z-50 outline-none phone-sheet-positioner"
       >
-        <BaseSelect.Popup className="phone-sheet-popup flex max-h-(--available-height) min-w-(--anchor-width) origin-(--transform-origin) flex-col rounded-xl border border-line-subtle bg-surface-overlay p-1 text-fg-primary shadow-overlay backdrop-blur-2xl transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0">
+        <BaseSelect.Popup className="phone-sheet-popup flex max-h-(--available-height) min-w-(--anchor-width) origin-(--transform-origin) flex-col rounded-xl border border-line-subtle bg-surface-overlay p-1 text-fg-primary shadow-overlay backdrop-blur-lg transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0">
           <BaseSelect.List className="min-h-0 overflow-y-auto">{children}</BaseSelect.List>
           {footer ? <div className="shrink-0">{footer}</div> : null}
         </BaseSelect.Popup>

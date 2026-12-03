@@ -147,13 +147,28 @@ export function useThreadsCache(options: {
   }, [enabled, signedOut]);
   useEffect(() => {
     if (!enabled || !heard || accountId === undefined) return;
-    const timer = setTimeout(write, SAVE_AFTER_MS);
+    let idle: number | undefined;
+    const schedule = () => {
+      if (typeof requestIdleCallback === "function") {
+        idle = requestIdleCallback(
+          () => {
+            idle = undefined;
+            write();
+          },
+          { timeout: 2_000 },
+        );
+      } else {
+        write();
+      }
+    };
+    const timer = setTimeout(schedule, SAVE_AFTER_MS);
     const hidden = () => {
       if (document.visibilityState === "hidden") write();
     };
     document.addEventListener("visibilitychange", hidden);
     return () => {
       clearTimeout(timer);
+      if (idle !== undefined && typeof cancelIdleCallback === "function") cancelIdleCallback(idle);
       document.removeEventListener("visibilitychange", hidden);
     };
   }, [enabled, heard, accountId, threads]);

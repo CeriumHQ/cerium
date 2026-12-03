@@ -22,7 +22,7 @@ export const dialogBackdropClass =
 const dialogWidth = { sm: "w-[22rem]", md: "w-[26rem]", lg: "w-[34rem]", xl: "w-[40rem]" } as const;
 /** A centred dialog's panel. Centred on the part of the page that shows (web/viewport.ts), and never taller than it. */
 export const dialogPopupClass = (width: keyof typeof dialogWidth = "md") =>
-  `fixed top-[calc(var(--app-top,0px)+var(--app-height,100dvh)/2)] left-1/2 ${dialogWidth[width]} max-h-[calc(var(--app-height,100dvh)-2rem)] max-w-[calc(100vw-2rem)] -translate-1/2 overflow-y-auto overscroll-contain rounded-2xl border border-line-subtle bg-surface-overlay p-5 text-fg-primary shadow-overlay backdrop-blur-2xl transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0`;
+  `fixed top-[calc(var(--app-top,0px)+var(--app-height,100dvh)/2)] left-1/2 ${dialogWidth[width]} max-h-[calc(var(--app-height,100dvh)-2rem)] max-w-[calc(100vw-2rem)] -translate-1/2 overflow-y-auto overscroll-contain rounded-2xl border border-line-subtle bg-surface-overlay p-5 text-fg-primary shadow-overlay backdrop-blur-lg transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0`;
 export const dialogTitleClass = "text-title font-semibold tracking-tight";
 export const dialogDescriptionClass = "text-body leading-relaxed text-fg-secondary max-md:text-[14px]";
 

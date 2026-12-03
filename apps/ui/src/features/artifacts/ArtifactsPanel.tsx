@@ -258,7 +258,7 @@ function ArtifactCard({
         icon={Maximize2}
         label="Expand"
         onClick={() => setExpanded(true)}
-        className="absolute top-3 right-3 bg-surface-overlay opacity-0 shadow-raised backdrop-blur-xl transition-opacity group-hover/card:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+        className="absolute top-3 right-3 bg-surface-overlay opacity-0 shadow-raised transition-opacity group-hover/card:opacity-100 group-hover/card:backdrop-blur-md focus-visible:opacity-100 focus-visible:backdrop-blur-md pointer-coarse:opacity-100 pointer-coarse:backdrop-blur-md"
       />
       <ArtifactDialog
         code={artifact.code}

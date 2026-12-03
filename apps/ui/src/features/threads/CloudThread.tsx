@@ -39,7 +39,7 @@ export function LoadingThreadBar() {
 function Bar({ children }: { children: ReactNode }) {
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-0 px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] md:px-8 md:pb-5">
-      <div className="pointer-events-auto mx-auto flex max-w-[46.2rem] items-center gap-2.5 rounded-2xl border border-line-subtle bg-surface-raised py-2 pr-2 pl-4 backdrop-blur-2xl max-md:flex-wrap max-md:p-3">
+      <div className="pointer-events-auto mx-auto flex max-w-[46.2rem] items-center gap-2.5 rounded-2xl border border-line-subtle bg-surface-raised py-2 pr-2 pl-4 backdrop-blur-lg max-md:flex-wrap max-md:p-3">
         {children}
       </div>
     </div>

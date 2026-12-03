@@ -98,10 +98,16 @@ html[data-target="web"] #root {
  * Installed, the page sits below a status bar in the window's one colour (web/statusBar.ts). The grain
  * would leave the window a shade off it; on a phone's screen it doesn't show.
  */
-@media (display-mode: standalone) {
-  html[data-target="web"] #root::before {
-    display: none;
-  }
+html[data-target="web"] #root::before {
+  display: none;
+}
+
+html[data-target="web"]:not([data-acrylic]) [data-app-window] {
+  background-color: color-mix(
+    in srgb,
+    var(--window) calc((var(--window-alpha) + (1 - var(--window-alpha)) * var(--window-solid, 0)) * 100%),
+    var(--backdrop)
+  );
 }
 
 html[data-target="web"] {

@@ -116,7 +116,7 @@ export function SideQuestion({
             finalFocus={finalFocus}
             // Keys here are the pop-over's own: Esc closes it, and must not reach the box and stop the turn.
             onKeyDown={(event) => event.stopPropagation()}
-            className="flex w-[min(46.2rem,calc(100vw-1.5rem))] origin-(--transform-origin) flex-col rounded-xl border border-line-subtle bg-surface-overlay text-fg-primary shadow-overlay backdrop-blur-2xl transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0"
+            className="flex w-[min(46.2rem,calc(100vw-1.5rem))] origin-(--transform-origin) flex-col rounded-xl border border-line-subtle bg-surface-overlay text-fg-primary shadow-overlay backdrop-blur-lg transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0"
           >
             <div className="flex h-9 items-center gap-2 pr-1.5 pl-3 text-meta text-fg-tertiary">
               <MessageCircleQuestionMark size={13} strokeWidth={1.75} className="shrink-0" />

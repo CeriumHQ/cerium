@@ -248,7 +248,7 @@ function DesktopFrame({
   const wantSidebar = !bare && (sidebarOpen || covered);
   const showInspector = side !== undefined && !covered;
   // A closing panel keeps what it showed while it slides away.
-  const inspector = useRef<HTMLDivElement>(null);
+  const inspector = useRef<HTMLElement>(null);
   const inspectorPhase = usePresence(showInspector, inspector);
   const shownSide = useRetained(side, showInspector);
   const sideSpec = SIDE_PANELS[shownSide?.panel ?? "agents"];
@@ -291,7 +291,7 @@ function DesktopFrame({
   );
 
   return (
-    <div className="flex h-full flex-col bg-surface-window">
+    <div data-app-window="" className="flex h-full flex-col bg-surface-window">
       <Titlebar
         {...(thread ? { thread } : {})}
         {...(settings.open ? { page: "Settings" } : page ? { page: page.title } : {})}
@@ -323,18 +323,20 @@ function DesktopFrame({
         )}
         <div ref={body} className={`relative flex min-w-0 flex-1 pr-1.5 pb-1.5 ${alone ? "pl-1.5" : ""}`}>
           {/* The sidebar keeps its width while the frame around it folds, so its rows don't reflow. */}
-          <aside
-            inert={!showSidebar}
-            style={{ width: sidebarSpace }}
-            className={`shrink-0 overflow-hidden ${
-              dragging === "sidebar"
-                ? ""
-                : `transition-[width,opacity] ${sidebarYields ? inspectorEnter : "duration-200 ease-out-soft"}`
-            } ${showSidebar ? "opacity-100" : "opacity-0"}`}
-          >
-            <div className="h-full" style={{ width: sidebarWidth - GUTTER }}>
-              {/* A thread's own window lists no threads, nor takes the list's keys. */}
-              {alone ? null : (
+          {alone ? null : (
+            <div
+              style={{ width: sidebarSpace }}
+              className={`relative shrink-0 ${showSidebar ? "" : "pointer-events-none"}`}
+            >
+              <aside
+                inert={!showSidebar}
+                style={{ width: sidebarWidth - GUTTER }}
+                className={`absolute top-0 bottom-0 left-0 z-20 overflow-hidden [contain:layout_style] ${
+                  dragging === "sidebar"
+                    ? ""
+                    : `transition-[translate,opacity] ${sidebarYields ? inspectorEnter : "duration-200 ease-out-soft"} motion-reduce:transition-none`
+                } ${showSidebar ? "translate-x-0 opacity-100" : "-translate-x-4 opacity-0"}`}
+              >
                 <ViewStack
                   active={view}
                   views={[
@@ -343,9 +345,9 @@ function DesktopFrame({
                     ["settings", settings.nav],
                   ]}
                 />
-              )}
+              </aside>
             </div>
-          </aside>
+          )}
           {showSidebar ? (
             <div className="relative w-0 shrink-0">
               <ResizeHandle
@@ -406,7 +408,9 @@ function DesktopFrame({
                 {/* Slides in from the window's edge over the transcript, and back out. The panel
                     fades itself: fading what holds it would drop its blur until the fade ends. */}
                 <div
-                  ref={inspector}
+                  ref={(node) => {
+                    inspector.current = node;
+                  }}
                   data-phase={inspectorPhase}
                   // A thread's browser, docked under it, steps aside (features/preview).
                   data-floats=""
@@ -416,7 +420,7 @@ function DesktopFrame({
                 >
                   <aside
                     ref={floatingInspector}
-                    className="h-full overflow-hidden rounded-xl border border-line-strong bg-surface-overlay shadow-overlay backdrop-blur-2xl transition-opacity duration-300 ease-out-soft group-data-[phase=entering]/side:starting:opacity-0 group-data-[phase=leaving]/side:opacity-0 group-data-[phase=leaving]/side:duration-200 group-data-[phase=leaving]/side:ease-in-soft"
+                    className="h-full overflow-hidden rounded-xl border border-line-strong bg-surface-overlay shadow-overlay backdrop-blur-lg transition-opacity duration-300 ease-out-soft group-data-[phase=entering]/side:starting:opacity-0 group-data-[phase=leaving]/side:opacity-0 group-data-[phase=leaving]/side:duration-200 group-data-[phase=leaving]/side:ease-in-soft"
                   >
                     <SidePanelContext value={{ floating: true, close: onCloseSide }}>
                       {shownSide ? (
@@ -432,19 +436,20 @@ function DesktopFrame({
                 {/* The panel keeps its width and gutter inside the fold, so its rows don't reflow
                     and the transcript resizes all the way to the edge. */}
                 <div
-                  ref={inspector}
                   data-phase={inspectorPhase}
-                  inert={!showInspector}
                   style={{ "--side": `${inspectorWidth + GUTTER}px` } as CSSProperties}
-                  className={`flex w-(--side) shrink-0 overflow-clip data-[phase=shown]:overflow-visible data-[phase=entering]:starting:w-0 data-[phase=entering]:starting:opacity-0 data-[phase=leaving]:w-0 data-[phase=leaving]:opacity-0 ${
-                    dragging === "inspector"
-                      ? ""
-                      : `transition-[width,opacity] ${inspectorEnter} data-[phase=leaving]:duration-200 data-[phase=leaving]:ease-in-soft`
-                  }`}
+                  className="group/side relative w-(--side) shrink-0 data-[phase=leaving]:pointer-events-none data-[phase=leaving]:w-0"
                 >
                   <aside
+                    ref={inspector}
+                    data-phase={inspectorPhase}
+                    inert={!showInspector}
                     style={{ width: inspectorWidth }}
-                    className={`ml-1.5 shrink-0 overflow-hidden ${paneClass}`}
+                    className={`absolute top-0 right-0 bottom-0 z-20 overflow-hidden [contain:layout_style] ${paneClass} ${
+                      dragging === "inspector"
+                        ? ""
+                        : "transition-[translate,opacity] duration-200 ease-out-soft data-[phase=entering]:starting:translate-x-5 data-[phase=entering]:starting:opacity-0 data-[phase=leaving]:translate-x-5 data-[phase=leaving]:opacity-0 data-[phase=leaving]:duration-150 data-[phase=leaving]:ease-in-soft motion-reduce:transition-none"
+                    }`}
                   >
                     <SidePanelContext value={{ floating: false, close: onCloseSide }}>
                       {shownSide ? (
@@ -586,7 +591,7 @@ function CompactFrame({
     },
   );
   return (
-    <div className="relative flex h-full flex-col bg-surface-window">
+    <div data-app-window="" className="relative flex h-full flex-col bg-surface-window">
       <ViewStack
         active={view}
         views={[
@@ -717,7 +722,7 @@ function CompactFrame({
           data-phase={inspectorPhase}
           inert={!inspecting}
           data-floats=""
-          className={`${notchSides} absolute inset-0 z-30 flex flex-col bg-surface-panel pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] backdrop-blur-2xl transition-[translate,opacity] duration-200 ease-out-soft data-[phase=entering]:starting:translate-x-4 data-[phase=entering]:starting:opacity-0 data-[phase=leaving]:translate-x-4 data-[phase=leaving]:opacity-0 motion-reduce:transition-none`}
+          className={`${notchSides} absolute inset-0 z-30 flex flex-col bg-surface-panel pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] backdrop-blur-lg transition-[translate,opacity] duration-200 ease-out-soft data-[phase=entering]:starting:translate-x-4 data-[phase=entering]:starting:opacity-0 data-[phase=leaving]:translate-x-4 data-[phase=leaving]:opacity-0 motion-reduce:transition-none`}
         >
           {shownSide?.content}
         </div>

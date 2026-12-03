@@ -285,10 +285,10 @@ function HunkNavigator({
   return (
     <div
       data-hunk-navigator=""
-      className={`absolute bottom-[max(env(safe-area-inset-bottom),0.75rem)] left-1/2 z-10 flex h-11 -translate-x-1/2 items-center rounded-full bg-surface-overlay px-0.5 font-sans text-[13px] shadow-overlay backdrop-blur-2xl transition-[translate,opacity] duration-200 ease-out-soft ${
+      className={`absolute bottom-[max(env(safe-area-inset-bottom),0.75rem)] left-1/2 z-10 flex h-11 -translate-x-1/2 items-center rounded-full bg-surface-overlay px-0.5 font-sans text-[13px] shadow-overlay transition-[translate,opacity] duration-200 ease-out-soft ${
         hidden
           ? "pointer-events-none translate-y-[calc(100%+1rem)] opacity-0 motion-reduce:translate-y-0"
-          : ""
+          : "backdrop-blur-lg"
       }`}
     >
       <button

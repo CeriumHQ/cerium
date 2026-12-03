@@ -572,7 +572,7 @@ function MenuPopup({
           // On a phone the sheet is for picking, not typing: the keyboard stays down until the search
           // is tapped, and the sheet doesn't scroll the page to a field still sliding in.
           initialFocus={compact ? popup : true}
-          className={`phone-sheet-popup phone-sheet-flush flex max-w-(--available-width) max-md:flex-col origin-(--transform-origin) overflow-hidden rounded-xl border border-line-subtle bg-surface-overlay text-fg-primary shadow-overlay backdrop-blur-2xl transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0 ${wide ? "w-[39rem]" : "w-[27rem]"} ${fixed ? "max-md:h-[min(40rem,calc(var(--app-height,100dvh)*0.85))] md:h-[min(24.5rem,calc(var(--available-height)-0.5rem))]" : ""}`}
+          className={`phone-sheet-popup phone-sheet-flush flex max-w-(--available-width) max-md:flex-col origin-(--transform-origin) overflow-hidden rounded-xl border border-line-subtle bg-surface-overlay text-fg-primary shadow-overlay backdrop-blur-lg transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0 ${wide ? "w-[39rem]" : "w-[27rem]"} ${fixed ? "max-md:h-[min(40rem,calc(var(--app-height,100dvh)*0.85))] md:h-[min(24.5rem,calc(var(--available-height)-0.5rem))]" : ""}`}
         >
           {browse.railed ? <Rail tabs={tabs} available={available} browse={browse} /> : null}
           <div className="flex min-w-0 flex-1 max-md:min-h-0 max-md:flex-col">

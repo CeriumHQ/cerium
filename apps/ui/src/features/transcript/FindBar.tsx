@@ -394,7 +394,7 @@ export function TranscriptFind({
       inert={!open}
       aria-label="Find in thread"
       onKeyDown={onKeyDown}
-      className="input-popup absolute top-3 right-3 z-20 flex h-9 items-center gap-0.5 rounded-xl border border-line-subtle bg-surface-overlay pr-1 pl-2.5 text-body text-fg-primary shadow-overlay backdrop-blur-2xl [--input-popup-shift:-3px]"
+      className="input-popup absolute top-3 right-3 z-20 flex h-9 items-center gap-0.5 rounded-xl border border-line-subtle bg-surface-overlay pr-1 pl-2.5 text-body text-fg-primary shadow-overlay backdrop-blur-lg [--input-popup-shift:-3px]"
     >
       <Input
         ref={input}

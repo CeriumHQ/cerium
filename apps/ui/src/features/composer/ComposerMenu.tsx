@@ -14,7 +14,7 @@ export function ComposerMenu({ children }: { children: ReactNode }) {
       ref={popup}
       data-phase={phase}
       inert={!open}
-      className="input-popup pointer-events-auto absolute inset-x-0 bottom-full z-10 mb-2 overflow-hidden rounded-xl border border-line-subtle bg-surface-overlay shadow-overlay backdrop-blur-2xl"
+      className="input-popup pointer-events-auto absolute inset-x-0 bottom-full z-10 mb-2 overflow-hidden rounded-xl border border-line-subtle bg-surface-overlay shadow-overlay backdrop-blur-lg"
     >
       {content}
     </div>

@@ -954,13 +954,28 @@ function LeadTranscript({
   useEffect(() => {
     if (hidden || key === undefined || settled === undefined || !received) return;
     const write = () => saveThreadHistory(key, settled);
-    const timer = setTimeout(write, 250);
+    let idle: number | undefined;
+    const schedule = () => {
+      if (typeof requestIdleCallback === "function") {
+        idle = requestIdleCallback(
+          () => {
+            idle = undefined;
+            write();
+          },
+          { timeout: 2_000 },
+        );
+      } else {
+        write();
+      }
+    };
+    const timer = setTimeout(schedule, 250);
     const onHide = () => {
       if (document.visibilityState === "hidden") write();
     };
     document.addEventListener("visibilitychange", onHide);
     return () => {
       clearTimeout(timer);
+      if (idle !== undefined && typeof cancelIdleCallback === "function") cancelIdleCallback(idle);
       document.removeEventListener("visibilitychange", onHide);
     };
   }, [hidden, key, settled, received]);

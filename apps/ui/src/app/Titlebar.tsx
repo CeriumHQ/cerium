@@ -111,7 +111,6 @@ export function Titlebar({
   mode,
   sidebarOpen,
   sidebarWidth,
-  resizing,
   onToggleSidebar,
   onNewThread,
   agents,
@@ -139,9 +138,7 @@ export function Titlebar({
         style={{
           width: showSidebar ? `calc(${RAIL + sidebarWidth - 6}px - var(--titlebar-inset))` : "fit-content",
         }}
-        className={`flex shrink-0 items-center gap-2.5 pr-2 [interpolate-size:allow-keywords] ${
-          resizing ? "" : "transition-[width] duration-200 ease-out-soft"
-        }`}
+        className="flex shrink-0 items-center gap-2.5 pr-2"
       >
         <span
           style={{

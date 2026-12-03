@@ -867,7 +867,7 @@ function UndoPill({ undo, onUndo }: { undo: { readonly message: string } | undef
         ref={pill}
         data-phase={phase}
         inert={phase === "leaving"}
-        className="pointer-events-auto flex h-10 items-center gap-2 rounded-full bg-surface-overlay pr-1 pl-4 text-[14px] text-fg-primary shadow-overlay backdrop-blur-2xl transition-[opacity,translate] duration-200 ease-out-soft starting:translate-y-2 starting:opacity-0 data-[phase=leaving]:translate-y-2 data-[phase=leaving]:opacity-0 data-[phase=leaving]:duration-150 data-[phase=leaving]:ease-in-soft motion-reduce:translate-y-0!"
+        className="pointer-events-auto flex h-10 items-center gap-2 rounded-full bg-surface-overlay pr-1 pl-4 text-[14px] text-fg-primary shadow-overlay backdrop-blur-lg transition-[opacity,translate] duration-200 ease-out-soft starting:translate-y-2 starting:opacity-0 data-[phase=leaving]:translate-y-2 data-[phase=leaving]:opacity-0 data-[phase=leaving]:duration-150 data-[phase=leaving]:ease-in-soft motion-reduce:translate-y-0!"
       >
         <output>{shown.message}</output>
         <Button

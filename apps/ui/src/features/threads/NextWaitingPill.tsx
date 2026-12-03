@@ -81,7 +81,7 @@ export function NextWaitingPill({
           inert={phase === "leaving"}
           aria-label={`Open next waiting thread: ${shown.title}`}
           onClick={() => onOpen(shown.id)}
-          className="pointer-events-auto flex h-9 max-w-full items-center gap-2 rounded-full border border-line-subtle bg-surface-raised px-3 text-[13px] text-fg-secondary backdrop-blur-2xl outline-none select-none [transition:opacity_200ms_var(--ease-out-soft),translate_200ms_var(--ease-out-soft),background-color_150ms_var(--ease-out-soft)] active:bg-surface-active focus-visible:ring-2 focus-visible:ring-focus-ring starting:translate-y-1 starting:opacity-0 data-[phase=leaving]:opacity-0 data-[phase=leaving]:[transition:opacity_150ms_var(--ease-in-soft)] motion-reduce:starting:translate-y-0"
+          className="pointer-events-auto flex h-9 max-w-full items-center gap-2 rounded-full border border-line-subtle bg-surface-raised px-3 text-[13px] text-fg-secondary backdrop-blur-lg outline-none select-none [transition:opacity_200ms_var(--ease-out-soft),translate_200ms_var(--ease-out-soft),background-color_150ms_var(--ease-out-soft)] active:bg-surface-active focus-visible:ring-2 focus-visible:ring-focus-ring starting:translate-y-1 starting:opacity-0 data-[phase=leaving]:opacity-0 data-[phase=leaving]:[transition:opacity_150ms_var(--ease-in-soft)] motion-reduce:starting:translate-y-0"
         >
           <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-attention" />
           <span className="shrink-0">Next:</span>

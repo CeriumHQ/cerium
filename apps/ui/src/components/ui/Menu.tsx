@@ -18,7 +18,7 @@ export function MenuTrigger({ children }: { children: ReactElement }) {
 // rises from the bottom as a sheet instead (app.css): give its positioner `phoneSheetPositioner` and
 // put a `<PhoneScrim>` before it.
 export const menuPopupClass =
-  "phone-sheet-popup max-h-(--available-height) min-w-40 origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-xl border border-line-subtle bg-surface-overlay p-1 text-fg-primary shadow-overlay backdrop-blur-2xl transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0 max-md:min-w-52";
+  "phone-sheet-popup max-h-(--available-height) min-w-40 origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-xl border border-line-subtle bg-surface-overlay p-1 text-fg-primary shadow-overlay backdrop-blur-lg transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0 max-md:min-w-52";
 
 // Touch needs taller rows and bigger text, like the thread list's.
 const itemClass =

@@ -88,6 +88,7 @@ export function useStickToBottom(pinKey: unknown) {
       if (!pinned.current || frame !== 0) return;
       // More than a screenful at once is a load, such as a thread's history, which just shows its end.
       const gap = element.scrollHeight - element.clientHeight - element.scrollTop;
+      if (gap <= 1) return;
       if (gap > element.clientHeight || matchMedia("(prefers-reduced-motion: reduce)").matches) {
         element.scrollTop = element.scrollHeight;
         lastTopRef.current = element.scrollTop;

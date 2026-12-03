@@ -744,7 +744,7 @@ export function Composer({
           ref={glass}
           // A message just sent holds the box's shape until it rises clear of the box's top edge.
           data-composer=""
-          className={`pointer-events-auto relative border bg-surface-film shadow-film backdrop-blur-2xl transition-colors ${
+          className={`pointer-events-auto relative border bg-surface-film shadow-film backdrop-blur-lg transition-colors ${
             dragging ? "border-accent" : "border-line-strong"
           } ${inline ? `flex flex-wrap content-start items-end rounded-[24px] p-1 ${lineRow}` : "rounded-[18px]"} ${
             morphing

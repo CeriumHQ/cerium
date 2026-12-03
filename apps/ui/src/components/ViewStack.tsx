@@ -21,7 +21,7 @@ export function ViewStack<K extends string>({
           inert={index !== activeIndex}
           // Only a view that hides delays its visibility, so it can fade out; the one that shows is
           // visible at once, so it can take focus straight away.
-          className={`col-start-1 row-start-1 min-h-0 min-w-0 duration-200 ease-out-soft motion-reduce:transition-none ${
+          className={`col-start-1 row-start-1 min-h-0 min-w-0 [contain:layout_style] duration-200 ease-out-soft motion-reduce:transition-none ${
             index === activeIndex
               ? "visible translate-x-0 opacity-100 transition-[opacity,translate]"
               : `invisible opacity-0 transition-[opacity,translate,visibility] ${

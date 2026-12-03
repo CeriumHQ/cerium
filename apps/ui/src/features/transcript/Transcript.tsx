@@ -498,8 +498,8 @@ export function Transcript({
                 style={{
                   bottom: `max(${oneLine ? "4.5rem" : "7.75rem"}, calc(${bottomInset}px + ${oneLine ? "1rem" : "0.75rem"}))`,
                 }}
-                className={`absolute left-1/2 grid size-8 -translate-x-1/2 place-items-center rounded-full border border-line-subtle bg-surface-raised text-fg-secondary shadow-raised backdrop-blur-2xl transition-[opacity,translate] duration-200 ease-out-soft hover:text-fg-primary ${
-                  following ? "pointer-events-none translate-y-1 opacity-0" : "opacity-100"
+                className={`absolute left-1/2 grid size-8 -translate-x-1/2 place-items-center rounded-full border border-line-subtle bg-surface-raised text-fg-secondary shadow-raised transition-[opacity,translate] duration-200 ease-out-soft hover:text-fg-primary ${
+                  following ? "pointer-events-none translate-y-1 opacity-0" : "opacity-100 backdrop-blur-lg"
                 }`}
               >
                 <ArrowDown size={15} strokeWidth={2} />

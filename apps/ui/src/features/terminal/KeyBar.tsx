@@ -159,7 +159,7 @@ export function KeyBar({ session }: { session: TerminalSession }) {
   return (
     <div
       data-key-bar=""
-      className={`flex shrink-0 items-stretch border-t border-line-subtle bg-surface-panel backdrop-blur-2xl ${keyboardOpen ? "pb-0" : "pb-[env(safe-area-inset-bottom)]"}`}
+      className={`flex shrink-0 items-stretch border-t border-line-subtle bg-surface-panel backdrop-blur-lg ${keyboardOpen ? "pb-0" : "pb-[env(safe-area-inset-bottom)]"}`}
     >
       <div
         role="toolbar"

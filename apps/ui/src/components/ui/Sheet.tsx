@@ -13,7 +13,7 @@ const viewportClass =
   "fixed inset-x-0 top-[var(--app-top,0px)] flex h-[var(--app-height,100dvh)] items-end justify-center outline-none";
 
 const popupClass = [
-  "relative flex max-h-[calc(var(--app-height,100dvh)*0.85)] w-full max-w-lg flex-col rounded-t-[20px] border-t border-line-strong bg-surface-overlay text-fg-primary shadow-overlay backdrop-blur-2xl outline-none",
+  "relative flex max-h-[calc(var(--app-height,100dvh)*0.85)] w-full max-w-lg flex-col rounded-t-[20px] border-t border-line-strong bg-surface-overlay text-fg-primary shadow-overlay backdrop-blur-lg outline-none",
   "px-[max(env(safe-area-inset-left),0.75rem)] pb-[max(env(safe-area-inset-bottom),0.75rem)]",
   // Follows the finger as it's dragged, and springs from wherever it was let go.
   "[transform:translateY(var(--drawer-swipe-movement-y,0px))] transition-[transform,opacity] duration-300 ease-out-soft data-swiping:duration-0 data-swiping:select-none",

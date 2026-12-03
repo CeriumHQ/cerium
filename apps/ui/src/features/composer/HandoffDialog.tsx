@@ -39,7 +39,7 @@ export function LowLimitNotice({
 }) {
   return (
     <div className="mx-auto mb-2 flex max-w-[46.2rem] justify-center">
-      <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-line-subtle bg-surface-raised py-1 pr-1 pl-3 text-meta text-fg-secondary backdrop-blur-2xl max-md:text-[13px]">
+      <div className="pointer-events-auto flex max-w-full items-center gap-2 rounded-full border border-line-subtle bg-surface-raised py-1 pr-1 pl-3 text-meta text-fg-secondary backdrop-blur-lg max-md:text-[13px]">
         <Gauge
           size={13}
           strokeWidth={1.75}

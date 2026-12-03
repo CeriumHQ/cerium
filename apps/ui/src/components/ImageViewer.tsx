@@ -704,7 +704,7 @@ function Stage({
   return (
     <div className="absolute inset-0">
       <div
-        className="absolute inset-0 bg-surface-overlay backdrop-blur-2xl"
+        className="absolute inset-0 bg-surface-overlay backdrop-blur-lg"
         style={{ opacity: `calc(var(--image-viewer-opacity) * ${1 - Math.min(drop / 400, 0.7)})` }}
       />
       <div

@@ -161,7 +161,7 @@ export function ProjectPicker({
           <Combobox.Popup
             aria-label="Projects"
             {...(returnFocus ? { finalFocus: returnFocus } : {})}
-            className="w-80 origin-(--transform-origin) overflow-hidden rounded-xl border border-line-subtle bg-surface-overlay text-fg-primary shadow-overlay backdrop-blur-2xl transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0"
+            className="w-80 origin-(--transform-origin) overflow-hidden rounded-xl border border-line-subtle bg-surface-overlay text-fg-primary shadow-overlay backdrop-blur-lg transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0"
           >
             {/* The label holds Base UI's input, which the rule can't see is a control. */}
             {/* oxlint-disable-next-line jsx-a11y/label-has-associated-control */}

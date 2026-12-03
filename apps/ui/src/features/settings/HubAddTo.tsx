@@ -174,7 +174,7 @@ function AddButton({
         <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-50 outline-none">
           <Popover.Popup
             aria-label={`Add ${what} to ${harnessName[to]}`}
-            className="flex w-72 max-w-[calc(100vw-1rem)] origin-(--transform-origin) flex-col gap-3 rounded-xl border border-line-subtle bg-surface-overlay p-3.5 text-fg-primary shadow-overlay backdrop-blur-2xl transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0"
+            className="flex w-72 max-w-[calc(100vw-1rem)] origin-(--transform-origin) flex-col gap-3 rounded-xl border border-line-subtle bg-surface-overlay p-3.5 text-fg-primary shadow-overlay backdrop-blur-lg transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0"
           >
             <span className="flex min-w-0 items-center gap-2 text-body font-medium">
               <ProviderLogo provider={to} size={14} />

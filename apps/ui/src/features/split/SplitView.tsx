@@ -204,7 +204,7 @@ export function SplitView({
   const dragging = drag !== undefined;
   useLayoutEffect(() => {
     const element = area.current;
-    if (!element) return;
+    if (!dragging || !element) return;
     const measure = () => setRect(element.getBoundingClientRect());
     measure();
     const observer = new ResizeObserver(measure);
@@ -213,27 +213,27 @@ export function SplitView({
   }, [dragging]);
 
   /** Where a drag at the window's (`x`, `y`) would land: which pane, and where in it. */
-  const landing = (x: number, y: number, source: DragSource) => {
-    if (rect === undefined || rect.width === 0 || rect.height === 0) return undefined;
-    const fx = (x - rect.left) / rect.width;
-    const fy = (y - rect.top) / rect.height;
+  const landing = (x: number, y: number, source: DragSource, bounds = rect) => {
+    if (bounds === undefined || bounds.width === 0 || bounds.height === 0) return undefined;
+    const fx = (x - bounds.left) / bounds.width;
+    const fy = (y - bounds.top) / bounds.height;
     const hit = placedPanes.find(
       ({ box }) => fx >= box.x && fx < box.x + box.width && fy >= box.y && fy < box.y + box.height,
     );
     if (hit === undefined) return undefined;
     const zone = dropZoneAt(
-      (fx - hit.box.x) * rect.width,
-      (fy - hit.box.y) * rect.height,
-      hit.box.width * rect.width,
-      hit.box.height * rect.height,
+      (fx - hit.box.x) * bounds.width,
+      (fy - hit.box.y) * bounds.height,
+      hit.box.width * bounds.width,
+      hit.box.height * bounds.height,
     );
-    const size = { width: hit.box.width * rect.width, height: hit.box.height * rect.height };
+    const size = { width: hit.box.width * bounds.width, height: hit.box.height * bounds.height };
     return canDrop(source, hit.leaf.id, zone, size) ? { id: hit.leaf.id, zone, box: hit.box } : undefined;
   };
 
   // This is where drops land while it's mounted.
   const take = useEffectEvent((dropped: PaneDrag) => {
-    const at = landing(dropped.x, dropped.y, dropped.source);
+    const at = landing(dropped.x, dropped.y, dropped.source, area.current?.getBoundingClientRect() ?? rect);
     if (at) onDrop(dropped.source, at.id, at.zone);
   });
   useEffect(() => {
