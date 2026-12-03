@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "17 20 * * *" # 23:17 at UTC+3 — daily nightly build when shipping files changed
+    - cron: "17 20 * * *" # 23:17 at UTC+3 — catch up on any unreleased app changes
   workflow_dispatch:
     inputs:
       publish:
@@ -21,8 +21,8 @@ defaults:
     shell: bash
 
 jobs:
-  # Supersede push verification only. A scheduled or manual nightly build, and any deployment
-  # already publishing its relay and desktop release, must finish as a unit.
+  # A newer push can supersede an unfinished push build: the nightly plan reads all changes since
+  # the last release. Don't cancel a scheduled/manual build or a publication already underway.
   build:
     name: Build and verify
     permissions:
@@ -36,7 +36,7 @@ jobs:
       cancel-in-progress: ${{ github.event_name == 'push' }}
     uses: ./.github/workflows/ci-build.yml
     with:
-      publish: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish) }}
+      publish: ${{ github.event_name == 'push' || github.event_name == 'schedule' || inputs.publish }}
     secrets:
       MAC_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
       MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
@@ -87,17 +87,13 @@ jobs:
           cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           github-token: ${{ github.token }}
 
-  # A scheduled or dispatched nightly that changes the app publishes once everything passed: the
-  # relay first, so it already reads what the new version sends, then the draft release the packages
-  # were uploaded to, with the update files the runners share and the web UI, which installed apps
-  # update from. Runs publish one at a time, oldest first; the release plan is made again here, so a
-  # run that finishes after a later nightly publishes nothing (scripts/release.ts) and drops its draft.
+  # Publish after all checks pass: deploy the relay first so it can read what the new version sends,
+  # then make the draft release public with the packages, update files, and web UI. Runs publish one
+  # at a time and recheck the release plan, so a run already covered by a newer nightly drops its draft.
   nightly-deploy:
     name: Nightly deployment
     needs: build
-    if: >-
-      ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish)) &&
-      needs.build.outputs.deploy == 'nightly' }}
+    if: ${{ needs.build.outputs.deploy == 'nightly' }}
     permissions:
       contents: write
       deployments: write

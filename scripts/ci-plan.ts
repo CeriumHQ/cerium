@@ -30,7 +30,7 @@ export interface JobPlan {
   readonly web: "full" | "site";
   readonly cli: boolean;
   readonly cliAll: boolean;
-  /** Whether the CLI targets include the Mac archives; pushes leave macOS to the PR and nightly. */
+  /** Whether the CLI targets include the Mac archives; check-only pushes leave macOS to the PR. */
   readonly cliMacos: boolean;
   readonly packageLinux: boolean;
   readonly packageWindows: boolean;
@@ -485,8 +485,9 @@ export const planJobs = ({
   sinceDeployment,
   publish = false,
 }: PlanInput): JobPlan => {
+  const push = event === "push";
   const scheduled = event === "schedule";
-  const publishNightly = (scheduled || event === "workflow_dispatch") && publish;
+  const publishNightly = (push || scheduled || event === "workflow_dispatch") && publish;
   if (scheduled && !publishNightly) {
     return {
       lint: false,
@@ -517,15 +518,12 @@ export const planJobs = ({
     tests.kind === "selected" &&
     tests.filters.length > 0 &&
     tests.filters.every((filter) => filter.startsWith("apps/relay/test/"));
-  // macOS runners are scarce and queue for many minutes, so a push to main checks Linux and Windows
-  // only: the PR, or a direct push's local pre-push verify on a Mac, already covered macOS, and the
-  // nightly builds and signs every Mac artifact.
-  const push = event === "push";
+  // Check-only pushes skip scarce macOS runners. A nightly must still verify and ship every target.
+  const includeMacos = !push || publishNightly;
 
-  if (publishNightly) addAllArtifacts(eventScan);
   // A push deploys every relay or site change since the last deployment, not just its own: the run
-  // that carried a change may have failed or been superseded before deploying it.
-  const relayDeploy = push && scanPaths(sinceDeployment).relayDeploy;
+  // that carried a change may have failed or been superseded. A nightly handles this itself.
+  const relayDeploy = push && !publishNightly && scanPaths(sinceDeployment).relayDeploy;
 
   const packageAllConsumers = everything || event === "merge_group";
   const desktopTargets = packageAllConsumers ? eventScan.desktop : eventScan.desktopPackaging;
@@ -543,15 +541,15 @@ export const planJobs = ({
     tests,
     testLinux: testsRun,
     testWindows: testsRun && !relayOnlyTests,
-    testMacos: testsRun && !relayOnlyTests && !push && (!stacked || eventScan.crosscutting),
+    testMacos: testsRun && !relayOnlyTests && includeMacos && (!stacked || eventScan.crosscutting),
     webJob: everything || eventScan.webJob || relayDeploy,
     web: everything || eventScan.webFull ? "full" : "site",
     cli: everything || cli,
     cliAll: everything || event === "merge_group" || eventScan.cliPackaging,
-    cliMacos: !push,
+    cliMacos: includeMacos,
     packageLinux: everything || packageLinux,
     packageWindows: everything || packageWindows,
-    packageMacos: everything || (packageMacos && !push),
+    packageMacos: everything || (packageMacos && includeMacos),
     deploy: publishNightly ? "nightly" : relayDeploy ? "relay" : "none",
   };
 };

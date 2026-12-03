@@ -11,6 +11,10 @@ All notable changes to Cerium are recorded here. The format follows
 - Reorganized Settings from 23 pages across 5 groups into 14 pages across 4 groups (**App**, **Agents**, **Workspace**, **Account**): collapsed single-row subcategories in General, Appearance, Notifications, and Threads; moved Composer and Dictation into **General**, dedicated **Shortcuts** and **Updates & about** pages under **App**, combined **Advisor** / **Effort router** / **Computer use** into **Capabilities**, **Project scripts** / **Instructions** / **MCP servers** / **Skills** under a shared **Projects** page, **Limits** / limit policy / **Tokens & cost** into **Usage**, **GitHub** / **Discord** / **External MCP** into **Integrations**, and **Sign-in** / **Devices** into **Account**. Settings now open on **General** by default, and Settings search supports compact viewports and scrolls to and highlights matched rows.
 - Added subtle motion to task completion, review cards, What's New, commit feedback, and the pull request and issue lists.
 
+### Fixed
+
+- Nightly updates publish again after app changes land on `main`, with closely spaced pushes able to share a single build.
+
 ## [0.23.1] - 2026-12-02
 
 ### Fixed

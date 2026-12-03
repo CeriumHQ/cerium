@@ -267,12 +267,12 @@ describe("job planning", () => {
     });
   });
 
-  it("does not deploy the relay on a UI-only push since nightlies ship the web UI", () => {
+  it("does not deploy the relay for a UI-only push when no nightly is needed", () => {
     const plan = planJobs({
       event: "push",
       changes: changes("apps/ui/src/App.tsx"),
       sinceDeployment: changes("apps/ui/src/App.tsx"),
-      publish: true,
+      publish: false,
     });
     expect(plan).toMatchObject({
       tests: { kind: "selected", filters: ["apps/ui/test/"] },
@@ -317,7 +317,7 @@ describe("job planning", () => {
     expect(linux).toMatchObject({ packageLinux: true, packageWindows: false, packageMacos: false });
   });
 
-  it("leaves macOS to the PR and nightly on a push to main", () => {
+  it("leaves macOS to the PR and nightly when a push has nothing to release", () => {
     const push = planJobs({
       event: "push",
       changes: changes("apps/desktop/src/macUpdates.ts", "apps/cli/scripts/package.ts"),
@@ -336,11 +336,6 @@ describe("job planning", () => {
       changes: changes("apps/desktop/src/macUpdates.ts", "apps/cli/scripts/package.ts"),
     });
     expect(pr).toMatchObject({ testMacos: true, cliAll: true, cliMacos: true, packageMacos: true });
-    expect(planJobs({ event: "schedule", publish: true })).toMatchObject({
-      testMacos: true,
-      cliMacos: true,
-      packageMacos: true,
-    });
   });
 
   it("runs a relay-only change on Linux only since Worker tests are platform-independent", () => {
@@ -483,9 +478,19 @@ describe("job planning", () => {
     });
   });
 
-  it("builds and publishes every app artifact on a scheduled or dispatched nightly", () => {
-    for (const event of ["schedule", "workflow_dispatch"]) {
-      const plan = planJobs({ event, publish: true });
+  it("builds and publishes every app artifact when a push, schedule, or dispatch has unreleased app changes", () => {
+    for (const event of ["push", "schedule", "workflow_dispatch"]) {
+      const plan = planJobs({
+        event,
+        // The last push can be site-only if it superseded a push with an unpublished app change.
+        ...(event === "push"
+          ? {
+              changes: changes("apps/site/src/home.ts"),
+              sinceDeployment: changes("apps/site/src/home.ts"),
+            }
+          : {}),
+        publish: true,
+      });
       expect(plan).toMatchObject({
         lint: true,
         lintWorkflows: true,
@@ -498,6 +503,7 @@ describe("job planning", () => {
         web: "full",
         cli: true,
         cliAll: true,
+        cliMacos: true,
         packageLinux: true,
         packageWindows: true,
         packageMacos: true,
