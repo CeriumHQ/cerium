@@ -22,14 +22,12 @@ export function useLeadSwitch({
   draftKey,
   models,
   routerOn,
-  running,
 }: {
   readonly target: ComposerTarget;
   readonly draftKey: string;
   readonly models: ReadonlyArray<ModelInfo>;
   /** The machine's effort router is on: a lead can be put on Auto. */
   readonly routerOn: boolean;
-  readonly running: boolean;
 }) {
   // An open thread's lead can take another model of its harness, or another effort or speed, when the
   // harness can switch a session. A machine too old to say (it has no manifests) offers nothing to switch.
@@ -138,20 +136,8 @@ export function useLeadSwitch({
         ? [threadModel]
         : []
     : [];
-  // A lead between turns can compact its conversation where its harness can when asked.
-  const compacts =
-    AsyncResult.isSuccess(manifests) &&
-    manifests.value.find((manifest) => manifest.provider === thread?.provider)?.compact === true;
-  const onCompact =
-    thread?.onCompact && compacts && !running && thread.ended === undefined ? thread.onCompact : undefined;
   /** Something about the lead can be switched or set here: its chip opens a menu rather than only saying. */
-  const threadPicker =
-    handoff ||
-    switchesModel ||
-    threadEffortChoice ||
-    offersSpeed(threadSpeedChoice) ||
-    onCompact ||
-    thread?.onLimit;
+  const threadPicker = handoff || switchesModel || threadEffortChoice || offersSpeed(threadSpeedChoice);
   /** The `/` list offers switching models: a new thread's, or a lead's that can switch or be handed off. */
   const offersSwitch = Boolean(
     handoff || switchesModel || threadEffortChoice || offersSpeed(threadSpeedChoice),
@@ -180,7 +166,6 @@ export function useLeadSwitch({
     threadEffortChoice,
     threadSpeedChoice,
     ownModels,
-    onCompact,
     threadPicker,
     offersSwitch,
   };

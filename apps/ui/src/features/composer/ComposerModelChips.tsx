@@ -52,7 +52,6 @@ export function leadModelChip({
     switchesEffort,
     threadAuto,
     askHandoff,
-    onCompact,
     switchesModel,
     manifests,
     switching,
@@ -72,7 +71,6 @@ export function leadModelChip({
         effortShown={threadEffortShown}
         speed={threadSpeedChoice}
         speedShown={threadSpeed}
-        limit={thread.onLimit}
         leaves={(picked) => picked.provider !== thread.provider}
         onPick={(picked) =>
           picked.provider === thread.provider
@@ -80,7 +78,6 @@ export function leadModelChip({
             : askHandoff(picked)
         }
         context={thread.context}
-        onCompact={onCompact}
         {...(running
           ? { note: "Applies from the next turn" }
           : switchesModel || handoff
