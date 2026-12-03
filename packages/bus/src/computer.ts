@@ -1,10 +1,10 @@
 import { Computer, GUIDE_TOPICS, MAX_STEPS, stepsSummary, type Answer, type Caller } from "@cerium/computer";
 import { Orchestrator, UserSettings } from "@cerium/orchestrator";
-import { Context, Effect, Layer, Option, Schema } from "effect";
+import { Context, Effect, Layer, Option, Result, Schema } from "effect";
 import { McpSchema, McpServer } from "effect/ai";
-import { HttpServerRequest } from "effect/http";
 
 import { BusRegistry } from "./registry.ts";
+import { callerAgentId, formatSchemaError, toolFailure } from "./shared.ts";
 
 // Computer use for every harness: the `computer_*` tools drive the user's own desktop through
 // agent-desktop (`@cerium/computer`). Nothing runs until the user turns computer use on in Settings.
@@ -31,42 +31,45 @@ const ActInput = Schema.Struct({
 });
 
 const stepProperties = {
-  command: { type: "string", description: "An agent-desktop command, such as snapshot or click." },
+  command: { type: "string", minLength: 1, description: "agent-desktop command, e.g. snapshot or click." },
   args: {
     type: "object",
     description:
-      "Its flags in snake_case without dashes, and its positional argument by name (ref_id, text, combo, app).",
+      "Flags in snake_case without dashes, plus positional arg by name (ref_id, text, combo, app).",
   },
 } as const;
 
-const annotations = (title: string, readOnly: boolean) => ({
+const annotations = (title: string, readOnly: boolean, openWorld = true) => ({
   title,
   readOnlyHint: readOnly,
   destructiveHint: !readOnly,
   idempotentHint: readOnly,
-  openWorldHint: true,
+  openWorldHint: openWorld,
 });
 
 const guideTool = new McpSchema.Tool({
   name: "computer_guide",
   title: "Computer use guide",
   description:
-    "How to see and operate the user's desktop apps with computer_read and computer_act. Read it before" +
-    " first using them; `topic` opens one of its references.",
+    "Read the guide for inspecting and operating desktop apps with computer_read and computer_act before first use.",
   inputSchema: {
     type: "object",
-    properties: { topic: { type: "string", enum: [...GUIDE_TOPICS] } },
+    properties: {
+      topic: {
+        type: "string",
+        enum: [...GUIDE_TOPICS],
+        description: "Optional reference topic to open; omit for the overview.",
+      },
+    },
   },
-  annotations: annotations("Computer use guide", true),
+  annotations: annotations("Computer use guide", true, false),
 });
 
 const readTool = new McpSchema.Tool({
   name: "computer_read",
   title: "Look at the computer",
   description:
-    "Look at the user's desktop with one agent-desktop step that only reads: snapshot (an app's" +
-    " accessibility tree, with refs to act on), find, get, is, screenshot (an image), list-apps," +
-    " list-windows, clipboard-get, wait. computer_guide explains the steps.",
+    "Run one read-only agent-desktop command: snapshot (accessibility tree with refs), find, get, is, screenshot (returns image), list-apps, list-windows, clipboard-get, wait. See computer_guide.",
   inputSchema: { type: "object", properties: stepProperties, required: ["command"] },
   annotations: annotations("Look at the computer", true),
 });
@@ -74,39 +77,32 @@ const readTool = new McpSchema.Tool({
 const actTool = new McpSchema.Tool({
   name: "computer_act",
   title: "Use the computer",
-  description:
-    "Operate the user's desktop apps: agent-desktop steps such as click, type, set-value, press, scroll," +
-    ` launch or focus-window, in order, stopping at the first that fails (at most ${MAX_STEPS}). Acts on` +
-    " refs from computer_read's snapshot. computer_guide explains the steps.",
+  description: `Run 1-${MAX_STEPS} desktop actions in order (click, type, set-value, press, scroll, launch, focus-window, etc.), stopping on first failure. Acts on refs from computer_read's snapshot. See computer_guide.`,
   inputSchema: {
     type: "object",
     properties: {
       description: {
         type: "string",
-        description:
-          "What these steps do, in a few plain words; the user sees it and may be asked to approve it.",
+        minLength: 1,
+        description: "Plain-language summary of what these steps do (shown to the user for approval).",
       },
       steps: {
         type: "array",
         minItems: 1,
         maxItems: MAX_STEPS,
+        description: `Ordered list of 1-${MAX_STEPS} agent-desktop steps.`,
         items: { type: "object", properties: stepProperties, required: ["command"] },
       },
       physical: {
         type: "boolean",
         description:
-          "Use the real pointer and keyboard (agent-desktop's --headed), only for steps that need it. Default false.",
+          "Use real pointer/keyboard (--headed) only when accessibility actions cannot. Default false.",
       },
     },
     required: ["description", "steps"],
   },
   annotations: annotations("Use the computer", false),
 });
-
-const BEARER = /^Bearer\s+(.+)$/i;
-
-const failure = (message: string) =>
-  new McpSchema.CallToolResult({ isError: true, content: [{ type: "text", text: message }] });
 
 const answered = (answer: Answer, hint?: string) =>
   new McpSchema.CallToolResult({
@@ -137,11 +133,7 @@ export const ComputerTools = Layer.effectDiscard(
 
     /** The calling agent, as the computer knows it; nothing when the call isn't from a Cerium agent. */
     const callerOf = Effect.gen(function* () {
-      const request = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest);
-      const token = Option.flatMap(request, (http) =>
-        Option.fromNullishOr(BEARER.exec(http.headers["authorization"] ?? "")?.[1]),
-      );
-      const agentId = Option.flatMap(token, (value) => registry.agentFor(value));
+      const agentId = yield* callerAgentId(registry);
       if (Option.isNone(agentId)) return Option.none<Caller>();
       const agent = yield* orchestrator.agent(agentId.value).pipe(Effect.option);
       return Option.map(agent, (info): Caller => ({
@@ -163,11 +155,11 @@ export const ComputerTools = Layer.effectDiscard(
         handle: (payload) =>
           Effect.gen(function* () {
             const caller = yield* callerOf;
-            if (Option.isNone(caller)) return failure("Unknown Cerium agent.");
-            if (!(yield* settings.get).computerUse.enabled) return failure(OFF);
-            const decoded = yield* Schema.decodeUnknownEffect(input)(payload).pipe(Effect.option);
-            if (Option.isNone(decoded)) return failure(usage);
-            return yield* handle(caller.value, decoded.value);
+            if (Option.isNone(caller)) return toolFailure("Unknown Cerium agent.");
+            if (!(yield* settings.get).computerUse.enabled) return toolFailure(OFF);
+            const decoded = yield* Schema.decodeUnknownEffect(input)(payload ?? {}).pipe(Effect.result);
+            if (Result.isFailure(decoded)) return toolFailure(formatSchemaError(decoded.failure, usage));
+            return yield* handle(caller.value, decoded.success);
           }),
       });
 
@@ -178,7 +170,7 @@ export const ComputerTools = Layer.effectDiscard(
       (_, { topic }) =>
         computer.guide(topic).pipe(
           Effect.map((text) => new McpSchema.CallToolResult({ content: [{ type: "text", text }] })),
-          Effect.catch((error) => Effect.succeed(failure(error.message))),
+          Effect.catch((error) => Effect.succeed(toolFailure(error.message))),
         ),
     );
 
@@ -189,7 +181,7 @@ export const ComputerTools = Layer.effectDiscard(
       (caller, step) =>
         computer.read(caller, step).pipe(
           Effect.map((answer) => answered(answer)),
-          Effect.catch((error) => Effect.succeed(failure(error.message))),
+          Effect.catch((error) => Effect.succeed(toolFailure(error.message))),
         ),
     );
 
@@ -200,7 +192,7 @@ export const ComputerTools = Layer.effectDiscard(
       (caller, { description, steps, physical = false }) =>
         Effect.gen(function* () {
           const allowed = (yield* settings.get).computerUse;
-          if (physical && !allowed.physicalInput) return failure(NO_PHYSICAL);
+          if (physical && !allowed.physicalInput) return toolFailure(NO_PHYSICAL);
           const decision = yield* orchestrator
             .requestApproval(caller.agentId, {
               toolName: "computer_act",
@@ -208,7 +200,8 @@ export const ComputerTools = Layer.effectDiscard(
               input: { description, steps: stepsSummary(steps), physical },
             })
             .pipe(Effect.orElseSucceed(() => ({ decision: "deny" as const, message: undefined })));
-          if (decision.decision === "deny") return failure(decision.message ?? "The user didn't allow this.");
+          if (decision.decision === "deny")
+            return toolFailure(decision.message ?? "The user didn't allow this.");
           const answer = yield* computer.act(caller, steps, { physical });
           // agent-desktop refuses a step that needs real input without it; say what decides that here.
           const hint =
@@ -218,7 +211,7 @@ export const ComputerTools = Layer.effectDiscard(
                 : NO_PHYSICAL
               : undefined;
           return answered(answer, hint);
-        }).pipe(Effect.catch((error) => Effect.succeed(failure(error.message)))),
+        }).pipe(Effect.catch((error) => Effect.succeed(toolFailure(error.message)))),
     );
   }),
 );

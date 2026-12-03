@@ -6,6 +6,14 @@ import { HttpServer } from "effect/http";
 export const BUS_SERVER_NAME = "cerium";
 export const BUS_PATH = "/mcp";
 
+const PROFILE_SUFFIX = {
+  lead: "",
+  noProjectLead: "/general",
+  chatLead: "/chat",
+  child: "/child",
+  chatChild: "/chat-child",
+} as const;
+
 /**
  * Per-agent bus credentials. Every session gets its own bearer token, so a tool call always knows
  * which agent made it; tokens die with the agent's session.
@@ -36,7 +44,7 @@ export class BusRegistry extends Context.Service<
               tokens.set(agentId, token);
               return {
                 type: "http" as const,
-                url: profile === "child" ? `${url}/child` : profile === "chatLead" ? `${url}/chat` : url,
+                url: `${url}${PROFILE_SUFFIX[profile]}`,
                 headers: { Authorization: `Bearer ${token}` },
               };
             }),

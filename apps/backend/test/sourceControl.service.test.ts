@@ -9,7 +9,7 @@ import { TestClock } from "effect/testing";
 import { Git } from "../src/git.ts";
 import { GitChanges } from "../src/gitChanges.ts";
 import { GitHub } from "../src/github.ts";
-import { SourceControl } from "../src/sourceControl.ts";
+import { MAX_AGENT_DIFF, SourceControl } from "../src/sourceControl.ts";
 import { checkoutId } from "../src/worktree.ts";
 import { sameCheckout as samePath } from "../src/checkouts.ts";
 
@@ -306,6 +306,30 @@ describe("source control workspace service", () => {
       yield* TestClock.adjust("2 minutes");
       assert.strictEqual(notices.length, 1);
       assert.strictEqual((yield* control.run(id, { action: "status" })).snapshot?.pulls[0]?.watching, false);
+    }).pipe(Effect.scoped, Effect.provide(Base)),
+  );
+
+  it.effect("truncates oversized diffs for agents and gives issue-specific errors for link_issue", () =>
+    Effect.gen(function* () {
+      const { control, id, agentId, fs, root, command } = yield* fixture;
+      yield* fs.writeFileString(`${root}/big.txt`, "line\n");
+      yield* command(["add", "big.txt"]);
+      yield* command(["-c", "commit.gpgsign=false", "commit", "-qm", "add big"]);
+      yield* fs.writeFileString(`${root}/big.txt`, "x".repeat(MAX_AGENT_DIFF + 5000));
+
+      const agentDiff = yield* control.agent(agentId, { action: "diff", scope: "uncommitted" });
+      assert.include(agentDiff.note, `Truncated at ${MAX_AGENT_DIFF}`);
+      assert.include(agentDiff.diff ?? "", "diff truncated");
+
+      // UI run still gets the full diff.
+      const uiDiff = yield* control.run(id, { action: "diff", scope: "uncommitted" });
+      assert.notInclude(uiDiff.note, "Truncated at");
+      assert.isAbove((uiDiff.diff ?? "").length, MAX_AGENT_DIFF);
+
+      const badIssue = yield* Effect.flip(
+        control.run(id, { action: "link_issue", url: "https://github.com/other/repo/issues/1" }),
+      );
+      assert.include(badIssue.message, "Choose an issue");
     }).pipe(Effect.scoped, Effect.provide(Base)),
   );
 });

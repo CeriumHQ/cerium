@@ -52,6 +52,7 @@ export {
   OrchestratorConfig,
   WorktreeError,
   Worktrees,
+  type BusProfile,
   type CatalogEntry,
   type NewWorktree,
   type OrchestratorSettings,

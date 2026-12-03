@@ -14,7 +14,7 @@ import {
   WebStandardStreamableHTTPServerTransport,
   type Tool,
 } from "@modelcontextprotocol/server";
-import { Option, Schema } from "effect";
+import { Result, Schema } from "effect";
 
 // The relay's remote MCP server (Streamable HTTP, answering with plain JSON), for managing the
 // account's threads from any MCP client the user connected (an "assistant" here): its tools, each answered from the account's cloud copy of its threads or by one
@@ -64,8 +64,8 @@ export interface ThreadMessage {
 export interface AssistantDesk {
   computers(): ReadonlyArray<Computer>;
   threads(): ReadonlyArray<ThreadSummary>;
-  /** The thread's latest messages, oldest first. */
-  messages(machine: DeviceId, threadId: ThreadId): ReadonlyArray<ThreadMessage>;
+  /** The thread's latest messages, oldest first. Pass `limit` to request more or fewer than `THREAD_MESSAGES`. */
+  messages(machine: DeviceId, threadId: ThreadId, limit?: number): ReadonlyArray<ThreadMessage>;
   /** Asks a desktop that takes assistants; resolves with its answer or why there was none. */
   call(computer: Computer, request: AssistantRequest): Promise<AssistantResult>;
 }
@@ -122,8 +122,10 @@ export const threadSummary = (machine: DeviceId, overviewJson: string): ThreadSu
 
 /** The longest message `read_thread` hands back whole. */
 const MESSAGE_CHARS = 4_000;
-/** How many of a thread's latest messages `read_thread` hands back. */
+/** Default number of latest messages `read_thread` hands back. */
 export const THREAD_MESSAGES = 8;
+/** Maximum number of latest messages `read_thread` may hand back. */
+export const MAX_THREAD_MESSAGES = 30;
 
 interface StoredMessage {
   readonly _tag?: string;
@@ -143,13 +145,14 @@ interface StoredEvent {
 }
 
 /**
- * The user's messages and the lead's replies among a thread's events, the latest `THREAD_MESSAGES`. A
+ * The user's messages and the lead's replies among a thread's events, the latest `limit` messages. A
  * user's message is in the `TurnInput` that delivered it, and in its `MessageQueued` when it waited:
  * told once, by its id.
  */
 export const threadMessages = (
   overviewJson: string,
   events: ReadonlyArray<unknown>,
+  limit = THREAD_MESSAGES,
 ): ReadonlyArray<ThreadMessage> => {
   let lead: string | undefined;
   try {
@@ -187,7 +190,7 @@ export const threadMessages = (
           return [];
       }
     })
-    .slice(-THREAD_MESSAGES);
+    .slice(-Math.max(1, limit));
 };
 
 // ---- Tools ---------------------------------------------------------------------------------
@@ -195,104 +198,153 @@ export const threadMessages = (
 const computerParam = {
   computer: {
     type: "string",
-    description:
-      "The computer's name or id from list_computers. Needed only when more than one allows remote MCP.",
+    description: "Computer name or id from list_computers (needed only when several allow remote MCP).",
   },
 } as const;
+
+const readOnlyAnnotations = (title: string) => ({
+  title,
+  readOnlyHint: true,
+  destructiveHint: false,
+  idempotentHint: true,
+  openWorldHint: false,
+});
+
+const writeAnnotations = (title: string) => ({
+  title,
+  readOnlyHint: false,
+  destructiveHint: false,
+  idempotentHint: false,
+  openWorldHint: true,
+});
 
 export const TOOLS = [
   {
     name: "list_computers",
     description:
-      "List the computers in the user's Cerium account: whether each is online and allows remote MCP.",
+      "List the computers in the user's Cerium account with online status and whether each allows remote MCP.",
     inputSchema: { type: "object", properties: {} },
-    annotations: { readOnlyHint: true },
+    annotations: readOnlyAnnotations("List computers"),
   },
   {
     name: "list_projects",
-    description:
-      "List the project folders a computer keeps, most recently used first. create_thread works in one of them.",
+    description: "List saved project folders on a computer (most recently used first) for create_thread.",
     inputSchema: { type: "object", properties: { ...computerParam } },
-    annotations: { readOnlyHint: true },
+    annotations: readOnlyAnnotations("List projects"),
   },
   {
     name: "list_models",
-    description: "List the models a thread can start on, by the alias create_thread takes.",
+    description: "List model aliases available for create_thread on a computer.",
     inputSchema: { type: "object", properties: { ...computerParam } },
-    annotations: { readOnlyHint: true },
+    annotations: readOnlyAnnotations("List models"),
   },
   {
     name: "create_thread",
     description:
-      "Start a new thread on the user's computer. Its lead agent takes `prompt` as the user's request and" +
-      " works on it in `project`; the user follows it in Cerium. Start one thread per task. Returns at once.",
+      "Start a new thread on the user's computer (one thread per task). Returns immediately; the user follows it in Cerium.",
     inputSchema: {
       type: "object",
       properties: {
         prompt: {
           type: "string",
-          description:
-            "The lead's first message: the whole task. It sees nothing of this conversation, so make it stand alone.",
+          minLength: 1,
           maxLength: MAX_ASSISTANT_PROMPT,
+          description: "Standalone task for the lead agent (it sees nothing of this conversation).",
         },
         project: {
           type: "string",
-          description:
-            "A project's path or folder name from list_projects. Leave it out for a chat that works in no folder.",
+          minLength: 1,
+          description: "Project path or folder name from list_projects; omit for a projectless chat.",
         },
-        title: { type: "string", description: "A few words naming the thread.", maxLength: MAX_THREAD_TITLE },
-        model: { type: "string", description: "A model alias from list_models; leave out for the default." },
+        title: {
+          type: "string",
+          minLength: 1,
+          maxLength: MAX_THREAD_TITLE,
+          description: "Short thread title; omit to auto-name.",
+        },
+        model: {
+          type: "string",
+          minLength: 1,
+          description: "Model alias from list_models; omit for the default.",
+        },
         worktree: {
           type: "boolean",
-          description: "Run it in a git worktree of its own, apart from other threads' changes.",
+          description: "Run in a dedicated git worktree apart from other threads' changes.",
         },
         ...computerParam,
       },
       required: ["prompt"],
     },
+    annotations: writeAnnotations("Create thread"),
   },
   {
     name: "list_threads",
     description:
-      "List the user's threads, most recently active first, with each one's status: working, waiting on the user, failed or idle.",
+      "List threads, most recently active first, with status: working, waiting on the user, failed, or idle.",
     inputSchema: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Only threads whose title or project contains this." },
-        limit: { type: "integer", minimum: 1, maximum: 50, description: "At most this many; 20 by default." },
+        query: {
+          type: "string",
+          description: "Filter to threads whose title or project contains this text.",
+        },
+        status: {
+          type: "string",
+          enum: ["working", "waiting on the user", "failed", "idle"],
+          description: "Filter by thread status.",
+        },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: 50,
+          description: "Max threads to return (default 20, max 50).",
+        },
         ...computerParam,
       },
     },
-    annotations: { readOnlyHint: true },
+    annotations: readOnlyAnnotations("List threads"),
   },
   {
     name: "read_thread",
-    description: "Read a thread's latest messages: the user's requests and its lead agent's replies.",
-    inputSchema: {
-      type: "object",
-      properties: { thread_id: { type: "string", description: "The thread's id from list_threads." } },
-      required: ["thread_id"],
-    },
-    annotations: { readOnlyHint: true },
-  },
-  {
-    name: "send_message",
-    description:
-      "Send a thread's lead agent a message, as if the user typed it there: a follow-up, a correction, an answer.",
+    description: "Read a thread's latest user requests and lead agent replies.",
     inputSchema: {
       type: "object",
       properties: {
-        thread_id: { type: "string", description: "The thread's id from list_threads." },
-        text: { type: "string", maxLength: MAX_ASSISTANT_PROMPT },
+        threadId: { type: "string", minLength: 1, description: "Thread ID returned by list_threads." },
+        limit: {
+          type: "integer",
+          minimum: 1,
+          maximum: MAX_THREAD_MESSAGES,
+          description: `Max recent messages to return (default ${THREAD_MESSAGES}, max ${MAX_THREAD_MESSAGES}).`,
+        },
       },
-      required: ["thread_id", "text"],
+      required: ["threadId"],
     },
+    annotations: readOnlyAnnotations("Read thread"),
+  },
+  {
+    name: "send_message",
+    description: "Send a message to a thread's lead agent as the user (follow-up, correction, or answer).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        threadId: { type: "string", minLength: 1, description: "Thread ID returned by list_threads." },
+        text: {
+          type: "string",
+          minLength: 1,
+          maxLength: MAX_ASSISTANT_PROMPT,
+          description: "Message text to send to the thread's lead agent.",
+        },
+      },
+      required: ["threadId", "text"],
+    },
+    annotations: writeAnnotations("Send message"),
   },
 ] as const;
 
 type ToolName = (typeof TOOLS)[number]["name"];
 
-/** A tool's answer: text for the model, and the same as JSON for clients that read it. */
+/** A tool's answer: compact JSON text for the model, and the same object as structuredContent. */
 interface ToolResult {
   readonly content: Array<{ readonly type: "text"; readonly text: string }>;
   readonly structuredContent?: Record<string, unknown>;
@@ -300,7 +352,7 @@ interface ToolResult {
 }
 
 const answer = (value: Record<string, unknown>): ToolResult => ({
-  content: [{ type: "text", text: JSON.stringify(value, null, 2) }],
+  content: [{ type: "text", text: JSON.stringify(value) }],
   structuredContent: value,
 });
 
@@ -308,6 +360,14 @@ const failure = (message: string): ToolResult => ({
   content: [{ type: "text", text: message }],
   isError: true,
 });
+
+const formatSchemaError = (error: Schema.SchemaError): string =>
+  error.message
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
+    .slice(0, 6)
+    .join("; ");
 
 /**
  * The computer a call goes to: the one named, or the only one taking assistants. Refused with
@@ -342,28 +402,59 @@ export const pickComputer = (
 const Args = {
   computer: Schema.Struct({ computer: Schema.optionalKey(Schema.String) }),
   createThread: Schema.Struct({
-    prompt: Schema.String,
-    project: Schema.optionalKey(Schema.String),
-    title: Schema.optionalKey(Schema.String),
-    model: Schema.optionalKey(Schema.String),
+    prompt: Schema.NonEmptyString.check(Schema.isMaxLength(MAX_ASSISTANT_PROMPT)),
+    project: Schema.optionalKey(Schema.NonEmptyString),
+    title: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(MAX_THREAD_TITLE))),
+    model: Schema.optionalKey(Schema.NonEmptyString),
     worktree: Schema.optionalKey(Schema.Boolean),
     computer: Schema.optionalKey(Schema.String),
   }),
   listThreads: Schema.Struct({
     query: Schema.optionalKey(Schema.String),
+    status: Schema.optionalKey(Schema.Literals(["working", "waiting on the user", "failed", "idle"])),
     limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 50 }))),
     computer: Schema.optionalKey(Schema.String),
   }),
-  readThread: Schema.Struct({ thread_id: Schema.String }),
-  sendMessage: Schema.Struct({ thread_id: Schema.String, text: Schema.String }),
+  readThread: Schema.Struct({
+    threadId: Schema.NonEmptyString,
+    limit: Schema.optionalKey(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: MAX_THREAD_MESSAGES })),
+    ),
+  }),
+  sendMessage: Schema.Struct({
+    threadId: Schema.NonEmptyString,
+    text: Schema.NonEmptyString.check(Schema.isMaxLength(MAX_ASSISTANT_PROMPT)),
+  }),
 };
 
-const decodeArgs = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, args: unknown) =>
-  Option.getOrUndefined(Schema.decodeUnknownOption(schema)(args ?? {}));
+/** Accepts both canonical `threadId` and legacy `thread_id` so existing clients keep working. */
+const normalizeThreadId = (args: unknown): unknown => {
+  if (typeof args !== "object" || args === null || Array.isArray(args)) return args;
+  const record = args as Record<string, unknown>;
+  if (record["threadId"] !== undefined || record["thread_id"] === undefined) return args;
+  const { thread_id, ...rest } = record;
+  return { ...rest, threadId: thread_id };
+};
 
-const decodeRequest = Schema.decodeUnknownOption(AssistantRequest);
+const decodeArgs = <S extends Schema.Top & { readonly DecodingServices: never }>(
+  tool: string,
+  schema: S,
+  args: unknown,
+): { readonly ok: true; readonly value: S["Type"] } | { readonly ok: false; readonly error: ToolResult } => {
+  const decoded = Schema.decodeUnknownResult(schema)(args ?? {});
+  if (Result.isSuccess(decoded)) return { ok: true, value: decoded.success };
+  const detail = formatSchemaError(decoded.failure);
+  return {
+    ok: false,
+    error: failure(
+      detail
+        ? `Invalid arguments for ${tool}: ${detail}`
+        : `Those aren't arguments ${tool} takes. See its input schema.`,
+    ),
+  };
+};
 
-const badArguments = (tool: string) => failure(`Those aren't arguments ${tool} takes. See its input schema.`);
+const decodeRequest = Schema.decodeUnknownResult(AssistantRequest);
 
 /** A desktop's answer as a tool's. */
 const fromDesktop = (computer: Computer, result: AssistantResult): ToolResult => {
@@ -391,11 +482,16 @@ const ask = async (
   wanted: string | undefined,
   request: unknown,
 ): Promise<ToolResult> => {
-  const decoded = Option.getOrUndefined(decodeRequest(request));
-  if (decoded === undefined) return failure("That request is too long, or missing what it needs.");
+  const decoded = decodeRequest(request);
+  if (Result.isFailure(decoded)) {
+    const detail = formatSchemaError(decoded.failure);
+    return failure(
+      detail ? `Invalid request: ${detail}` : "That request is too long, or missing what it needs.",
+    );
+  }
   const computer = pickComputer(desk.computers(), wanted);
   if (typeof computer === "string") return failure(computer);
-  return fromDesktop(computer, await desk.call(computer, decoded));
+  return fromDesktop(computer, await desk.call(computer, decoded.success));
 };
 
 /** The thread an assistant names, with the computer it lives on. */
@@ -427,36 +523,40 @@ export const callTool = async (desk: AssistantDesk, name: string, args: unknown)
       });
     case "list_projects":
     case "list_models": {
-      const parsed = decodeArgs(Args.computer, args);
-      if (parsed === undefined) return badArguments(name);
-      return ask(desk, parsed.computer, { _tag: name === "list_projects" ? "ListProjects" : "ListModels" });
+      const parsed = decodeArgs(name, Args.computer, args);
+      if (!parsed.ok) return parsed.error;
+      return ask(desk, parsed.value.computer, {
+        _tag: name === "list_projects" ? "ListProjects" : "ListModels",
+      });
     }
     case "create_thread": {
-      const parsed = decodeArgs(Args.createThread, args);
-      if (parsed === undefined) return badArguments(name);
-      const { computer, ...request } = parsed;
+      const parsed = decodeArgs(name, Args.createThread, args);
+      if (!parsed.ok) return parsed.error;
+      const { computer, ...request } = parsed.value;
       return ask(desk, computer, { _tag: "StartThread", ...request });
     }
     case "list_threads": {
-      const parsed = decodeArgs(Args.listThreads, args);
-      if (parsed === undefined) return badArguments(name);
+      const parsed = decodeArgs(name, Args.listThreads, args);
+      if (!parsed.ok) return parsed.error;
+      const { computer, query: rawQuery, status, limit } = parsed.value;
       const computers = desk.computers();
       const names = new Map(computers.map((each) => [each.id as string, each.name]));
       let only: DeviceId | undefined;
-      if (parsed.computer !== undefined) {
-        const key = parsed.computer.trim().toLowerCase();
-        only = computers.find((each) => each.id === parsed.computer || each.name.toLowerCase() === key)?.id;
+      if (computer !== undefined) {
+        const key = computer.trim().toLowerCase();
+        only = computers.find((each) => each.id === computer || each.name.toLowerCase() === key)?.id;
         if (only === undefined)
           return failure(
             computers.length === 0
               ? "This Cerium account has no computers. Install Cerium on one and sign in to it."
-              : `No computer is called "${parsed.computer}". The account has: ${computers.map((each) => each.name).join(", ")}.`,
+              : `No computer is called "${computer}". The account has: ${computers.map((each) => each.name).join(", ")}.`,
           );
       }
-      const query = parsed.query?.trim().toLowerCase();
+      const query = rawQuery?.trim().toLowerCase();
       const threads = desk
         .threads()
         .filter((each) => only === undefined || each.machine === only)
+        .filter((each) => status === undefined || each.status === status)
         .filter(
           (each) =>
             query === undefined ||
@@ -465,7 +565,7 @@ export const callTool = async (desk: AssistantDesk, name: string, args: unknown)
             (each.project ?? "").toLowerCase().includes(query),
         )
         .toSorted((a, b) => b.lastActiveAt - a.lastActiveAt)
-        .slice(0, parsed.limit ?? 20)
+        .slice(0, limit ?? 20)
         .map(({ machine, lastActiveAt, ...rest }) => ({
           ...rest,
           computer: names.get(machine) ?? machine,
@@ -474,11 +574,15 @@ export const callTool = async (desk: AssistantDesk, name: string, args: unknown)
       return answer({ threads });
     }
     case "read_thread": {
-      const parsed = decodeArgs(Args.readThread, args);
-      if (parsed === undefined) return badArguments(name);
-      const found = findThread(desk, parsed.thread_id);
+      const parsed = decodeArgs(name, Args.readThread, normalizeThreadId(args));
+      if (!parsed.ok) return parsed.error;
+      const found = findThread(desk, parsed.value.threadId);
       if (typeof found === "string") return failure(found);
       const { thread, computer } = found;
+      const limit = parsed.value.limit ?? THREAD_MESSAGES;
+      const fetched = desk.messages(thread.machine, thread.threadId, limit + 1);
+      const hasMore = fetched.length > limit;
+      const shown = hasMore ? fetched.slice(-limit) : fetched;
       return answer({
         threadId: thread.threadId,
         title: thread.title,
@@ -486,7 +590,8 @@ export const callTool = async (desk: AssistantDesk, name: string, args: unknown)
         status: thread.status,
         computer: computer.name,
         lastActiveAt: new Date(thread.lastActiveAt).toISOString(),
-        messages: desk.messages(thread.machine, thread.threadId).map(({ at, ...rest }) => ({
+        ...(hasMore ? { hasMore: true } : {}),
+        messages: shown.map(({ at, ...rest }) => ({
           ...rest,
           at: new Date(at).toISOString(),
         })),
@@ -494,14 +599,14 @@ export const callTool = async (desk: AssistantDesk, name: string, args: unknown)
       });
     }
     case "send_message": {
-      const parsed = decodeArgs(Args.sendMessage, args);
-      if (parsed === undefined) return badArguments(name);
-      const found = findThread(desk, parsed.thread_id);
+      const parsed = decodeArgs(name, Args.sendMessage, normalizeThreadId(args));
+      if (!parsed.ok) return parsed.error;
+      const found = findThread(desk, parsed.value.threadId);
       if (typeof found === "string") return failure(found);
       return ask(desk, found.computer.id, {
         _tag: "SendToThread",
         threadId: found.thread.threadId,
-        text: parsed.text,
+        text: parsed.value.text,
       });
     }
     default:

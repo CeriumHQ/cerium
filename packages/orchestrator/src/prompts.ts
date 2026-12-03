@@ -19,7 +19,7 @@ import {
 
 const PREFIX = "[Cerium]";
 /** Bump when instruction semantics change; resumes otherwise retain their stable prefix. */
-export const PROMPT_VERSION = "delegation-v2";
+export const PROMPT_VERSION = "delegation-v3";
 
 export const truncate = (text: string, maxChars: number): string =>
   text.length <= maxChars ? text : `${text.slice(0, maxChars)}\n${PREFIX} (truncated)`;
@@ -228,12 +228,18 @@ const leadPrompt = (busServer: string, options: PromptOptions) => [
   "Children inside an autonomous trust boundary are approved automatically; use answer_permission only when a child escalates outside policy (prefer allowForSession for routine tools). Stay within the user's scope. Children's ask_user questions go directly to the user.",
   "send_message reaches another thread's lead from list_threads. A note waits for its next turn. Use kind=request only for a blocking question; answer with kind=reply and its requestId. Never send acknowledgements.",
   "After asking or delegating, end your turn or continue independent work; do not poll or wait for messages.",
-  ...(options.worktree === undefined
-    ? [
-        "Send a note when you are about to change files another thread is working on. Coordinate dependencies and actual conflicts only.",
-      ]
-    : ["Use workspace_status for live state and move_to_workspace to change the thread's checkout."]),
-  "Use link_pull_request and watch_pull_request for independent PR monitoring, then end your turn instead of polling.",
+  ...(options.noProject
+    ? []
+    : options.worktree === undefined
+      ? [
+          "Send a note when you are about to change files another thread is working on. Coordinate dependencies and actual conflicts only.",
+        ]
+      : ["Use workspace_status for live state and move_to_workspace to change the thread's checkout."]),
+  ...(options.noProject
+    ? []
+    : [
+        "Use workspace_link to link/unlink PRs or issues and watch open PRs for checks, reviews, and conflicts, then end your turn instead of polling.",
+      ]),
   ...(options.neighbours?.length
     ? [
         "Other threads in your folder at session start:",

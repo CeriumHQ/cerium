@@ -94,6 +94,11 @@ describe("the MCP endpoint", () => {
     });
     const listed = (await handleMcp(rpc("tools/list"), target)) as { result: { tools: typeof TOOLS } };
     expect(listed.result.tools.map((tool) => tool.name)).toContain("create_thread");
+    for (const tool of listed.result.tools) {
+      expect(tool.annotations?.title).toBeTruthy();
+      expect(typeof tool.annotations?.readOnlyHint).toBe("boolean");
+      expect(typeof tool.annotations?.destructiveHint).toBe("boolean");
+    }
   });
 
   it("answers nothing for notifications, and errors for unknown methods", async () => {
@@ -160,10 +165,14 @@ describe("create_thread", () => {
     expect(result).toMatchObject({ isError: true, content: [{ text: 'No project here is "x".' }] });
   });
 
-  it("refuses arguments it doesn't take, and an empty prompt", async () => {
+  it("refuses arguments it doesn't take, and an empty prompt with specific errors", async () => {
     const { desk: target, calls } = desk();
-    expect((await call(target, "create_thread", { prompt: 42 })).isError).toBe(true);
-    expect((await call(target, "create_thread", { prompt: "" })).isError).toBe(true);
+    const wrongType = await call(target, "create_thread", { prompt: 42 });
+    expect(wrongType.isError).toBe(true);
+    expect(wrongType.content[0]?.text).toContain("prompt");
+    const emptyPrompt = await call(target, "create_thread", { prompt: "" });
+    expect(emptyPrompt.isError).toBe(true);
+    expect(emptyPrompt.content[0]?.text).toContain("prompt");
     expect(calls).toEqual([]);
   });
 });
@@ -204,21 +213,27 @@ describe("threads", () => {
     ).toEqual(["2", "3", "1"]);
     const fixes = await call(target, "list_threads", { query: "fix", limit: 1 });
     expect(fixes.structuredContent?.threads).toMatchObject([{ threadId: "3", computer: "Laptop" }]);
+    const working = await call(target, "list_threads", { status: "working" });
+    expect(working.structuredContent?.threads).toMatchObject([{ threadId: "2", status: "working" }]);
+    // Compact JSON text without pretty-print newlines.
+    expect(all.content[0]?.text).not.toContain("\n");
   });
 
-  it("sends a message to the computer the thread lives on", async () => {
+  it("sends a message using threadId or legacy thread_id to the computer the thread lives on", async () => {
     const { desk: target, calls } = desk({ threads: [thread("thr_1")], answer: () => ({ _tag: "Sent" }) });
-    const result = await call(target, "send_message", { thread_id: "thr_1", text: "Also add tests" });
+    const result = await call(target, "send_message", { threadId: "thr_1", text: "Also add tests" });
     expect(result.structuredContent).toEqual({ computer: "Laptop", sent: true });
     expect(calls[0]?.request).toEqual({ _tag: "SendToThread", threadId: "thr_1", text: "Also add tests" });
-    expect((await call(target, "send_message", { thread_id: "nope", text: "Hi" })).isError).toBe(true);
+    const legacy = await call(target, "send_message", { thread_id: "thr_1", text: "Legacy arg" });
+    expect(legacy.structuredContent).toEqual({ computer: "Laptop", sent: true });
+    expect((await call(target, "send_message", { threadId: "nope", text: "Hi" })).isError).toBe(true);
   });
 
-  it("reads a thread's latest messages from the cloud copy", async () => {
+  it("reads a thread's latest messages from the cloud copy with limit and hasMore", async () => {
     const { desk: target } = desk({
       threads: [thread("thr_1", { status: "working", project: "/code/cerium", lastActiveAt: 0 })],
     });
-    const result = await call(target, "read_thread", { thread_id: " thr_1 " });
+    const result = await call(target, "read_thread", { threadId: " thr_1 " });
     expect(result.structuredContent).toEqual({
       threadId: "thr_1",
       title: "Thread thr_1",
@@ -228,6 +243,25 @@ describe("threads", () => {
       lastActiveAt: "1970-01-01T00:00:00.000Z",
       messages: [{ from: "lead", text: "Done.", at: "1970-01-01T00:00:00.000Z" }],
     });
+    const legacy = await call(target, "read_thread", { thread_id: "thr_1" });
+    expect(legacy.structuredContent?.threadId).toBe("thr_1");
+
+    const multiDesk: AssistantDesk = {
+      ...target,
+      messages: (_m, _t, limit = 8) =>
+        (
+          [
+            { from: "user", text: "One", at: 1 },
+            { from: "lead", text: "Two", at: 2 },
+            { from: "user", text: "Three", at: 3 },
+          ] as const
+        ).slice(-limit),
+    };
+    const limited = await call(multiDesk, "read_thread", { threadId: "thr_1", limit: 2 });
+    expect(limited.structuredContent?.hasMore).toBe(true);
+    expect(
+      ((limited.structuredContent?.messages ?? []) as Array<{ text: string }>).map((m) => m.text),
+    ).toEqual(["Two", "Three"]);
   });
 
   it("says a thread waiting on the user needs them to answer in Cerium", async () => {

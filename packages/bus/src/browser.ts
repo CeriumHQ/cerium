@@ -7,12 +7,12 @@ import {
   type BrowserCommand,
   type BrowserOutcome,
 } from "@cerium/rpc";
-import { Context, Deferred, Effect, Layer, Option, Queue, Schema, Stream, type Cause } from "effect";
+import { Context, Deferred, Effect, Layer, Option, Queue, Result, Schema, Stream, type Cause } from "effect";
 import { McpSchema, McpServer } from "effect/ai";
-import { HttpServerRequest } from "effect/http";
 import { randomUUID } from "node:crypto";
 
 import { BusRegistry } from "./registry.ts";
+import { callerAgentId, formatSchemaError, toolFailure } from "./shared.ts";
 
 // The browser a thread's agents share with its user, who watches it in the Preview pane. The page
 // lives in the desktop shell, which hosts it over its own connection (`HostBrowser` in @cerium/rpc).
@@ -107,23 +107,32 @@ export class BrowserHost extends Context.Service<
 // Tools
 
 const target = {
-  text: { type: "string", description: "Visible text or accessible name to find; the best match wins." },
-  selector: { type: "string", description: "A CSS selector, for what text can't name." },
-  nth: { type: "integer", description: "Which match, from 0 in page order, when several fit." },
-  x: { type: "number", description: "With y: a point in the viewport, as browser_read gives them." },
+  text: { type: "string", description: "Visible text or accessible name to find; best match wins." },
+  selector: { type: "string", description: "CSS selector when text cannot uniquely name the target." },
+  nth: { type: "integer", minimum: 0, description: "0-based match index when multiple elements match." },
+  x: { type: "number", description: "Viewport X coordinate (with y), as reported by browser_read." },
+  y: { type: "number", description: "Viewport Y coordinate (with x)." },
+} as const;
+
+/** Compact flat target properties for secondary target objects (`to`, `of`) to avoid repeating prose. */
+const compactTarget = {
+  text: { type: "string" },
+  selector: { type: "string" },
+  nth: { type: "integer", minimum: 0 },
+  x: { type: "number" },
   y: { type: "number" },
 } as const;
 
-const annotations = (title: string, readOnly: boolean) => ({
+const annotations = (title: string, readOnly: boolean, idempotent = readOnly, openWorld = true) => ({
   title,
   readOnlyHint: readOnly,
   destructiveHint: false,
-  idempotentHint: readOnly,
-  openWorldHint: true,
+  idempotentHint: idempotent,
+  openWorldHint: openWorld,
 });
 
 const OpenInput = Schema.Struct({
-  url: Schema.optionalKey(Schema.String),
+  url: Schema.optionalKey(Schema.NonEmptyString),
   go: Schema.optionalKey(Schema.Literals(["back", "forward", "reload"])),
 });
 const ReadInput = Schema.Struct({ text: Schema.optionalKey(Schema.Boolean) });
@@ -135,10 +144,10 @@ const ReviewInput = {
 const reviewProperties = {
   state: {
     type: "string",
-    description: "Affected component and interaction state; keep it stable across reviews.",
+    description: "Affected component and interaction state; keep stable across reviews.",
   },
-  defect: { type: "string", description: "After two reviews, the specific unresolved visual defect." },
-  fix: { type: "string", description: "The change made to address that defect." },
+  defect: { type: "string", description: "Specific unresolved visual defect (required after 2 reviews)." },
+  fix: { type: "string", description: "Change made to fix that defect (required after 2 reviews)." },
 } as const;
 const ActInput = Schema.Struct({
   steps: Schema.Array(BrowserStep).check(Schema.isMinLength(1), Schema.isMaxLength(30)),
@@ -157,14 +166,11 @@ interface BrowserTool<I> {
   readonly tool: McpSchema.Tool;
   readonly input: Schema.Codec<I, unknown>;
   readonly usage: string;
+  readonly validate?: (input: I) => string | undefined;
   readonly command: (input: I) => BrowserCommand;
 }
 
 const browserTool = <I>(tool: BrowserTool<I>) => tool;
-
-const ONE_BROWSER =
-  " One browser per thread, which the user watches in Cerium's Preview pane beside the thread and" +
-  " your thread's other agents share.";
 
 export const BROWSER_TOOLS = [
   browserTool({
@@ -172,21 +178,24 @@ export const BROWSER_TOOLS = [
       name: "browser_open",
       title: "Open in browser",
       description:
-        "Open a page in your thread's browser: a `url` (http or https; `localhost:5173` works), or `go`" +
-        " back, forward or reload. With neither, says what it shows." +
-        ONE_BROWSER +
-        " Answers with the page's title and URL; browser_read shows what is on it.",
+        "Open a URL (http/https; `localhost:5173` works) or navigate (`go`) in the thread's shared Preview browser. Omit both to check the current title and URL; use browser_read to inspect the page.",
       inputSchema: {
         type: "object",
         properties: {
-          url: { type: "string", description: "The page to open." },
-          go: { type: "string", enum: ["back", "forward", "reload"] },
+          url: { type: "string", minLength: 1, description: "URL to navigate to." },
+          go: {
+            type: "string",
+            enum: ["back", "forward", "reload"],
+            description: "History navigation action (mutually exclusive with url).",
+          },
         },
       },
       annotations: annotations("Open in browser", false),
     }),
     input: OpenInput,
     usage: "Give `url` (http or https) or `go` (back, forward or reload).",
+    validate: ({ url, go }) =>
+      url !== undefined && go !== undefined ? "Pass either `url` or `go`, not both." : undefined,
     command: ({ url, go }) => ({
       _tag: "Open",
       ...(url === undefined ? {} : { url }),
@@ -198,13 +207,11 @@ export const BROWSER_TOOLS = [
       name: "browser_read",
       title: "Read the page",
       description:
-        "Read the page in your thread's browser: its title and URL, and the controls and headings in view," +
-        " each with its role, name, value, states and the point at its centre. `text` adds the page's" +
-        " visible text. Read before acting, and again once the page changed.",
+        "Read the current page's title, URL, and visible controls/headings (role, name, value, states, center coordinates). Read before acting and again after page changes.",
       inputSchema: {
         type: "object",
         properties: {
-          text: { type: "boolean", description: "Add the page's visible text (default false)." },
+          text: { type: "boolean", description: "Include visible page text (default false)." },
         },
       },
       annotations: annotations("Read the page", true),
@@ -218,13 +225,7 @@ export const BROWSER_TOOLS = [
       name: "browser_act",
       title: "Act on the page",
       description:
-        "Use the page in your thread's browser as a user would, a step at a time, stopping at the first" +
-        " that fails. Steps: click, doubleClick, rightClick, hover; type (`value` into the focused field," +
-        " or into the target first), fill (clears it first); press (`value`: Enter, Tab, Control+A);" +
-        " scroll (`value`: pixels down, negative up); drag (to `to`); wait and waitGone (until the target" +
-        " shows or goes, `ms` at most); sleep (`ms`). A target is visible `text` or an accessible name, a" +
-        " CSS `selector`, or `x`,`y` from browser_read, with `nth` among several matches. `screenshot` adds" +
-        " one once the steps are done.",
+        "Run 1-30 user actions in order in the thread's browser, stopping on the first failure. Actions: click, doubleClick, rightClick, hover; type (`value` into focused or targeted field), fill (clears first); press (`value`: Enter, Tab, Control+A); scroll (`value`: pixels down, negative up); drag (to `to`); wait/waitGone (`ms` timeout); sleep (`ms`). Target by `text`, `selector`, or `x`/`y` (with `nth`).",
       inputSchema: {
         type: "object",
         properties: {
@@ -232,6 +233,7 @@ export const BROWSER_TOOLS = [
             type: "array",
             minItems: 1,
             maxItems: 30,
+            description: "Ordered list of 1-30 actions to perform.",
             items: {
               type: "object",
               properties: {
@@ -255,16 +257,18 @@ export const BROWSER_TOOLS = [
                 ...target,
                 value: {
                   type: "string",
-                  description: "What type and fill enter, the keys press presses, the pixels scroll moves.",
+                  description: "Text for type/fill, key combo for press, or pixel delta for scroll.",
                 },
                 to: {
                   type: "object",
-                  description: "Where drag drops: text, selector, nth, or x and y.",
-                  properties: target,
+                  description: "Drag drop target (same fields: text, selector, nth, or x/y).",
+                  properties: compactTarget,
                 },
                 ms: {
                   type: "integer",
-                  description: "How long wait waits (5000 by default) or sleep pauses.",
+                  minimum: 0,
+                  maximum: 30_000,
+                  description: "Timeout for wait/waitGone (default 5000, max 30000) or pause for sleep.",
                 },
               },
               required: ["action"],
@@ -272,12 +276,12 @@ export const BROWSER_TOOLS = [
           },
           screenshot: {
             type: "boolean",
-            description: "Explicit visual review once all actions finish; default false.",
+            description: "Capture a visual review screenshot after all steps succeed (default false).",
           },
           of: {
             type: "object",
-            properties: target,
-            description: "Crop the review to the affected component.",
+            properties: compactTarget,
+            description: "Crop the post-action screenshot to one element (text, selector, nth, or x/y).",
           },
           ...reviewProperties,
         },
@@ -305,16 +309,15 @@ export const BROWSER_TOOLS = [
       name: "browser_screenshot",
       title: "Screenshot the page",
       description:
-        "A screenshot of the page in your thread's browser: what the user sees in the Preview pane, the" +
-        " whole page (`fullPage`), or one element (`of`).",
+        "Capture a screenshot of the thread's browser: current viewport, whole page (`fullPage`), or one element (`of`).",
       inputSchema: {
         type: "object",
         properties: {
           ...reviewProperties,
-          fullPage: { type: "boolean", description: "The whole page, not just what is in view." },
+          fullPage: { type: "boolean", description: "Capture the full scrollable page (default false)." },
           of: {
             type: "object",
-            description: "One element: text, selector, nth, or x and y.",
+            description: "Crop to one element (text, selector, nth, or x/y).",
             properties: target,
           },
         },
@@ -340,21 +343,15 @@ export const BROWSER_TOOLS = [
       name: "browser_logs",
       title: "Read the page's logs",
       description:
-        "The console messages, uncaught errors and failed requests (network errors, 4xx and 5xx answers) of" +
-        " the page in your thread's browser since you last asked; asking clears them.",
+        "Return console messages, uncaught errors, and failed requests (network/4xx/5xx) since the last call, then clear the buffer.",
       inputSchema: { type: "object", properties: {} },
-      annotations: annotations("Read the page's logs", true),
+      annotations: annotations("Read the page's logs", true, false, false),
     }),
     input: LogsInput,
     usage: "Takes no arguments.",
     command: () => ({ _tag: "Logs" }),
   }),
 ] as const;
-
-const BEARER = /^Bearer\s+(.+)$/i;
-
-const failure = (message: string) =>
-  new McpSchema.CallToolResult({ isError: true, content: [{ type: "text", text: message }] });
 
 /** Registers the browser tools on the bus's MCP server. Requires the BusRegistry, the Orchestrator and the BrowserHost. */
 export const BrowserTools = Layer.effectDiscard(
@@ -369,17 +366,15 @@ export const BrowserTools = Layer.effectDiscard(
         annotations: Context.empty(),
         handle: (payload) =>
           Effect.gen(function* () {
-            const request = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest);
-            const token = Option.flatMap(request, (http) =>
-              Option.fromNullishOr(BEARER.exec(http.headers["authorization"] ?? "")?.[1]),
-            );
-            const agentId = Option.flatMap(token, (value) => registry.agentFor(value));
-            if (Option.isNone(agentId)) return failure("Unknown Cerium agent.");
+            const agentId = yield* callerAgentId(registry);
+            if (Option.isNone(agentId)) return toolFailure("Unknown Cerium agent.");
             const agent = yield* orchestrator.agent(agentId.value).pipe(Effect.option);
-            if (Option.isNone(agent)) return failure("Unknown Cerium agent.");
-            const input = yield* Schema.decodeUnknownEffect(each.input)(payload).pipe(Effect.option);
-            if (Option.isNone(input)) return failure(each.usage);
-            const command = each.command(input.value);
+            if (Option.isNone(agent)) return toolFailure("Unknown Cerium agent.");
+            const decoded = yield* Schema.decodeUnknownEffect(each.input)(payload ?? {}).pipe(Effect.result);
+            if (Result.isFailure(decoded)) return toolFailure(formatSchemaError(decoded.failure, each.usage));
+            const invalid = each.validate?.(decoded.success);
+            if (invalid !== undefined) return toolFailure(invalid);
+            const command = each.command(decoded.success);
             const outcome = yield* browser.call(
               agent.value.threadId,
               command._tag === "Act" || command._tag === "Screenshot"
@@ -387,7 +382,7 @@ export const BrowserTools = Layer.effectDiscard(
                 : command,
             );
 
-            if (outcome._tag === "Failed") return failure(outcome.message);
+            if (outcome._tag === "Failed") return toolFailure(outcome.message);
             return new McpSchema.CallToolResult({
               content: [
                 { type: "text", text: outcome.text },

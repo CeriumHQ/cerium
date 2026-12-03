@@ -1122,19 +1122,20 @@ export class Account extends DurableObject<Env> {
     return {
       computers: () => this.computers(),
       threads: () => this.threadSummaries(),
-      messages: (machine, threadId) => {
+      messages: (machine, threadId, limit = THREAD_MESSAGES) => {
         const thread = this.db
           .select({ overview: tables.threads.overview })
           .from(tables.threads)
           .where(this.threadOf(machine, threadId))
           .get();
         if (thread === undefined) return [];
+        const target = Math.max(1, limit);
         // The latest batches hold the latest messages: read back from the end until there are
         // enough, or as much as one reading may parse.
         let events: Array<unknown> = [];
         let read = 0;
-        let messages = threadMessages(thread.overview, events);
-        for (let offset = 0; messages.length < THREAD_MESSAGES && read < MAX_READ_BYTES; offset += 4) {
+        let messages = threadMessages(thread.overview, events, target);
+        for (let offset = 0; messages.length < target && read < MAX_READ_BYTES; offset += 4) {
           const batches = this.db
             .select({ events: tables.eventBatches.events })
             .from(tables.eventBatches)
@@ -1152,7 +1153,7 @@ export class Account extends DurableObject<Env> {
               // A batch that isn't JSON holds nothing to read.
             }
           }
-          messages = threadMessages(thread.overview, events);
+          messages = threadMessages(thread.overview, events, target);
         }
         return messages;
       },

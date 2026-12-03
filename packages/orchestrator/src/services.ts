@@ -63,13 +63,16 @@ export const offeredModels = (catalog: Catalog["Service"]): Effect.Effect<Readon
     ? Effect.map(catalog.entries, (entries) => entries.map(({ provider, model }) => ({ provider, model })))
     : Effect.map(catalog.models, (models) => models.map(({ provider, id }) => ({ provider, model: id })));
 
+/** The MCP tool surface exposed to an agent based on its role and thread context. */
+export type BusProfile = "lead" | "noProjectLead" | "chatLead" | "child" | "chatChild";
+
 /** How a session reaches Cerium's MCP bus. Implemented by the bus; each agent gets its own credentials. */
 export class BusEndpoint extends Context.Service<
   BusEndpoint,
   {
     /** The server name sessions see the bus under. */
     readonly serverName: string;
-    register(agentId: AgentId, profile?: "lead" | "chatLead" | "child"): Effect.Effect<McpServerSpec>;
+    register(agentId: AgentId, profile?: BusProfile): Effect.Effect<McpServerSpec>;
     unregister(agentId: AgentId): Effect.Effect<void>;
   }
 >()("cerium/orchestrator/BusEndpoint") {}

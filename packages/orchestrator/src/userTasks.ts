@@ -14,7 +14,7 @@ import { isAdvisor } from "./runtime.ts";
 
 /** The user's tasks list as agents see it: `list_tasks`, `add_task` and `remove_task`. */
 export const makeUserTasks = (ctx: OrchestratorContext) => {
-  const { makeId, runtime, emit } = ctx;
+  const { makeId, runtime, emit, threadModes } = ctx;
 
   /**
    * What the windows mirroring in say the user's tasks list holds, plus what agents added while
@@ -25,14 +25,16 @@ export const makeUserTasks = (ctx: OrchestratorContext) => {
    */
   const mirroredTasks = new Map<string, TaskEntry>();
 
-  /** The `add_task` and `remove_task` caller rules: live, part of a thread, neither read-only nor the advisor. */
+  /** The `add_task` and `remove_task` caller rules: live, not the advisor, and writable (or a Chat lead). */
   const tasksWriterOf = (callerId: AgentId) =>
     Effect.gen(function* () {
       const caller = yield* runtime(callerId);
       if (isAdvisor(caller.info)) {
         return yield* notAllowed("You are the advisor: answer the question you were asked.");
       }
-      if (caller.info.access === "readOnly") {
+      const isChatLead =
+        caller.info.parentId === undefined && threadModes.get(caller.info.threadId) === "chat";
+      if (caller.info.access === "readOnly" && !isChatLead) {
         return yield* notAllowed("A read-only agent may only read the tasks list.");
       }
       return caller;
@@ -130,7 +132,11 @@ export const makeUserTasks = (ctx: OrchestratorContext) => {
   ) {
     const caller = yield* tasksWriterOf(callerId);
     const entry =
-      which.title === undefined ? mirroredTasks.get(which.id ?? "") : yield* taskByTitle(which.title);
+      which.id !== undefined
+        ? mirroredTasks.get(which.id)
+        : which.title !== undefined
+          ? yield* taskByTitle(which.title)
+          : undefined;
     if (entry === undefined || entry.task === undefined) {
       return yield* notFound(
         "No task like that is on the list. See `list_tasks` for the ids and titles it holds.",

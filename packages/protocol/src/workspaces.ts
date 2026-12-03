@@ -2,12 +2,24 @@ import { Schema } from "effect";
 
 /** A checkout selection is independent of the conversation that uses it. */
 export const WorkspaceChoice = Schema.Struct({
-  path: Schema.optionalKey(Schema.NonEmptyString),
-  baseRef: Schema.optionalKey(Schema.NonEmptyString),
-  branch: Schema.optionalKey(Schema.NonEmptyString),
-  sourceThreadId: Schema.optionalKey(Schema.NonEmptyString),
-  existingBranch: Schema.optionalKey(Schema.NonEmptyString),
-  pullRequestUrl: Schema.optionalKey(Schema.NonEmptyString),
+  path: Schema.optionalKey(Schema.NonEmptyString).annotate({
+    description: "Existing checkout path to reuse (from list_workspaces).",
+  }),
+  baseRef: Schema.optionalKey(Schema.NonEmptyString).annotate({
+    description: "Git ref to branch from when creating a new worktree.",
+  }),
+  branch: Schema.optionalKey(Schema.NonEmptyString).annotate({
+    description: "New branch name to create in a new worktree.",
+  }),
+  sourceThreadId: Schema.optionalKey(Schema.NonEmptyString).annotate({
+    description: "Another thread's ID to branch from and record as a dependency.",
+  }),
+  existingBranch: Schema.optionalKey(Schema.NonEmptyString).annotate({
+    description: "Existing local branch to check out in a new worktree.",
+  }),
+  pullRequestUrl: Schema.optionalKey(Schema.NonEmptyString).annotate({
+    description: "GitHub PR URL to check out into a new worktree.",
+  }),
 });
 export type WorkspaceChoice = typeof WorkspaceChoice.Type;
 

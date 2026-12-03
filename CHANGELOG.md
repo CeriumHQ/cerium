@@ -25,6 +25,7 @@ All notable changes to Cerium are recorded here. The format follows
 - Added subtle motion to task completion, review cards, What's New, commit feedback, and the pull request and issue lists.
 - On a phone, menus, right-click and long-press menus, lists to pick from and the model menu rise from the bottom of the screen as sheets with full-width rows, instead of hanging off a small button. The model menu puts its harnesses in a row across the top and no longer brings up the keyboard until you tap its search.
 - On a phone, **New thread** sits in the bottom corner of Home, within reach of your thumb, and search moves beside the **Work** / **Chat** switch, so the list starts a row higher. **Settings** is a tab like the others: it keeps the tab bar, and tapping it again returns to its first page.
+- Streamlined Cerium's local and remote MCP servers: consolidated GitHub PR/issue link and watch tools into `workspace_link` (with issue unlinking), added per-tool input/output schemas and MCP read-only/destructive annotations across all tools, scoped projectless and Chat child sessions to omit unusable repository tools, capped agent diff and archived-thread payloads, standardized remote MCP on `threadId` (while keeping `thread_id` compatibility) with `read_thread` `limit`/`hasMore` and `list_threads` `status` filtering, and switched validation failures to actionable field-level messages.
 
 ### Fixed
 
@@ -35,6 +36,7 @@ All notable changes to Cerium are recorded here. The format follows
 - A message you send rises from the message box into the conversation as one piece of text: it no longer shows twice or jumps to a different line wrap as it lands, the placeholder and controls stay out from under it, and a long message keeps the box open until it has risen clear.
 - On a phone, a message's **Add to Tasks** button no longer covers the start of its text; hold the message for it instead. The one-line message box says a short word, such as **Reply** or **Message**, instead of a sentence cut off after a few letters.
 - Opening and closing the sidebar and side panels animates on the GPU compositor instead of re-laying out the conversation every frame, removes idle `backdrop-filter` passes from hidden controls and dials overlay blur down to keep web and PWA animations smooth on high-refresh-rate displays.
+- Chat leads can now add and remove items on the Tasks list with `add_task` and `remove_task`, `remove_task` prefers `id` over `title` when both are supplied, and `spawn_agent`/`create_thread` reject invalid `access` values instead of falling back to `ask`.
 
 ## [0.23.1] - 2026-12-02
 

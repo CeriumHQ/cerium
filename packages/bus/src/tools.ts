@@ -1,10 +1,10 @@
 import { artifactGuide } from "@cerium/artifacts";
 import { Orchestrator, OrchestratorError } from "@cerium/orchestrator";
 import {
-  AccessMode,
   AgentId,
   MAX_TASK_NOTE,
   MAX_TASK_TITLE,
+  MAX_THREAD_TITLE,
   ModelSpeed,
   ProviderId,
   ReasoningEffort,
@@ -14,23 +14,20 @@ import {
 } from "@cerium/protocol";
 import { Effect, Option, Schema } from "effect";
 import { Tool, Toolkit } from "effect/ai";
-import { HttpServerRequest } from "effect/http";
 
 import { ProjectRun } from "./projectRun.ts";
 import { Push, PushHost } from "./push.ts";
-import {
-  SourceControlHost,
-  WorkspaceStatus,
-  ListWorkspaces,
-  LinkPullRequest,
-  UnlinkPullRequest,
-  WatchPullRequest,
-  UnwatchPullRequest,
-  ReviewChanges,
-  MoveToWorkspace,
-  LinkIssue,
-} from "./sourceControl.ts";
 import { BusRegistry } from "./registry.ts";
+import { annotateTool, requireCaller } from "./shared.ts";
+import {
+  githubLinkKind,
+  ListWorkspaces,
+  MoveToWorkspace,
+  ReviewChanges,
+  SourceControlHost,
+  WorkspaceLink,
+  WorkspaceStatus,
+} from "./sourceControl.ts";
 import {
   ListIssues,
   ListProjects,
@@ -39,7 +36,10 @@ import {
   WorkspaceDataHost,
 } from "./workspaceData.ts";
 
-// The tools every Cerium-managed session sees under the `cerium` MCP server.
+// The tools Cerium-managed sessions see under the `cerium` MCP server.
+
+/** Strict input enum for tool parameters (never silently falls back like stored `AccessMode`). */
+const AccessModeInput = Schema.Literals(["readOnly", "ask", "acceptEdits", "auto", "fullAccess"]);
 
 const ModelSummary = Schema.Struct({
   alias: Schema.String,
@@ -47,11 +47,11 @@ const ModelSummary = Schema.Struct({
   model: Schema.String,
   effort: Schema.optionalKey(ReasoningEffort),
   speed: Schema.optionalKey(ModelSpeed).annotate({
-    description: "The speed it runs at; past standard, faster and costlier. Absent: the harness's default.",
+    description: "Speed tier; past standard is faster and costlier. Absent uses the harness default.",
   }),
   description: Schema.String,
   priority: Schema.optionalKey(Schema.Int).annotate({
-    description: "Its rank among its provider's models, 1 first.",
+    description: "Rank within its provider, 1 first.",
   }),
 });
 
@@ -64,280 +64,305 @@ const AgentSummary = Schema.Struct({
   you: Schema.Boolean,
 });
 
-export const ListModels = Tool.make("list_models", {
-  description:
-    "List the models the user's harnesses offer. Pick by the descriptions, and where several of a" +
-    " provider's models fit, the one with the lowest `priority`. Models outside the thread's team still" +
-    " ask the user for approval before they start.",
-  success: Schema.Struct({ models: Schema.Array(ModelSummary) }),
-  failure: OrchestratorError,
-});
-
-export const SpawnAgent = Tool.make("spawn_agent", {
-  description:
-    "Start an independent child agent on any provider. Returns immediately. Its concise final result arrives" +
-    " with results from other children spawned or continued this turn. Use continue_agent for follow-up tasks. Leads only.",
-  parameters: Schema.Struct({
-    role: Schema.NonEmptyString.annotate({ description: "Short role name, e.g. 'reviewer' or 'ci-watch'." }),
-    model: Schema.NonEmptyString.annotate({
-      description: "A catalog alias from list_models, or a model id together with `provider`.",
-    }),
-    provider: Schema.optionalKey(ProviderId),
-    effort: Schema.optionalKey(ReasoningEffort),
-    access: Schema.optionalKey(AccessMode).annotate({
-      description:
-        "readOnly, ask, acceptEdits, auto or fullAccess. Defaults to your own access (never more than yours).",
-    }),
-    worktree: Schema.optionalKey(Schema.Boolean).annotate({
-      description:
-        "Run this child in its own isolated git worktree and branch (recommended for parallel code edits). Defaults to false.",
-    }),
-    prompt: Schema.NonEmptyString.annotate({
-      description: "The assignment's necessary context; the child sees no parent history.",
-    }),
-    includeUserMcpServers: Schema.optionalKey(Schema.Boolean).annotate({
-      description: "Load the user's MCP connections when this assignment needs them (default false).",
-    }),
+export const ListModels = annotateTool(
+  Tool.make("list_models", {
+    description:
+      "List models available across the user's harnesses. Pick by description and lowest `priority` per provider. Models outside the thread's team ask the user for approval.",
+    success: Schema.Struct({ models: Schema.Array(ModelSummary) }),
+    failure: OrchestratorError,
   }),
-  success: Schema.Union([
-    Schema.Struct({
-      status: Schema.Literal("spawned"),
-      agentId: AgentId,
-      worktree: Schema.optionalKey(
-        Schema.Struct({ root: Schema.String, branch: Schema.String, base: Schema.String }),
+  { title: "List models", readOnly: true },
+);
+
+export const SpawnAgent = annotateTool(
+  Tool.make("spawn_agent", {
+    description:
+      "Start an independent child agent on any provider. Returns immediately; results from children spawned or continued in one turn arrive together. Use continue_agent for follow-ups. Leads only.",
+    parameters: Schema.Struct({
+      role: Schema.NonEmptyString.annotate({
+        description: "Short role name, e.g. 'reviewer' or 'ci-watch'.",
+      }),
+      model: Schema.NonEmptyString.annotate({
+        description: "Catalog alias from list_models, or model ID together with `provider`.",
+      }),
+      provider: Schema.optionalKey(ProviderId).annotate({
+        description: "Harness provider when passing a raw model ID or overriding an ambiguous alias.",
+      }),
+      effort: Schema.optionalKey(ReasoningEffort).annotate({
+        description: "Reasoning effort override; omit to inherit default or router effort.",
+      }),
+      access: Schema.optionalKey(AccessModeInput).annotate({
+        description: "Child access level (capped at yours); omit to inherit your access.",
+      }),
+      worktree: Schema.optionalKey(Schema.Boolean).annotate({
+        description:
+          "Run child in an isolated git worktree/branch (recommended for parallel edits). Default false.",
+      }),
+      prompt: Schema.NonEmptyString.annotate({
+        description: "Self-contained assignment; the child sees no parent conversation history.",
+      }),
+      includeUserMcpServers: Schema.optionalKey(Schema.Boolean).annotate({
+        description: "Attach the user's external MCP servers when the task needs them (default false).",
+      }),
+    }),
+    success: Schema.Union([
+      Schema.Struct({
+        status: Schema.Literal("spawned"),
+        agentId: AgentId,
+        worktree: Schema.optionalKey(
+          Schema.Struct({ root: Schema.String, branch: Schema.String, base: Schema.String }),
+        ),
+      }),
+      Schema.Struct({
+        status: Schema.Literal("pendingApproval"),
+        requestId: Schema.String,
+        note: Schema.String,
+      }),
+    ]),
+    failure: OrchestratorError,
+  }),
+  { title: "Spawn child agent", readOnly: false, destructive: false, idempotent: false },
+);
+
+export const ContinueAgent = annotateTool(
+  Tool.make("continue_agent", {
+    description:
+      "Send a follow-up task to an existing child agent, keeping its context. Returns immediately; results arrive with other children from this turn. Leads only.",
+    parameters: Schema.Struct({
+      agentId: AgentId.annotate({ description: "Child agentId returned by spawn_agent or list_agents." }),
+      prompt: Schema.NonEmptyString.annotate({ description: "Follow-up instructions for the child agent." }),
+    }),
+    success: Schema.Struct({ status: Schema.Literal("continued"), agentId: AgentId }),
+    failure: OrchestratorError,
+  }),
+  { title: "Continue child agent", readOnly: false, destructive: false, idempotent: false },
+);
+
+export const CreateThread = annotateTool(
+  Tool.make("create_thread", {
+    description:
+      "Start a new user-visible thread in your folder (or `folder` when given) whose lead takes `prompt` as the user's request. Use only when the user asks for separate threads. Returns immediately. Leads only.",
+    parameters: Schema.Struct({
+      folder: Schema.optionalKey(Schema.NonEmptyString).annotate({
+        description: "Project folder path for the new work thread (pass from Chat to start a work thread).",
+      }),
+      workspace: Schema.optionalKey(WorkspaceChoice).annotate({
+        description:
+          "Checkout options: reuse `path`, or create a worktree via baseRef/branch/sourceThreadId.",
+      }),
+      prompt: Schema.NonEmptyString.annotate({
+        description: "Standalone first message for the new lead; it sees none of your conversation.",
+      }),
+      title: Schema.optionalKey(Schema.NonEmptyString.check(Schema.isMaxLength(MAX_THREAD_TITLE))).annotate({
+        description: `Short thread title (max ${MAX_THREAD_TITLE} chars); omit to auto-name from prompt.`,
+      }),
+      model: Schema.optionalKey(Schema.NonEmptyString).annotate({
+        description: "Catalog alias from list_models; omit to use your own model.",
+      }),
+      effort: Schema.optionalKey(ReasoningEffort).annotate({
+        description: "Reasoning effort override for the new lead.",
+      }),
+      access: Schema.optionalKey(AccessModeInput).annotate({
+        description:
+          "Access level for the new lead (capped at yours in work threads; defaults to ask from Chat).",
+      }),
+      worktree: Schema.optionalKey(Schema.Boolean).annotate({
+        description: "Run in a dedicated git worktree (defaults to whether your thread uses one).",
+      }),
+    }),
+    success: Schema.Struct({ threadId: Schema.String, leadAgentId: AgentId, title: Schema.String }),
+    failure: OrchestratorError,
+  }),
+  { title: "Create thread", readOnly: false, destructive: false, idempotent: false },
+);
+
+export const ListAgents = annotateTool(
+  Tool.make("list_agents", {
+    description: "List the agents in your current thread.",
+    success: Schema.Struct({ agents: Schema.Array(AgentSummary) }),
+    failure: OrchestratorError,
+  }),
+  { title: "List agents", readOnly: true },
+);
+
+export const ListThreads = annotateTool(
+  Tool.make("list_threads", {
+    description:
+      "List the user's threads with title, mode, folder, state, and lead agent. Defaults to live threads in work mode, or recent threads in Chat mode.",
+    parameters: Schema.Struct({
+      includeInactive: Schema.optionalKey(Schema.Boolean).annotate({
+        description: "Include stopped/failed threads, most recently updated first.",
+      }),
+      includeArchived: Schema.optionalKey(Schema.Boolean).annotate({
+        description: "Include archived threads (default false).",
+      }),
+      mode: Schema.optionalKey(Schema.Literals(["work", "chat"])).annotate({
+        description: "Filter to work or chat threads.",
+      }),
+      folder: Schema.optionalKey(Schema.String).annotate({
+        description: "Filter to threads whose folder path contains this substring or project name.",
+      }),
+      limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100 }))).annotate({
+        description: "Max threads to return (default 30, max 100).",
+      }),
+    }),
+    success: Schema.Struct({
+      threads: Schema.Array(
+        Schema.Struct({
+          threadId: Schema.String,
+          title: Schema.String,
+          mode: Schema.String,
+          folder: Schema.optionalKey(Schema.String),
+          leadAgentId: Schema.optionalKey(AgentId),
+          leadState: Schema.optionalKey(Schema.String),
+          updatedAt: Schema.optionalKey(Schema.Finite),
+          archived: Schema.optionalKey(Schema.Boolean),
+          yours: Schema.Boolean,
+        }),
       ),
     }),
-    Schema.Struct({
-      status: Schema.Literal("pendingApproval"),
-      requestId: Schema.String,
-      note: Schema.String,
-    }),
-  ]),
-  failure: OrchestratorError,
-});
-
-export const ContinueAgent = Tool.make("continue_agent", {
-  description:
-    "Send a follow-up task to one of your existing child agents, reusing its context. Returns immediately." +
-    " Its concise final result arrives with results from other children spawned or continued this turn. Leads only.",
-  parameters: Schema.Struct({ agentId: AgentId, prompt: Schema.NonEmptyString }),
-  success: Schema.Struct({ status: Schema.Literal("continued"), agentId: AgentId }),
-  failure: OrchestratorError,
-});
-
-export const CreateThread = Tool.make("create_thread", {
-  description:
-    "Start a new thread for the user, in your folder (or in `folder` when given), whose lead takes `prompt` as" +
-    " the user's request; the user follows it in its own tab. Use it when the user asks you to start threads," +
-    " e.g. one per feature. Returns at once. Leads only.",
-  parameters: Schema.Struct({
-    folder: Schema.optionalKey(Schema.NonEmptyString).annotate({
-      description:
-        "Project folder path to run the new work thread in (especially useful from Chat to start a work thread).",
-    }),
-    workspace: Schema.optionalKey(WorkspaceChoice).annotate({
-      description:
-        "Reuse an existing checkout with path, or create one with baseRef and optional branch. sourceThreadId builds on another thread's branch and records the dependency.",
-    }),
-    prompt: Schema.NonEmptyString.annotate({
-      description:
-        "The new lead's first message. It sees nothing of your conversation, so make it stand alone.",
-    }),
-    title: Schema.optionalKey(Schema.String).annotate({
-      description: "A few words naming the thread; leave out to have it named from the prompt.",
-    }),
-    model: Schema.optionalKey(Schema.NonEmptyString).annotate({
-      description: "A catalog alias from list_models; leave out to start the thread on your own model.",
-    }),
-    effort: Schema.optionalKey(ReasoningEffort),
-    access: Schema.optionalKey(AccessMode).annotate({
-      description: "The new lead's access: never more than yours, and yours when left out.",
-    }),
-    worktree: Schema.optionalKey(Schema.Boolean).annotate({
-      description:
-        "Run it in a git worktree of its own, apart from other threads' changes. Defaults to whether yours does.",
-    }),
+    failure: OrchestratorError,
   }),
-  success: Schema.Struct({ threadId: Schema.String, leadAgentId: AgentId, title: Schema.String }),
-  failure: OrchestratorError,
-});
+  { title: "List threads", readOnly: true },
+);
 
-export const ListAgents = Tool.make("list_agents", {
-  description: "List the agents in your thread.",
-  success: Schema.Struct({ agents: Schema.Array(AgentSummary) }),
-  failure: OrchestratorError,
-});
-
-export const ListThreads = Tool.make("list_threads", {
-  description:
-    "List the user's threads with each one's title, mode, folder, state, and lead agent. By default lists live" +
-    " threads (working or idle) for work threads, or recent threads when `includeInactive` is true.",
-  parameters: Schema.Struct({
-    includeInactive: Schema.optionalKey(Schema.Boolean).annotate({
-      description: "Also include stopped/finished threads, most recently updated first.",
-    }),
-    includeArchived: Schema.optionalKey(Schema.Boolean).annotate({
-      description: "Also include archived threads.",
-    }),
-    mode: Schema.optionalKey(Schema.Literals(["work", "chat"])).annotate({
-      description: "Filter to only work or chat threads.",
-    }),
-    folder: Schema.optionalKey(Schema.String).annotate({
-      description: "Filter to threads whose folder path contains this substring or project name.",
-    }),
-    limit: Schema.optionalKey(Schema.Int).annotate({
-      description: "Maximum threads to return (default 30, max 100).",
-    }),
-  }),
-  success: Schema.Struct({
-    threads: Schema.Array(
-      Schema.Struct({
-        threadId: Schema.String,
-        title: Schema.String,
-        mode: Schema.String,
-        folder: Schema.optionalKey(Schema.String),
-        leadAgentId: Schema.optionalKey(AgentId),
-        leadState: Schema.optionalKey(Schema.String),
-        updatedAt: Schema.optionalKey(Schema.Finite),
-        archived: Schema.optionalKey(Schema.Boolean),
-        yours: Schema.Boolean,
+export const SendMessage = annotateTool(
+  Tool.make("send_message", {
+    description:
+      "Message another thread's lead (from list_threads). Notes wait for their next turn; use kind='request' only for blocking questions, and kind='reply' with requestId to answer one. Never send acknowledgements.",
+    parameters: Schema.Struct({
+      to: AgentId.annotate({ description: "Target thread's leadAgentId from list_threads." }),
+      text: Schema.NonEmptyString.annotate({ description: "Message body for the recipient lead." }),
+      kind: Schema.optionalKey(Schema.Literals(["note", "request", "reply"])).annotate({
+        description:
+          "note (default, waits for next turn), request (wakes recipient for a blocking question), or reply (answers a request; inferred when requestId is given).",
       }),
-    ),
+      requestId: Schema.optionalKey(Schema.NonEmptyString).annotate({
+        description: "ID from the incoming request when replying.",
+      }),
+    }),
+    success: Schema.Struct({
+      delivered: Schema.Boolean,
+      requestId: Schema.optionalKey(Schema.String),
+      reason: Schema.optionalKey(Schema.String),
+      waits: Schema.Boolean.annotate({ description: "True when held for the receiver's next turn." }),
+    }),
+    failure: OrchestratorError,
   }),
-  failure: OrchestratorError,
-});
+  { title: "Send message", readOnly: false, destructive: false, idempotent: false },
+);
 
-export const SendMessage = Tool.make("send_message", {
-  description:
-    "Message another thread's lead from list_threads. By default, a note waits for their next turn." +
-    " Use kind=request only for a blocking question. Answer it with kind=reply and its requestId." +
-    " Never send acknowledgements.",
-  parameters: Schema.Struct({
-    to: AgentId.annotate({ description: "The other thread's leadAgentId from list_threads." }),
-    text: Schema.NonEmptyString,
-    kind: Schema.optionalKey(Schema.Literals(["note", "request", "reply"])),
-    requestId: Schema.optionalKey(Schema.NonEmptyString).annotate({
-      description: "Required for a reply; use the ID delivered with the request.",
+export const KillAgent = annotateTool(
+  Tool.make("kill_agent", {
+    description: "Stop one of your child agents.",
+    parameters: Schema.Struct({
+      agentId: AgentId.annotate({ description: "Child agentId to stop (from spawn_agent or list_agents)." }),
     }),
-    reply: Schema.optionalKey(Schema.Boolean).annotate({
-      description:
-        "Another thread's lead only: true when you need its answer, which wakes it now. Leave it out for a" +
-        " heads-up, which waits for its next turn.",
-    }),
+    success: Schema.Struct({ stopped: Schema.Boolean }),
+    failure: OrchestratorError,
   }),
-  success: Schema.Struct({
-    delivered: Schema.Boolean,
-    requestId: Schema.optionalKey(Schema.String),
-    reason: Schema.optionalKey(Schema.String),
-    waits: Schema.Boolean.annotate({ description: "It waits for the receiver's next turn." }),
-  }),
-  failure: OrchestratorError,
-});
+  { title: "Stop child agent", readOnly: false, destructive: true, idempotent: true },
+);
 
-export const KillAgent = Tool.make("kill_agent", {
-  description: "Stop one of your child agents.",
-  parameters: Schema.Struct({ agentId: AgentId }),
-  success: Schema.Struct({ stopped: Schema.Boolean }),
-  failure: OrchestratorError,
-});
-
-export const AnswerPermission = Tool.make("answer_permission", {
-  description:
-    "Answer a permission request from one of your child agents, which Cerium hands you as a [Cerium] message" +
-    " instead of asking the user. The child waits until you answer. Leads only.",
-  parameters: Schema.Struct({
-    agentId: AgentId,
-    requestId: Schema.NonEmptyString,
-    decision: Schema.Literals(["allow", "allowForSession", "deny"]).annotate({
-      description:
-        "allow: this request once. allowForSession: this and requests like it for the rest of the child's" +
-        " session. deny: refuse it.",
+export const AnswerPermission = annotateTool(
+  Tool.make("answer_permission", {
+    description:
+      "Answer a child agent's escalated permission request (delivered as a [Cerium] message). The child waits until you answer. Leads only.",
+    parameters: Schema.Struct({
+      agentId: AgentId.annotate({ description: "Child agentId from the permission notice." }),
+      requestId: Schema.NonEmptyString.annotate({ description: "requestId from the permission notice." }),
+      decision: Schema.Literals(["allow", "allowForSession", "deny"]).annotate({
+        description: "allow (once), allowForSession (similar requests this session), or deny.",
+      }),
+      reason: Schema.optionalKey(Schema.String).annotate({
+        description: "When denying: why and what to do instead (shown to the child).",
+      }),
     }),
-    reason: Schema.optionalKey(Schema.String).annotate({
-      description: "When denying: why, and what to do instead. The child reads it.",
-    }),
+    success: Schema.Struct({ answered: Schema.Boolean }),
+    failure: OrchestratorError,
   }),
-  success: Schema.Struct({ answered: Schema.Boolean }),
-  failure: OrchestratorError,
-});
+  { title: "Answer child permission", readOnly: false, destructive: false, idempotent: false },
+);
 
-export const AskAdvisor = Tool.make("ask_advisor", {
-  description:
-    "Ask the user's advisor, a model they chose that answers questions and does no work, when you are stuck," +
-    " unsure between approaches, or going in circles. Returns at once; the answer arrives later as a message" +
-    " from the advisor, so end your turn or carry on with other work instead of waiting. Fails when the user" +
-    " has no advisor turned on.",
-  parameters: Schema.Struct({
-    question: Schema.NonEmptyString.annotate({
-      description:
-        "A question that stands alone: the goal, what you tried, what happened (exact errors) and the files" +
-        " involved. The advisor can read your folder but sees nothing of your conversation.",
+export const AskAdvisor = annotateTool(
+  Tool.make("ask_advisor", {
+    description:
+      "Ask the user's read-only advisor model when stuck, weighing approaches, or going in circles. Returns immediately; the answer arrives later as a [Cerium] message. Fails if no advisor is enabled.",
+    parameters: Schema.Struct({
+      question: Schema.NonEmptyString.annotate({
+        description:
+          "Standalone question: goal, what you tried, exact errors, and file paths. The advisor can read files but sees none of your conversation.",
+      }),
     }),
+    success: Schema.Struct({ status: Schema.Literal("asked"), advisorId: AgentId, note: Schema.String }),
+    failure: OrchestratorError,
   }),
-  success: Schema.Struct({ status: Schema.Literal("asked"), advisorId: AgentId, note: Schema.String }),
-  failure: OrchestratorError,
-});
+  { title: "Ask advisor", readOnly: true, destructive: false, idempotent: false },
+);
 
 const AskedQuestion = Schema.Struct({
   header: Schema.optionalKey(
     Schema.String.check(Schema.isMaxLength(30)).annotate({
-      description: "A label of a word or two naming what is asked, e.g. 'Database' or 'Scope'.",
+      description: "Short 1-2 word topic label, e.g. 'Database' or 'Scope'.",
     }),
   ),
   question: Schema.NonEmptyString.annotate({
-    description: "The question, complete and specific, ending with a question mark.",
+    description: "Complete, specific question ending with a question mark.",
   }),
   options: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({
         label: Schema.NonEmptyString.check(Schema.isMaxLength(60)).annotate({
-          description:
-            "The choice in one to five words. Put your recommendation first and end its label with '(Recommended)'.",
+          description: "Choice in 1-5 words; put your recommendation first ending with '(Recommended)'.",
         }),
         description: Schema.optionalKey(
-          Schema.String.annotate({ description: "What picking it means: its trade-off or consequence." }),
+          Schema.String.annotate({ description: "Trade-off or consequence of picking this option." }),
         ),
       }),
     )
       .check(Schema.isMaxLength(6))
       .annotate({
-        description:
-          "Two to four distinct choices. Leave out for a question only the user's own words can answer.",
+        description: "2-4 distinct choices; omit for free-text questions.",
       }),
   ),
   multiSelect: Schema.optionalKey(
-    Schema.Boolean.annotate({ description: "The user may pick several options (default false)." }),
+    Schema.Boolean.annotate({ description: "Allow selecting multiple options (default false)." }),
   ),
   allowOther: Schema.optionalKey(
     Schema.Boolean.annotate({
-      description:
-        "The user may answer in their own words instead of, or beside, the options (default true).",
+      description: "Allow a free-text answer alongside or instead of options (default true).",
     }),
   ),
 });
 
-export const AskUser = Tool.make("ask_user", {
-  description:
-    "Ask the user one to four questions, each with options to pick from, when the answer is theirs to give:" +
-    " an ambiguous request, a choice between approaches they would care about, a decision costly to undo." +
-    " Returns at once; the answers arrive later as a [Cerium] message, so end your turn or carry on with" +
-    " work that doesn't depend on them. Don't ask what the code, the docs or a quick check can tell you.",
-  parameters: Schema.Struct({
-    questions: Schema.Array(AskedQuestion)
-      .check(Schema.isMinLength(1), Schema.isMaxLength(4))
-      .annotate({ description: "Related questions, asked together." }),
+export const AskUser = annotateTool(
+  Tool.make("ask_user", {
+    description:
+      "Ask the user 1-4 questions when a decision is genuinely ambiguous or costly to undo. Returns immediately; answers arrive later as a [Cerium] message, so end your turn or do independent work. Don't ask what code or docs answer.",
+    parameters: Schema.Struct({
+      questions: Schema.Array(AskedQuestion)
+        .check(Schema.isMinLength(1), Schema.isMaxLength(4))
+        .annotate({ description: "1-4 related questions asked together." }),
+    }),
+    success: Schema.Struct({
+      status: Schema.Literal("asked"),
+      requestId: Schema.String,
+      note: Schema.String,
+    }),
+    failure: OrchestratorError,
   }),
-  success: Schema.Struct({ status: Schema.Literal("asked"), requestId: Schema.String, note: Schema.String }),
-  failure: OrchestratorError,
-});
+  { title: "Ask user", readOnly: false, destructive: false, idempotent: false },
+);
 
-export const ArtifactGuide = Tool.make("artifact_guide", {
-  description:
-    "How to write an artifact: the HTML building blocks, tokens and rules for visuals Cerium renders" +
-    " inline in your reply. Read it before writing your first artifact.",
-  success: Schema.Struct({ guide: Schema.String }),
-  failure: OrchestratorError,
-});
+export const ArtifactGuide = annotateTool(
+  Tool.make("artifact_guide", {
+    description:
+      "Read Cerium's HTML artifact guide (building blocks, theme tokens, and layout rules) before writing your first inline ```artifact block.",
+    success: Schema.Struct({ guide: Schema.String }),
+    failure: OrchestratorError,
+  }),
+  { title: "Read artifact guide", readOnly: true },
+);
 
 /** What the user's tasks page shows about one task, as the bus hands it to an agent. */
 const TaskSummary = Schema.Struct({
@@ -350,61 +375,60 @@ const TaskSummary = Schema.Struct({
   updatedAt: Schema.Finite,
 });
 
-export const AddTask = Tool.make("add_task", {
-  description:
-    "Add a task to the user's tasks list (the Tasks page), named `title`. Use it for what the user" +
-    " asked you to queue for later rather than what you do now: the list is theirs to tick off, hand" +
-    " to an agent or delete.",
-  parameters: Schema.Struct({
-    title: Schema.NonEmptyString.check(Schema.isMaxLength(MAX_TASK_TITLE)).annotate({
-      description: "What the task says, in one line.",
+export const AddTask = annotateTool(
+  Tool.make("add_task", {
+    description:
+      "Add an item to the user's Tasks list for later follow-up (not your current turn's checklist).",
+    parameters: Schema.Struct({
+      title: Schema.NonEmptyString.check(Schema.isMaxLength(MAX_TASK_TITLE)).annotate({
+        description: "One-line task summary.",
+      }),
+      note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(MAX_TASK_NOTE))).annotate({
+        description: "Extra context or details for the task.",
+      }),
+      folder: Schema.optionalKey(Schema.NonEmptyString).annotate({
+        description: "Project folder path this task belongs to, if applicable.",
+      }),
     }),
-    note: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(MAX_TASK_NOTE))).annotate({
-      description: "Detail beside the title, from the user's words or your plan.",
-    }),
-    folder: Schema.optionalKey(Schema.NonEmptyString).annotate({
-      description: "The folder an agent handed it would work in, when you know one fits.",
-    }),
+    success: Schema.Struct({ task: TaskEntry }),
+    failure: OrchestratorError,
   }),
-  success: Schema.Struct({ task: TaskEntry }),
-  failure: OrchestratorError,
-});
+  { title: "Add task", readOnly: false, destructive: false, idempotent: false },
+);
 
-export const RemoveTask = Tool.make("remove_task", {
-  description:
-    "Take a task off the user's tasks list, once it's done or no longer wanted. Give the task's `id`," +
-    " or its exact `title` when the list has just one named so. Deleted on the user's other devices" +
-    " through their account, like an edit the user made.",
-  parameters: Schema.Struct({
-    id: Schema.optionalKey(Schema.NonEmptyString).annotate({
-      description: "The id the task's entry holds; `add_task` returns it, and `list_tasks` lists them.",
+export const RemoveTask = annotateTool(
+  Tool.make("remove_task", {
+    description:
+      "Delete a task from the user's Tasks list by `id` (preferred, from list_tasks/add_task) or unique exact `title`.",
+    parameters: Schema.Struct({
+      id: Schema.optionalKey(Schema.NonEmptyString).annotate({
+        description: "Task ID from list_tasks or add_task.",
+      }),
+      title: Schema.optionalKey(Schema.NonEmptyString).annotate({
+        description: "Exact task title when unique on the list (ignored if `id` is provided).",
+      }),
     }),
-    title: Schema.optionalKey(Schema.NonEmptyString).annotate({
-      description: "The task's exact title, when the list holds just one named so.",
-    }),
+    success: Schema.Struct({ removed: TaskEntry }),
+    failure: OrchestratorError,
   }),
-  success: Schema.Struct({ removed: TaskEntry }),
-  failure: OrchestratorError,
-});
+  { title: "Remove task", readOnly: false, destructive: true, idempotent: false },
+);
 
-export const ListTasks = Tool.make("list_tasks", {
-  description:
-    "What the user's tasks list (the Tasks page) holds: still to do and done, with each task's id for" +
-    " `remove_task`. Maybe moments behind what the user's windows hold, as they tell this machine.",
-  success: Schema.Struct({ tasks: Schema.Array(TaskSummary) }),
-  failure: OrchestratorError,
-});
+export const ListTasks = annotateTool(
+  Tool.make("list_tasks", {
+    description: "List the user's Tasks page entries (open and done) with their IDs for remove_task.",
+    success: Schema.Struct({ tasks: Schema.Array(TaskSummary) }),
+    failure: OrchestratorError,
+  }),
+  { title: "List tasks", readOnly: true },
+);
 
 export const BusToolkit = Toolkit.make(
   WorkspaceStatus,
   ListWorkspaces,
-  LinkPullRequest,
-  UnlinkPullRequest,
-  WatchPullRequest,
-  UnwatchPullRequest,
   ReviewChanges,
   MoveToWorkspace,
-  LinkIssue,
+  WorkspaceLink,
   ListProjects,
   ReadThread,
   ListPullRequests,
@@ -426,6 +450,29 @@ export const BusToolkit = Toolkit.make(
   ListTasks,
   ProjectRun,
   Push,
+);
+
+/** Work leads without a selected project omit repo/git/project-script tools that cannot run. */
+export const NoProjectLeadToolkit = Toolkit.make(
+  ListProjects,
+  ReadThread,
+  ListPullRequests,
+  ListIssues,
+  ListModels,
+  SpawnAgent,
+  ContinueAgent,
+  CreateThread,
+  ListAgents,
+  ListThreads,
+  SendMessage,
+  KillAgent,
+  AnswerPermission,
+  AskAdvisor,
+  AskUser,
+  ArtifactGuide,
+  AddTask,
+  RemoveTask,
+  ListTasks,
 );
 
 /** Chat leads get conversational, orchestration, and cross-workspace read tools without repo-mutation tools. */
@@ -451,7 +498,7 @@ export const ChatToolkit = Toolkit.make(
   ArtifactGuide,
 );
 
-/** Workers cannot delegate, answer other children's permissions or manage the user's threads/tasks. */
+/** Work-thread workers cannot delegate, answer other children's permissions, or manage threads/tasks. */
 export const ChildToolkit = Toolkit.make(
   WorkspaceStatus,
   ListWorkspaces,
@@ -463,7 +510,8 @@ export const ChildToolkit = Toolkit.make(
   Push,
 );
 
-const BEARER = /^Bearer\s+(.+)$/i;
+/** Chat-thread workers have no project repository, so git/workspace/project tools are omitted. */
+export const ChatChildToolkit = Toolkit.make(AskAdvisor, AskUser, ArtifactGuide);
 
 export const BusToolkitHandlers = BusToolkit.toLayer(
   Effect.gen(function* () {
@@ -473,41 +521,96 @@ export const BusToolkitHandlers = BusToolkit.toLayer(
     const sourceControl = yield* Effect.serviceOption(SourceControlHost);
     const workspaceData = yield* Effect.serviceOption(WorkspaceDataHost);
 
-    /** The agent making this call, from its per-session bearer token. */
-    const caller = Effect.gen(function* () {
-      const request = yield* Effect.serviceOption(HttpServerRequest.HttpServerRequest);
-      const token = Option.flatMap(request, (http) =>
-        Option.fromNullishOr(BEARER.exec(http.headers["authorization"] ?? "")?.[1]),
-      );
-      const agentId = Option.flatMap(token, (value) => registry.agentFor(value));
-      if (Option.isNone(agentId)) {
-        return yield* new OrchestratorError({ reason: "notAllowed", message: "Unknown Cerium agent." });
-      }
-      return agentId.value;
-    });
+    const caller = requireCaller(registry);
 
     const source = (
       action: import("@cerium/protocol").SourceControlCommand["action"],
-      request: Omit<import("@cerium/protocol").SourceControlCommand, "action">,
+      request: Omit<import("@cerium/protocol").SourceControlCommand, "action"> = {},
     ) =>
       Effect.gen(function* () {
+        const agentId = yield* caller;
         if (Option.isNone(sourceControl))
           return yield* new OrchestratorError({
             reason: "unavailable",
             message: "Source control isn't available here.",
           });
-        return yield* sourceControl.value.run(yield* caller, { ...request, action });
+        return yield* sourceControl.value.run(agentId, { ...request, action });
       });
+
     return BusToolkit.of({
-      workspace_status: (request) => source("status", request),
-      list_workspaces: (request) => source("list", request),
-      link_pull_request: (request) => source("link", request),
-      unlink_pull_request: (request) => source("unlink", request),
-      link_issue: (request) => source("link_issue", request),
-      watch_pull_request: (request) => source("watch", request),
-      unwatch_pull_request: (request) => source("unwatch", request),
-      review_changes: (request) => source("diff", request),
-      move_to_workspace: (request) => source("move", request),
+      workspace_status: Effect.fn("Bus.workspace_status")(function* () {
+        const result = yield* source("status");
+        if (result.snapshot === undefined) {
+          return yield* new OrchestratorError({
+            reason: "unavailable",
+            message: result.note || "Workspace status is unavailable.",
+          });
+        }
+        return { snapshot: result.snapshot, note: result.note };
+      }),
+
+      list_workspaces: Effect.fn("Bus.list_workspaces")(function* () {
+        const result = yield* source("list");
+        return { checkouts: result.checkouts ?? [], note: result.note };
+      }),
+
+      review_changes: Effect.fn("Bus.review_changes")(function* ({ scope }) {
+        const result = yield* source("diff", scope === undefined ? {} : { scope });
+        const diff = result.diff ?? "";
+        const truncated = result.note.includes("Truncated at ");
+        return {
+          diff,
+          revision: result.revision ?? "",
+          ...(truncated ? { truncated: true } : {}),
+          note: result.note,
+        };
+      }),
+
+      move_to_workspace: Effect.fn("Bus.move_to_workspace")(function* ({ workspace }) {
+        const result = yield* source("move", { workspace });
+        return {
+          queued: result.snapshot === undefined,
+          ...(result.snapshot ? { branch: result.snapshot.branch, root: result.snapshot.root } : {}),
+          note: result.note,
+        };
+      }),
+
+      workspace_link: Effect.fn("Bus.workspace_link")(function* ({ action, url }) {
+        const kind = githubLinkKind(url);
+        if (kind === "issue" && (action === "watch" || action === "unwatch")) {
+          return yield* new OrchestratorError({
+            reason: "invalid",
+            message: "Only open pull requests can be watched; use action 'link' or 'unlink' for an issue.",
+          });
+        }
+        const scAction = kind === "issue" ? (action === "unlink" ? "unlink_issue" : "link_issue") : action;
+        const result = yield* source(scAction, { url });
+        const matchedPull = result.snapshot?.pulls.find((pull) => pull.url === url);
+        const matchedIssue = result.snapshot?.issues.find((issue) => issue.url === url);
+        if (kind === "issue") {
+          return {
+            url: matchedIssue?.url ?? url,
+            kind,
+            ...(matchedIssue ? { state: matchedIssue.state, title: matchedIssue.title } : {}),
+            note: result.note,
+          };
+        }
+        return {
+          url: matchedPull?.url ?? url,
+          kind,
+          ...(matchedPull
+            ? {
+                state: matchedPull.state,
+                title: matchedPull.title,
+                watching: matchedPull.watching,
+                checks: matchedPull.checks,
+                review: matchedPull.review,
+              }
+            : {}),
+          note: result.note,
+        };
+      }),
+
       list_projects: Effect.fn("Bus.list_projects")(function* () {
         yield* caller;
         if (Option.isNone(workspaceData)) {
@@ -518,6 +621,7 @@ export const BusToolkitHandlers = BusToolkit.toLayer(
         }
         return { projects: yield* workspaceData.value.listProjects() };
       }),
+
       list_pull_requests: Effect.fn("Bus.list_pull_requests")(function* (params) {
         yield* caller;
         if (Option.isNone(workspaceData)) {
@@ -528,6 +632,7 @@ export const BusToolkitHandlers = BusToolkit.toLayer(
         }
         return yield* workspaceData.value.listPullRequests(params);
       }),
+
       list_issues: Effect.fn("Bus.list_issues")(function* (params) {
         yield* caller;
         if (Option.isNone(workspaceData)) {
@@ -538,6 +643,7 @@ export const BusToolkitHandlers = BusToolkit.toLayer(
         }
         return yield* workspaceData.value.listIssues(params);
       }),
+
       read_thread: Effect.fn("Bus.read_thread")(function* (params) {
         yield* caller;
         if (Option.isNone(workspaceData)) {
@@ -548,8 +654,11 @@ export const BusToolkitHandlers = BusToolkit.toLayer(
         }
         return yield* workspaceData.value.readThread(params);
       }),
-      list_models: () =>
-        Effect.map(orchestrator.catalog, (catalog) => ({
+
+      list_models: Effect.fn("Bus.list_models")(function* () {
+        yield* caller;
+        const catalog = yield* orchestrator.catalog;
+        return {
           models: catalog.map(({ alias, provider, model, effort, speed, description, priority }) => ({
             alias,
             provider,
@@ -559,7 +668,8 @@ export const BusToolkitHandlers = BusToolkit.toLayer(
             description,
             ...(priority === undefined ? {} : { priority }),
           })),
-        })),
+        };
+      }),
 
       spawn_agent: Effect.fn("Bus.spawn_agent")(function* (request) {
         const outcome = yield* orchestrator.spawn(yield* caller, request);
@@ -645,10 +755,16 @@ export const BusToolkitHandlers = BusToolkit.toLayer(
         };
       }),
 
-      send_message: Effect.fn("Bus.send_message")(function* ({ to, text, reply, kind, requestId }) {
+      send_message: Effect.fn("Bus.send_message")(function* ({ to, text, kind, requestId }) {
+        const resolvedKind = kind ?? (requestId !== undefined ? "reply" : undefined);
+        if (resolvedKind === "reply" && requestId === undefined) {
+          return yield* new OrchestratorError({
+            reason: "invalid",
+            message: "Reply requires `requestId` from the incoming request.",
+          });
+        }
         const { held, ...result } = yield* orchestrator.sendMessage(yield* caller, to, text, {
-          ...(reply === undefined ? {} : { reply }),
-          ...(kind === undefined ? {} : { kind }),
+          ...(resolvedKind === undefined ? {} : { kind: resolvedKind }),
           ...(requestId === undefined ? {} : { requestId }),
         });
         return { delivered: true, waits: held, ...result };
@@ -704,7 +820,10 @@ export const BusToolkitHandlers = BusToolkit.toLayer(
         };
       }),
 
-      artifact_guide: () => Effect.succeed({ guide: artifactGuide }),
+      artifact_guide: Effect.fn("Bus.artifact_guide")(function* () {
+        yield* caller;
+        return { guide: artifactGuide };
+      }),
 
       list_tasks: Effect.fn("Bus.list_tasks")(function* () {
         yield* caller;

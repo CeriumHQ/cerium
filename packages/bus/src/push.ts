@@ -3,22 +3,24 @@ import type { AgentId } from "@cerium/protocol";
 import { Context, Effect, Layer, Schema } from "effect";
 import { Tool } from "effect/ai";
 
+import { annotateTool } from "./shared.ts";
+
 // `push`: git push through Cerium, so the user follows the push and its CI checks in the thread
 // instead of on GitHub. The backend runs it (apps/backend/src/pushes.ts); the bus only carries it.
 
 export const PushRequest = Schema.Struct({
   expectedHead: Schema.optionalKey(Schema.NonEmptyString).annotate({
-    description: "Refuse if the branch moved since the revision you reviewed.",
+    description: "Refuse if HEAD moved since this reviewed commit SHA (from workspace_status).",
   }),
   followCi: Schema.optionalKey(Schema.Boolean).annotate({
     description:
-      "Also follow this pushed commit's CI (default false). PR monitoring is independent: use watch_pull_request.",
+      "Follow this pushed commit's CI checks (default false). For PR monitoring, use workspace_link (action: 'watch').",
   }),
   remote: Schema.optionalKey(Schema.NonEmptyString).annotate({
-    description: "The remote to push to; default the branch's upstream remote, else origin.",
+    description: "Remote name (defaults to upstream remote, else origin).",
   }),
   branch: Schema.optionalKey(Schema.NonEmptyString).annotate({
-    description: "The local branch to push, to the same name there; default the current branch.",
+    description: "Local branch to push to the same name on remote (defaults to current branch).",
   }),
 });
 export type PushRequest = typeof PushRequest.Type;
@@ -34,17 +36,16 @@ export const PushAnswer = Schema.Struct({
 });
 export type PushAnswer = typeof PushAnswer.Type;
 
-export const Push = Tool.make("push", {
-  description:
-    "Push your commits with git, the way `git push` would, pre-push hook and all, and show the user the" +
-    " push in the thread. Returns promptly with pushId while the hook and push continue; the outcome" +
-    " follows as a message. Inspect workspace_status before pushing and pass expectedHead to bind the" +
-    " push to your reviewed revision. PR monitoring is independent: use watch_pull_request. No force" +
-    " pushes, and the hook always runs.",
-  parameters: PushRequest,
-  success: PushAnswer,
-  failure: OrchestratorError,
-});
+export const Push = annotateTool(
+  Tool.make("push", {
+    description:
+      "Push commits via git (pre-push hooks always run; no force pushes) and show progress in the thread. Returns promptly with pushId; the outcome arrives as a message. Inspect workspace_status first and pass expectedHead to bind the push to your reviewed revision.",
+    parameters: PushRequest,
+    success: PushAnswer,
+    failure: OrchestratorError,
+  }),
+  { title: "Push commits", readOnly: false, destructive: false, idempotent: false, openWorld: true },
+);
 
 /** What runs an agent's push: the backend, with git and GitHub behind it. */
 export class PushHost extends Context.Service<

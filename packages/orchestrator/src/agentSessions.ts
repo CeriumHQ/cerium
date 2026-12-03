@@ -190,10 +190,18 @@ export const makeAgentSessions = (ctx: OrchestratorContext, turns: Turns, worksp
             });
           }
           const mode = threadModes.get(info.threadId) ?? "work";
-          const busSpec = yield* bus.register(
-            info.id,
-            info.parentId === undefined ? (mode === "chat" ? "chatLead" : "lead") : "child",
-          );
+          const hasProject = projectThreads.has(info.threadId);
+          const profile =
+            info.parentId === undefined
+              ? mode === "chat"
+                ? "chatLead"
+                : hasProject
+                  ? "lead"
+                  : "noProjectLead"
+              : mode === "chat" || !hasProject
+                ? "chatChild"
+                : "child";
+          const busSpec = yield* bus.register(info.id, profile);
           yield* Scope.addFinalizer(sessionScope, bus.unregister(info.id));
           const session = yield* adapter
             .startSession({

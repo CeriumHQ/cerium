@@ -26,7 +26,9 @@ import {
   BusRegistryLive,
   BusServer,
   PushHost,
+  SourceControlHost,
 } from "../src/index.ts";
+import type { SourceControlCommand } from "@cerium/protocol";
 
 const stack = (fake: ReturnType<typeof makeFakeAdapter>) =>
   BusServer.pipe(
@@ -160,7 +162,7 @@ describe("Cerium MCP bus", () => {
       assert.notInclude(names, "spawn_agent");
       assert.notInclude(names, "create_thread");
       assert.notInclude(names, "answer_permission");
-      assert.notInclude(names, "watch_pull_request");
+      assert.notInclude(names, "workspace_link");
       assert.notInclude(names, "move_to_workspace");
       assert.includeMembers(names, ["workspace_status", "list_workspaces", "review_changes"]);
       assert.includeMembers(names, ["browser_act", "browser_screenshot"]);
@@ -218,7 +220,270 @@ describe("Cerium MCP bus", () => {
       const anonymous = yield* leadClient.callTool("list_agents", {}, { authorization: "Bearer forged" });
       assert.isTrue(anonymous?.result?.isError);
       assert.include(JSON.stringify(anonymous?.result?.content), "Unknown Cerium agent.");
+      const anonModels = yield* leadClient.callTool("list_models", {}, { authorization: "Bearer forged" });
+      assert.isTrue(anonModels?.result?.isError);
+      assert.include(JSON.stringify(anonModels?.result?.content), "Unknown Cerium agent.");
+      const anonGuide = yield* leadClient.callTool("artifact_guide", {}, { authorization: "Bearer forged" });
+      assert.isTrue(anonGuide?.result?.isError);
+      assert.include(JSON.stringify(anonGuide?.result?.content), "Unknown Cerium agent.");
+
+      // Strict access validation: typos are rejected instead of silently falling back to "ask".
+      const badAccess = yield* leadClient.callTool("spawn_agent", {
+        role: "scout",
+        model: "scout",
+        access: "read-only",
+        prompt: "Check README",
+      });
+      assert.isDefined(badAccess?.error);
+      assert.include(badAccess?.error?.message, "Invalid parameters for tool 'spawn_agent'");
     }).pipe(Effect.provide(stack(fake)), Effect.scoped);
+  });
+
+  it.live("exposes accurate annotations, documented parameters, and scoped profiles", () => {
+    const fake = makeFakeAdapter("claude");
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator;
+      yield* orchestrator.createThread({
+        title: "Work with project",
+        mode: "work",
+        cwd: ".",
+        lead: { provider: "claude", model: "opus", access: "auto" },
+      });
+      const leadClient = mcpClient(yield* busOf(fake, 0));
+      yield* leadClient.initialize;
+      const listed = yield* leadClient.request("tools/list", {});
+      const tools = (listed?.result?.tools ?? []) as ReadonlyArray<{
+        name: string;
+        inputSchema: { properties?: Record<string, { description?: string }> };
+        annotations?: {
+          title?: string;
+          readOnlyHint?: boolean;
+          destructiveHint?: boolean;
+          idempotentHint?: boolean;
+        };
+      }>;
+      const byName = new Map(tools.map((tool) => [tool.name, tool]));
+
+      // Every parameter across all tools carries a description for the model.
+      for (const tool of tools) {
+        assert.isString(tool.annotations?.title, `${tool.name} should have annotations.title`);
+        for (const [param, schema] of Object.entries(tool.inputSchema.properties ?? {})) {
+          assert.isString(schema.description, `${tool.name}.${param} is missing a description`);
+        }
+      }
+      // Read-only tools are never mislabelled as destructive.
+      for (const name of [
+        "workspace_status",
+        "list_workspaces",
+        "review_changes",
+        "list_models",
+        "list_agents",
+        "list_threads",
+        "list_tasks",
+        "list_projects",
+        "list_pull_requests",
+        "list_issues",
+        "read_thread",
+        "artifact_guide",
+        "browser_read",
+        "browser_screenshot",
+        "browser_logs",
+      ]) {
+        const tool = byName.get(name);
+        assert.isDefined(tool, `expected tool ${name}`);
+        assert.isTrue(tool?.annotations?.readOnlyHint, `${name} should be readOnlyHint: true`);
+        assert.isFalse(tool?.annotations?.destructiveHint, `${name} should be destructiveHint: false`);
+      }
+      assert.isFalse(byName.get("browser_logs")?.annotations?.idempotentHint);
+      assert.isTrue(byName.get("kill_agent")?.annotations?.destructiveHint);
+      assert.isTrue(byName.get("remove_task")?.annotations?.destructiveHint);
+      assert.isUndefined(byName.get("send_message")?.inputSchema.properties?.["reply"]);
+      assert.deepStrictEqual(Object.keys(byName.get("workspace_status")?.inputSchema.properties ?? {}), []);
+      assert.deepStrictEqual(Object.keys(byName.get("list_workspaces")?.inputSchema.properties ?? {}), []);
+
+      // Work lead without a project omits repo/git/project-script tools.
+      yield* orchestrator.createThread({
+        title: "No project",
+        mode: "work",
+        lead: { provider: "claude", model: "opus", access: "auto" },
+      });
+      const generalClient = mcpClient(yield* busOf(fake, 1));
+      yield* generalClient.initialize;
+      const generalNames = ((yield* generalClient.request("tools/list", {}))?.result?.tools ?? []).map(
+        (t: { name: string }) => t.name,
+      );
+      for (const omitted of [
+        "workspace_status",
+        "list_workspaces",
+        "review_changes",
+        "move_to_workspace",
+        "workspace_link",
+        "project_run",
+        "push",
+      ]) {
+        assert.notInclude(generalNames, omitted);
+      }
+      assert.includeMembers(generalNames, ["list_projects", "list_threads", "spawn_agent", "ask_user"]);
+
+      // Chat child omits repo/git/project tools as well.
+      yield* orchestrator.createThread({
+        title: "Chat",
+        mode: "chat",
+        lead: { provider: "claude", model: "opus", access: "readOnly" },
+      });
+      const chatClient = mcpClient(yield* busOf(fake, 2));
+      yield* chatClient.initialize;
+      const spawned = yield* chatClient.callTool("spawn_agent", {
+        role: "researcher",
+        model: "scout",
+        prompt: "Look into options.",
+      });
+      assert.strictEqual(spawned?.result?.structuredContent?.status, "spawned");
+      const chatChildClient = mcpClient(yield* busOf(fake, 3));
+      yield* chatChildClient.initialize;
+      const chatChildNames = ((yield* chatChildClient.request("tools/list", {}))?.result?.tools ?? []).map(
+        (t: { name: string }) => t.name,
+      );
+      assert.includeMembers(chatChildNames, ["ask_user", "ask_advisor", "artifact_guide", "browser_read"]);
+      for (const omitted of ["workspace_status", "review_changes", "project_run", "push"]) {
+        assert.notInclude(chatChildNames, omitted);
+      }
+    }).pipe(Effect.provide(stack(fake)), Effect.scoped);
+  });
+
+  it.live("routes workspace_link across PRs and issues and infers send_message reply kind", () => {
+    const fake = makeFakeAdapter("claude");
+    const commands: Array<SourceControlCommand> = [];
+    const scLayer = Layer.succeed(
+      SourceControlHost,
+      SourceControlHost.of({
+        run: (_agentId, command) => {
+          commands.push(command);
+          const url = command.url ?? "";
+          return Effect.succeed({
+            snapshot: {
+              id: "chk_1",
+              root: "/repo",
+              branch: "main",
+              head: "abc",
+              baseRef: "origin/main",
+              baseCommit: "abc",
+              staged: 0,
+              unstaged: 0,
+              conflicted: 0,
+              ahead: 0,
+              behind: 0,
+              nextAction: "Review pull request",
+              threads: [],
+              pulls:
+                command.action === "link" || command.action === "watch" || command.action === "unwatch"
+                  ? [
+                      {
+                        url,
+                        title: "Fix bug",
+                        state: "OPEN",
+                        head: "abc",
+                        watching: command.action === "watch",
+                        threadIds: [],
+                        checks: "passed",
+                        review: "none",
+                      },
+                    ]
+                  : [],
+              issues:
+                command.action === "link_issue"
+                  ? [{ url, title: "Bug report", state: "OPEN", threadIds: [] }]
+                  : [],
+              preparation: "Ready",
+              baseMoved: false,
+            },
+            note: "Updated.",
+          });
+        },
+      }),
+    );
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator;
+      yield* orchestrator.createThread({
+        title: "One",
+        mode: "work",
+        cwd: ".",
+        lead: { provider: "claude", model: "opus", access: "auto" },
+      });
+      const { lead: second } = yield* orchestrator.createThread({
+        title: "Two",
+        mode: "work",
+        cwd: ".",
+        lead: { provider: "claude", model: "opus", access: "auto" },
+      });
+      const firstClient = mcpClient(yield* busOf(fake, 0));
+      yield* firstClient.initialize;
+      const secondClient = mcpClient(yield* busOf(fake, 1));
+      yield* secondClient.initialize;
+
+      // workspace_link auto-detects PR vs issue URLs and rejects watching issues.
+      const prWatch = yield* firstClient.callTool("workspace_link", {
+        action: "watch",
+        url: "https://github.com/org/repo/pull/42",
+      });
+      assert.deepStrictEqual(prWatch?.result?.structuredContent, {
+        url: "https://github.com/org/repo/pull/42",
+        kind: "pull",
+        state: "OPEN",
+        title: "Fix bug",
+        watching: true,
+        checks: "passed",
+        review: "none",
+        note: "Updated.",
+      });
+      const issueLink = yield* firstClient.callTool("workspace_link", {
+        action: "link",
+        url: "https://github.com/org/repo/issues/99",
+      });
+      assert.strictEqual(issueLink?.result?.structuredContent?.kind, "issue");
+      assert.strictEqual(issueLink?.result?.structuredContent?.title, "Bug report");
+      const issueUnlink = yield* firstClient.callTool("workspace_link", {
+        action: "unlink",
+        url: "https://github.com/org/repo/issues/99",
+      });
+      assert.strictEqual(issueUnlink?.result?.structuredContent?.kind, "issue");
+      const issueWatch = yield* firstClient.callTool("workspace_link", {
+        action: "watch",
+        url: "https://github.com/org/repo/issues/99",
+      });
+      assert.isTrue(issueWatch?.result?.isError);
+      assert.include(JSON.stringify(issueWatch?.result?.content), "Only open pull requests can be watched");
+      assert.deepStrictEqual(
+        commands.map((c) => c.action),
+        ["watch", "link_issue", "unlink_issue"],
+      );
+
+      // send_message infers kind="reply" when requestId is passed without kind.
+      const req = yield* firstClient.callTool("send_message", {
+        to: second.id,
+        kind: "request",
+        text: "Need schema?",
+      });
+      const requestId = req?.result?.structuredContent?.requestId as string;
+      assert.isString(requestId);
+      const firstAgentId = (yield* orchestrator.listAgents((yield* orchestrator.agent(second.id)).threadId))
+        ? (yield* firstClient.callTool("list_agents"))?.result?.structuredContent?.agents?.[0]?.agentId
+        : undefined;
+      const missingId = yield* secondClient.callTool("send_message", {
+        to: firstAgentId,
+        kind: "reply",
+        text: "Missing id",
+      });
+      assert.isTrue(missingId?.result?.isError);
+      const inferredReply = yield* secondClient.callTool("send_message", {
+        to: firstAgentId,
+        requestId,
+        text: "All set.",
+      });
+      assert.isNotTrue(inferredReply?.result?.isError);
+      assert.strictEqual(inferredReply?.result?.structuredContent?.delivered, true);
+      assert.strictEqual(inferredReply?.result?.structuredContent?.waits, false);
+    }).pipe(Effect.provide(stack(fake).pipe(Layer.provide(scLayer))), Effect.scoped);
   });
 
   it.live("drives the thread's browser through the window hosting it, and says when none does", () => {
@@ -262,7 +527,12 @@ describe("Cerium MCP bus", () => {
 
       const bad = yield* client.callTool("browser_act", { steps: [{ action: "teleport" }] });
       assert.isTrue(bad?.result?.isError);
+      assert.include(JSON.stringify(bad?.result?.content), "Invalid arguments:");
       assert.include(JSON.stringify(bad?.result?.content), "Give `steps`");
+
+      const both = yield* client.callTool("browser_open", { url: "localhost:5173", go: "reload" });
+      assert.isTrue(both?.result?.isError);
+      assert.include(JSON.stringify(both?.result?.content), "not both");
     }).pipe(Effect.provide(stack(fake)), Effect.scoped);
   });
 

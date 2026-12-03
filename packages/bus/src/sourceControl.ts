@@ -1,7 +1,16 @@
 import { OrchestratorError } from "@cerium/orchestrator";
-import { SourceControlCommand, SourceControlResult, type AgentId } from "@cerium/protocol";
+import {
+  CheckoutInfo,
+  SourceControlCommand,
+  SourceControlResult,
+  SourceControlSnapshot,
+  WorkspaceChoice,
+  type AgentId,
+} from "@cerium/protocol";
 import { Context, Effect, Schema } from "effect";
 import { Tool } from "effect/ai";
+
+import { annotateTool } from "./shared.ts";
 
 export class SourceControlHost extends Context.Service<
   SourceControlHost,
@@ -13,48 +22,108 @@ export class SourceControlHost extends Context.Service<
   }
 >()("cerium/bus/SourceControlHost") {}
 
-const { action: _action, ...parameters } = SourceControlCommand.fields;
-const tool = <Name extends string>(name: Name, description: string) =>
-  Tool.make(name, {
-    description,
-    parameters: Schema.Struct(parameters),
-    success: SourceControlResult,
+export const WorkspaceStatus = annotateTool(
+  Tool.make("workspace_status", {
+    description:
+      "Inspect this thread's checkout: branch, HEAD, base, staged/unstaged/conflicted counts, ahead/behind, related threads, linked PRs/issues, and next action.",
+    success: Schema.Struct({
+      snapshot: SourceControlSnapshot,
+      note: Schema.String,
+    }),
     failure: OrchestratorError,
-  });
+  }),
+  { title: "Workspace status", readOnly: true },
+);
 
-export const WorkspaceStatus = tool(
-  "workspace_status",
-  "Inspect this thread's checkout, live Git state, base, related conversations, linked PRs and next action.",
+export const ListWorkspaces = annotateTool(
+  Tool.make("list_workspaces", {
+    description: "List this repository's Git checkouts/worktrees and the threads using each one.",
+    success: Schema.Struct({
+      checkouts: Schema.Array(CheckoutInfo),
+      note: Schema.String,
+    }),
+    failure: OrchestratorError,
+  }),
+  { title: "List workspaces", readOnly: true },
 );
-export const ListWorkspaces = tool(
-  "list_workspaces",
-  "Find this project's existing checkouts and the conversations using each one, including archived context.",
+
+export const ReviewChanges = annotateTool(
+  Tool.make("review_changes", {
+    description:
+      "Read a unified diff for this checkout and its reviewed HEAD revision. Large diffs are truncated.",
+    parameters: Schema.Struct({
+      scope: Schema.optionalKey(Schema.Literals(["uncommitted", "branch", "turn", "thread"])).annotate({
+        description:
+          "Diff scope: uncommitted (default, tracked working-tree changes vs HEAD), branch (HEAD vs base), turn (latest completed turn), or thread (all recorded turns).",
+      }),
+    }),
+    success: Schema.Struct({
+      diff: Schema.String,
+      revision: Schema.String,
+      truncated: Schema.optionalKey(Schema.Boolean),
+      note: Schema.String,
+    }),
+    failure: OrchestratorError,
+  }),
+  { title: "Review changes", readOnly: true },
 );
-export const LinkPullRequest = tool(
-  "link_pull_request",
-  "Keep a PR URL with this thread and workspace. Linking reads its current state; it does not start monitoring.",
+
+export const MoveToWorkspace = annotateTool(
+  Tool.make("move_to_workspace", {
+    description:
+      "Move this thread to a new or existing checkout. End your turn after calling: the move runs once the turn finishes. Uncommitted edits stay in the source checkout; transcript history is kept.",
+    parameters: Schema.Struct({
+      workspace: WorkspaceChoice.annotate({
+        description:
+          "Destination checkout: set path to reuse an existing checkout, or baseRef/branch/existingBranch/sourceThreadId/pullRequestUrl to create one.",
+      }),
+    }),
+    success: Schema.Struct({
+      queued: Schema.Boolean,
+      branch: Schema.optionalKey(Schema.String),
+      root: Schema.optionalKey(Schema.String),
+      note: Schema.String,
+    }),
+    failure: OrchestratorError,
+  }),
+  { title: "Move to workspace", readOnly: false, destructive: false, idempotent: false },
 );
-export const UnlinkPullRequest = tool(
-  "unlink_pull_request",
-  "Remove a PR URL from this thread. Other threads' links remain.",
+
+export const WorkspaceLink = annotateTool(
+  Tool.make("workspace_link", {
+    description:
+      "Link or unlink a GitHub PR or issue on this thread, or watch/unwatch an open PR for checks, reviews, and conflicts. Watching also links the PR and delivers updates later (end your turn; never merges).",
+    parameters: Schema.Struct({
+      action: Schema.Literals(["link", "unlink", "watch", "unwatch"]).annotate({
+        description:
+          "link: attach PR or issue URL; unlink: remove it from this thread; watch: link and monitor an open PR; unwatch: stop monitoring while keeping the link.",
+      }),
+      url: Schema.NonEmptyString.annotate({
+        description: "Full GitHub pull request or issue URL in this checkout's repository.",
+      }),
+    }),
+    success: Schema.Struct({
+      url: Schema.String,
+      kind: Schema.Literals(["pull", "issue"]),
+      state: Schema.optionalKey(Schema.String),
+      title: Schema.optionalKey(Schema.String),
+      watching: Schema.optionalKey(Schema.Boolean),
+      checks: Schema.optionalKey(Schema.String),
+      review: Schema.optionalKey(Schema.String),
+      note: Schema.String,
+    }),
+    failure: OrchestratorError,
+  }),
+  { title: "Manage GitHub link", readOnly: false, destructive: false, idempotent: true, openWorld: true },
 );
-export const LinkIssue = tool(
-  "link_issue",
-  "Keep a GitHub issue URL with this conversation and its workspace.",
-);
-export const WatchPullRequest = tool(
-  "watch_pull_request",
-  "Watch a linked PR URL for checks, reviews and conflicts. Changes reach this lead later. End your turn after starting a watch; do not poll. Watching never merges a PR.",
-);
-export const UnwatchPullRequest = tool(
-  "unwatch_pull_request",
-  "Stop this thread's watch of a PR URL, retaining its link.",
-);
-export const ReviewChanges = tool(
-  "review_changes",
-  "Read a diff scoped to turn, thread, uncommitted changes or branch against its base. Results include the reviewed revision; ambiguous shared-checkout edits are identified.",
-);
-export const MoveToWorkspace = tool(
-  "move_to_workspace",
-  "Move this thread to a new or existing checkout using workspace. End your turn after calling: the move waits for the current turn to finish. Uncommitted edits stay in the source checkout; the transcript is retained.",
-);
+
+const ISSUE_URL = /^\/[^/]+\/[^/]+\/issues\/\d+\/?$/;
+
+/** Detects whether a GitHub URL points to an issue or a pull request. */
+export const githubLinkKind = (url: string): "pull" | "issue" => {
+  try {
+    return ISSUE_URL.test(new URL(url).pathname) ? "issue" : "pull";
+  } catch {
+    return "pull";
+  }
+};

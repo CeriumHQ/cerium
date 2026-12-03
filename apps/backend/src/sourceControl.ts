@@ -81,6 +81,59 @@ const fail = (message: string) => new OrchestratorError({ reason: "invalid", mes
 const refuse = (error: { readonly message: string }) =>
   new OrchestratorError({ reason: "unavailable", message: error.message });
 
+/** Max diff characters returned to an agent through `review_changes` before truncating. */
+export const MAX_AGENT_DIFF = 40_000;
+/** Max archived threads included per checkout in agent `workspace_status` / `list_workspaces` results. */
+const MAX_AGENT_ARCHIVED_THREADS = 5;
+
+const trimThreads = <T extends { readonly active: boolean }>(threads: ReadonlyArray<T>) => {
+  const active = threads.filter((thread) => thread.active);
+  const archived = threads.filter((thread) => !thread.active);
+  if (archived.length <= MAX_AGENT_ARCHIVED_THREADS) return { threads, omitted: 0 };
+  return {
+    threads: [...active, ...archived.slice(-MAX_AGENT_ARCHIVED_THREADS)],
+    omitted: archived.length - MAX_AGENT_ARCHIVED_THREADS,
+  };
+};
+
+/** Keeps agent MCP results bounded so large diffs or long thread histories never blow context. */
+const trimAgentResult = (result: SourceControlResult): SourceControlResult => {
+  let note = result.note;
+  let diff = result.diff;
+  if (diff !== undefined && diff.length > MAX_AGENT_DIFF) {
+    const total = diff.length;
+    diff = `${diff.slice(0, MAX_AGENT_DIFF)}\n… (diff truncated at ${MAX_AGENT_DIFF} of ${total} chars; use git diff --stat or inspect specific files)`;
+    note = `${note} Truncated at ${MAX_AGENT_DIFF} of ${total} characters.`;
+  }
+  let snapshot = result.snapshot;
+  if (snapshot !== undefined) {
+    const trimmed = trimThreads(snapshot.threads);
+    if (trimmed.omitted > 0) {
+      snapshot = { ...snapshot, threads: trimmed.threads };
+      note = `${note} (${trimmed.omitted} older archived thread${trimmed.omitted === 1 ? "" : "s"} omitted.)`;
+    }
+  }
+  let checkouts = result.checkouts;
+  if (checkouts !== undefined) {
+    let omitted = 0;
+    checkouts = checkouts.map((checkout) => {
+      const trimmed = trimThreads(checkout.threads);
+      omitted += trimmed.omitted;
+      return trimmed.omitted > 0 ? { ...checkout, threads: trimmed.threads } : checkout;
+    });
+    if (omitted > 0) {
+      note = `${note} (${omitted} older archived thread${omitted === 1 ? "" : "s"} omitted.)`;
+    }
+  }
+  return {
+    ...result,
+    ...(snapshot === undefined ? {} : { snapshot }),
+    ...(checkouts === undefined ? {} : { checkouts }),
+    ...(diff === undefined ? {} : { diff }),
+    note,
+  };
+};
+
 /** Links and watches belong to conversations, while Git remains the checkout inventory. */
 export class SourceControl extends Context.Service<
   SourceControl,
@@ -236,7 +289,8 @@ export class SourceControl extends Context.Service<
           const repository = yield* github.repository(root);
           const parsed = yield* Effect.try({
             try: () => new URL(url),
-            catch: () => fail("Enter a complete pull request URL."),
+            catch: () =>
+              fail(issue ? "Enter a complete GitHub issue URL." : "Enter a complete pull request URL."),
           });
           const match = (
             issue ? /^\/([^/]+)\/([^/]+)\/issues\/(\d+)\/?$/ : /^\/([^/]+)\/([^/]+)\/pull\/(\d+)\/?$/
@@ -251,7 +305,11 @@ export class SourceControl extends Context.Service<
             match?.[1]?.toLowerCase() !== repository.owner.toLowerCase() ||
             match[2]?.toLowerCase() !== repository.name.toLowerCase()
           )
-            return yield* fail("Choose a pull request in this checkout's GitHub repository.");
+            return yield* fail(
+              issue
+                ? "Choose an issue in this checkout's GitHub repository."
+                : "Choose a pull request in this checkout's GitHub repository.",
+            );
           if (issue) {
             const raw = yield* github.gh(root, ["issue", "view", parsed.href, "--json", "url,title,state"]);
             const item = yield* Schema.decodeUnknownEffect(
@@ -577,7 +635,12 @@ export class SourceControl extends Context.Service<
             };
           }
           if (["link", "unlink", "link_issue", "unlink_issue", "watch", "unwatch"].includes(command.action)) {
-            if (!command.url) return yield* fail("Choose a pull request URL.");
+            if (!command.url)
+              return yield* fail(
+                command.action.endsWith("issue")
+                  ? "Choose a GitHub issue URL."
+                  : "Choose a pull request URL.",
+              );
             const url = command.url;
             if (command.action === "link" || command.action === "link_issue" || command.action === "watch") {
               const read = yield* pullRead(root, url, command.action === "link_issue").pipe(
@@ -633,7 +696,11 @@ export class SourceControl extends Context.Service<
               note:
                 command.action === "watch"
                   ? "Watching this PR. End your turn; changes arrive as notices."
-                  : "Pull request links updated.",
+                  : command.action === "unwatch"
+                    ? "Stopped watching this PR; link kept."
+                    : command.action.endsWith("issue")
+                      ? "Issue links updated."
+                      : "Pull request links updated.",
             };
           }
           if (command.action === "retry_setup") {
@@ -847,7 +914,8 @@ export class SourceControl extends Context.Service<
                 !["status", "list", "diff"].includes(command.action)
               )
                 return yield* fail("Only a writable lead can manage workspace state and PR watches.");
-              return yield* run(caller.threadId, command);
+              const result = yield* run(caller.threadId, command);
+              return trimAgentResult(result);
             }),
         });
       }).pipe(Effect.mapError(refuse)),

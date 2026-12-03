@@ -3,7 +3,7 @@ export { ProjectRunAnswer, ProjectRunRequest } from "./projectRun.ts";
 export { PushAnswer, PushHost, PushRequest } from "./push.ts";
 export { BUS_PATH, BUS_SERVER_NAME, BusRegistry } from "./registry.ts";
 export { BusHttpServer, BusRegistryLive, BusRoutes, BusServer, upgradeProtocol } from "./server.ts";
-export { BusToolkit, ChatToolkit } from "./tools.ts";
+export { BusToolkit, ChatChildToolkit, ChatToolkit, ChildToolkit, NoProjectLeadToolkit } from "./tools.ts";
 export { SourceControlHost } from "./sourceControl.ts";
 export {
   WorkspaceDataHost,
