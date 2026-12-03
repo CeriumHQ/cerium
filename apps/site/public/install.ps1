@@ -85,7 +85,18 @@ try {
             [IO.File]::Move((Join-Path $staging 'bootstrap-node.exe'), (Join-Path $runtime 'node.exe'))
         }
         [IO.File]::Copy((Join-Path $package 'runtime\LICENSE'), (Join-Path $runtime 'LICENSE'), $true)
-        if (-not [IO.Directory]::Exists($destination)) { [IO.Directory]::Move($package, $destination) }
+        if (-not [IO.Directory]::Exists($destination)) {
+            # Windows can briefly block renames of freshly extracted or executed files.
+            for ($attempt = 0; ; $attempt++) {
+                try {
+                    [IO.Directory]::Move($package, $destination)
+                    break
+                } catch [IO.IOException], [UnauthorizedAccessException] {
+                    if ($attempt -ge 8) { throw }
+                    Start-Sleep -Milliseconds 500
+                }
+            }
+        }
         foreach ($script in 'cerium-host.cmd', 'standalone.mjs') {
             $source = Join-Path $staging $script
             $target = Join-Path $bin $script

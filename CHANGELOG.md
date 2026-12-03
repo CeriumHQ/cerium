@@ -14,6 +14,7 @@ All notable changes to Cerium are recorded here. The format follows
 ### Fixed
 
 - Nightly updates publish again after app changes land on `main`, with closely spaced pushes able to share a single build.
+- The Windows Cerium Host installer retries briefly if a temporary file lock blocks moving the extracted package into place.
 
 ## [0.23.1] - 2026-12-02
 
