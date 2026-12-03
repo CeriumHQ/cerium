@@ -13,6 +13,8 @@ All notable changes to Cerium are recorded here. The format follows
 
 ### Fixed
 
+- Agents that finished their work read as **Done** in the transcript and the Agents panel again, instead of **Stopped**.
+- The Agents panel's message preview no longer shows a table's raw pipes and rules.
 - Nightly updates publish again after app changes land on `main`, with closely spaced pushes able to share a single build.
 - The Windows Cerium Host installer retries briefly if a temporary file lock blocks moving the extracted package into place.
 

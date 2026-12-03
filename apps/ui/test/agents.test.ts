@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 
 import type { AgentEvent, AgentInfo } from "@cerium/protocol";
 
-import { toAgentSummaries } from "../src/backend/view.ts";
+import { SUMMARY_TAGS, toAgentSummaries } from "../src/backend/view.ts";
 import {
   agentMenuPlan,
   hasAgentMenu,
@@ -230,6 +230,18 @@ describe("toAgentSummaries", () => {
     }) as unknown as AgentInfo;
   const event = (agentId: string, at: number, payload: Record<string, unknown>) =>
     ({ id: `${agentId}:${at}`, threadId: "t", agentId, sequence: at, at, payload }) as unknown as AgentEvent;
+
+  it("reads a stopped child that finished its turn as done from the events the window keeps", () => {
+    const events = [
+      event("a", 1, { _tag: "TurnInput", items: [{ _tag: "FromUser", text: "Write tests" }] }),
+      event("a", 2, { _tag: "ToolCallStarted", callId: "c1", toolName: "Write", input: {} }),
+      event("a", 3, { _tag: "MessageCompleted", messageId: "m1", text: "Done." }),
+      event("a", 4, { _tag: "TurnCompleted", stopReason: "completed" }),
+    ];
+    const kept = events.filter((each) => SUMMARY_TAGS.has(each.payload._tag));
+    const [child] = toAgentSummaries([info("a", "lead", "stopped")], kept, []);
+    expect(child?.completed).toBe(true);
+  });
 
   it("keeps each agent's latest todo list whole, and why its plan changed", () => {
     const first = event("lead", 1, {

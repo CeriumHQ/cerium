@@ -34,6 +34,7 @@ import { machineAtom, machineKey, type DrivenMachine } from "./machine.ts";
 import { fillGap, jumpThrough, type Gap } from "./deepJump.ts";
 import { WEB } from "./target.ts";
 import { byTime, inHistoryWindow, ThreadLog } from "./threadLog.ts";
+import { SUMMARY_TAGS } from "./view.ts";
 
 /** Live feeds end when the connection drops; this picks them back up once it returns. */
 const resubscribe = Stream.retry(Schedule.spaced("1 second"));
@@ -889,31 +890,6 @@ const threadSideEvents = (view: ThreadStateView) =>
 const mainEventsAtom = threadSideEvents("main");
 export const artifactEventsAtom = threadSideEvents("artifacts");
 export const runEventsAtom = threadSideEvents("run");
-
-/**
- * What a thread's agents' summaries (`toAgentSummaries`) read of its events: its
- * messages, usage, todo lists, models, failures and requests of the user. Tool calls, most of a
- * working thread's events, change none of it.
- */
-const SUMMARY_TAGS: ReadonlySet<EventPayload["_tag"]> = new Set([
-  "MessageCompleted",
-  "UsageReported",
-  "ContextReported",
-  "ContextCompacted",
-  "ConversationRewound",
-  "TodosUpdated",
-  "BackgroundTasksChanged",
-  "SessionStarted",
-  "ModelChanged",
-  "LeadHandedOff",
-  "AgentError",
-  "PermissionRequested",
-  "PermissionResolved",
-  "SpawnApprovalRequested",
-  "SpawnApprovalResolved",
-  "QuestionAsked",
-  "QuestionResolved",
-]);
 
 const QUEUE_TAGS: ReadonlySet<EventPayload["_tag"]> = new Set([
   "MessageQueued",
