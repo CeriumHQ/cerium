@@ -30,27 +30,6 @@
   gap: 0.625rem;
 }
 
-.cell-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  justify-self: start;
-  margin: 0 0 0.25rem;
-  color: var(--fg-tertiary);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-}
-
-/* A live dot, as the app marks a running agent. */
-.cell-tag::before {
-  content: "";
-  width: 0.4375rem;
-  height: 0.4375rem;
-  border-radius: 50%;
-  background: var(--status-success-text);
-  box-shadow: 0 0 0 0.1875rem color-mix(in oklab, var(--status-success-text) 22%, transparent);
-}
-
 .cell-copy .subtitle {
   font-size: clamp(1.25rem, 1.1rem + 0.45vw, 1.5rem);
 }
