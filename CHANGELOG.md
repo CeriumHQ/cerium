@@ -22,6 +22,7 @@ All notable changes to Cerium are recorded here. The format follows
 - Each automation's row says one thing: a run at work, waiting or failed, else when it runs next, else how its last run went.
 - Reorganized Settings from 23 pages across 5 groups into 14 pages across 4 groups (**App**, **Agents**, **Workspace**, **Account**): collapsed single-row subcategories in General, Appearance, Notifications, and Threads; moved Composer and Dictation into **General**, dedicated **Shortcuts** and **Updates & about** pages under **App**, combined **Advisor** / **Effort router** / **Computer use** into **Capabilities**, **Project scripts** / **Instructions** / **MCP servers** / **Skills** under a shared **Projects** page, **Limits** / limit policy / **Tokens & cost** into **Usage**, **GitHub** / **Discord** / **External MCP** into **Integrations**, and **Sign-in** / **Devices** into **Account**. Settings now open on **General** by default, and Settings search supports compact viewports and scrolls to and highlights matched rows.
 - Added subtle motion to task completion, review cards, What's New, commit feedback, and the pull request and issue lists.
+- On a phone, menus, right-click and long-press menus, lists to pick from and the model menu rise from the bottom of the screen as sheets with full-width rows, instead of hanging off a small button. The model menu puts its harnesses in a row across the top and no longer brings up the keyboard until you tap its search.
 
 ### Fixed
 

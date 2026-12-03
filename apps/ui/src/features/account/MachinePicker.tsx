@@ -7,7 +7,7 @@ import { useContext } from "react";
 
 import { driveMachine, machineAtom } from "../../backend/machine.ts";
 import type { ShownStatus } from "../../app/connectionStatus.ts";
-import { menuPopupClass } from "../../components/ui/Menu.tsx";
+import { menuPopupClass, PhoneScrim, phoneSheetPositioner } from "../../components/ui/Menu.tsx";
 import { Tooltip } from "../../components/ui/Tooltip.tsx";
 import { WEB } from "../../backend/target.ts";
 import { DeviceIcon } from "./DeviceIcon.tsx";
@@ -97,7 +97,13 @@ export function MachinePicker({
         </Menu.Trigger>
       </Tooltip>
       <Menu.Portal>
-        <Menu.Positioner side="bottom" align="end" sideOffset={6} className="z-50 outline-none">
+        <PhoneScrim />
+        <Menu.Positioner
+          side="bottom"
+          align="end"
+          sideOffset={6}
+          className={`z-50 outline-none ${phoneSheetPositioner}`}
+        >
           <Menu.Popup className={`${menuPopupClass} w-64`}>
             <Menu.Group>
               <Menu.GroupLabel className="px-2 pt-1.5 pb-1 text-caption font-medium text-fg-tertiary select-none">

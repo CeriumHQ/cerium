@@ -17,7 +17,13 @@ import {
 } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 
-import { menuPopupClass, MenuRadioGroup, MenuRadioItem } from "../../components/ui/Menu.tsx";
+import {
+  menuPopupClass,
+  MenuRadioGroup,
+  MenuRadioItem,
+  PhoneScrim,
+  phoneSheetPositioner,
+} from "../../components/ui/Menu.tsx";
 import { Tooltip } from "../../components/ui/Tooltip.tsx";
 import { accessOptions, effortHint, effortLabel, speedHint, speedLabel } from "./models.ts";
 
@@ -331,7 +337,13 @@ export function AccessMenu({
         </Menu.Trigger>
       </Tooltip>
       <Menu.Portal>
-        <Menu.Positioner side="top" align="end" sideOffset={6} className="z-50 outline-none">
+        <PhoneScrim />
+        <Menu.Positioner
+          side="top"
+          align="end"
+          sideOffset={6}
+          className={`z-50 outline-none ${phoneSheetPositioner}`}
+        >
           <Menu.Popup className={`${menuPopupClass} w-44 max-w-(--available-width) max-md:w-52`}>
             <MenuRadioGroup value={value} onValueChange={(next: AccessMode) => onPick(next)}>
               {accessOptions.map((option) => {
