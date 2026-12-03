@@ -1,11 +1,12 @@
 import type { HarnessStatus } from "@cerium/protocol";
 
 // The welcome Cerium opens with on a computer's first run: hello, the glass it's cut from, only while
-// no harness can run a thread, signing in to one, and, when the harnesses hold sessions of the user's,
-// bringing them in. When it opens by itself, the steps it takes, and how the keys step through it.
+// no harness can run a thread, signing in to one, when the harnesses hold sessions of the user's,
+// bringing them in, and last the project the first thread works in. When it opens by itself, the steps
+// it takes, and how the keys step through it.
 
 /** The welcome's steps, in order. */
-export const STEPS = ["hello", "glass", "connect", "import"] as const;
+export const STEPS = ["hello", "glass", "connect", "import", "project"] as const;
 export type StepId = (typeof STEPS)[number];
 
 /**

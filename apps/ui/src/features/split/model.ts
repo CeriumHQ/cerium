@@ -242,6 +242,26 @@ export const focusPane = (panes: Panes, id: string): Panes =>
     ? panes
     : withShown({ ...panes, focused: id });
 
+/**
+ * `panes` with the file `key` opened from the conversation in pane `from`, beside it rather than in
+ * its place: in the pane already showing it, else in place of a file shown beside it, else in a new
+ * pane `id` to its right, when `roomy` says it has the width. Undefined when it has none of those.
+ */
+export const besideConversation = (
+  panes: Panes,
+  from: string,
+  key: string,
+  id: string,
+  isFile: (key: string) => boolean,
+  roomy: boolean,
+): Panes | undefined => {
+  const showing = paneShowing(panes.root, key);
+  if (showing !== undefined) return focusPane(panes, showing.id);
+  const file = leavesOf(panes.root).find((leaf) => leaf.id !== from && isFile(leaf.key));
+  if (file !== undefined) return focusPane(showInPane(panes, file.id, key), file.id);
+  return roomy ? splitPane(panes, from, "right", key, id) : undefined;
+};
+
 /** `panes` with the pane `id` showing the tab `key` instead. */
 export const showInPane = (panes: Panes, id: string, key: string): Panes => {
   const elsewhere = paneShowing(panes.root, key);

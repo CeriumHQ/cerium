@@ -50,6 +50,9 @@ export interface AgentContext {
 export const contextFill = (context: AgentContext | undefined): number | undefined =>
   context?.window === undefined ? undefined : Math.min(1, context.tokens / context.window);
 
+/** Below this fill a context is no concern, so the compact meter beside a name stays out of sight. */
+export const CONTEXT_WORTH_SHOWING = 0.5;
+
 /** From this fill on, the meter warns that the harness will soon compact. */
 export const CONTEXT_NEARLY_FULL = 0.8;
 

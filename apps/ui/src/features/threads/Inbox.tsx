@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useAtomValue, useAtomSet } from "@effect/atom-react";
 import {
+  Fragment,
   memo,
   useEffect,
   useEffectEvent,
@@ -63,6 +64,7 @@ import {
 } from "./sections.ts";
 import { CopyLinkMenuItem } from "../launch/CopyLink.tsx";
 import { ExportMenuItems } from "../export/ExportItems.tsx";
+import { DigestCard } from "./DigestCard.tsx";
 import { DraftRow, type DraftActions } from "./DraftRow.tsx";
 import { EmptyList } from "./EmptyList.tsx";
 import { InboxCard, type CardAction, type CardSwipe } from "./InboxCard.tsx";
@@ -296,18 +298,17 @@ export function Inbox({
     status,
   );
   const sections = inboxSections(withMovingRows(inbox, "inbox", moves).filter(inScope), now);
-  // What needs the user leads, then pinned threads, then the rest.
-  const listed = filterInboxEntries(
-    groupRuns(
-      [
-        ...sections.filter((section) => section.key === "needsYou"),
-        ...withPinned(
-          sections.filter((section) => section.key !== "needsYou"),
-          pins,
-        ),
-      ].flatMap(({ threads }) => threads),
+  // What needs the user leads, then pinned threads, then the rest, each under its section's label.
+  const inboxOrder = [
+    ...sections.filter((section) => section.key === "needsYou"),
+    ...withPinned(
+      sections.filter((section) => section.key !== "needsYou"),
+      pins,
     ),
-    status,
+  ];
+  const listed = filterInboxEntries(groupRuns(inboxOrder.flatMap(({ threads }) => threads)), status);
+  const sectionOf = new Map(
+    inboxOrder.flatMap((section) => section.threads.map((thread) => [thread.id, section.label] as const)),
   );
   // A draft with no project chosen yet shows in every scope.
   const scopedDrafts = drafts.filter(
@@ -595,6 +596,7 @@ export function Inbox({
           </>
         }
         entries={listed}
+        sectionOf={sectionOf}
         allRuns={allRuns}
         onKeep={keepRun}
         keeping={keeping}
@@ -1108,6 +1110,7 @@ function useSteadyActions(actions: RowActions): RowActions {
 /** A list's threads, each multi-agent run's in one card. */
 function ThreadPanel({
   entries,
+  sectionOf,
   box,
   label,
   empty,
@@ -1124,6 +1127,8 @@ function ThreadPanel({
   ...rowProps
 }: {
   entries: ReadonlyArray<InboxEntry>;
+  /** Each thread's section label, drawn over the first card of each section; none draws no labels. */
+  sectionOf?: ReadonlyMap<string, string>;
   box: InboxBox;
   label: string;
   empty: ReactNode;
@@ -1225,6 +1230,7 @@ function ThreadPanel({
           ),
     ),
   );
+  let section: string | undefined;
   return (
     <BoxPanel
       value={box}
@@ -1235,38 +1241,54 @@ function ThreadPanel({
       handlers={handlers}
       onRefresh={onRefresh}
     >
-      {rows.slice(0, shown).map(({ key, item: entry, present }) => (
-        <li key={key} ref={glide(key)} data-inbox-entry={key}>
-          <Reveal appear={arrived(key)} onGone={() => release(key)}>
-            {!present ? null : entry.kind === "thread" ? (
-              <InboxRow
-                thread={entry.thread}
-                box={box}
-                now={now}
-                selected={entry.thread.id === selectedId}
-                checked={picked.includes(entry.thread.id)}
-                selecting={picked.length > 0}
-                onToggle={onToggle}
-                {...rowProps}
-              />
-            ) : (
-              <InboxRun
-                threads={entry.threads}
-                comparisonThreads={allRuns.get(entry.id) ?? entry.threads}
-                onKeep={onKeep}
-                keeping={keeping}
-                box={box}
-                now={now}
-                selectedId={selectedId}
-                picked={picked}
-                onToggle={onToggle}
-                setAll={setAll}
-                {...rowProps}
-              />
-            )}
-          </Reveal>
-        </li>
-      ))}
+      {rows.slice(0, shown).map(({ key, item: entry, present }) => {
+        // A card on its way out keeps the section it was in, so the labels around it hold still.
+        const label = sectionOf?.get(entryThreads(entry)[0]!.id) ?? section;
+        const starts = label !== undefined && label !== section;
+        section = label;
+        return (
+          <Fragment key={key}>
+            {starts ? (
+              <li
+                aria-hidden
+                className="px-2 pt-3 pb-1 text-caption font-medium text-fg-tertiary first:pt-0.5 max-md:px-2.5 max-md:text-[13px]"
+              >
+                {label}
+              </li>
+            ) : null}
+            <li ref={glide(key)} data-inbox-entry={key}>
+              <Reveal appear={arrived(key)} onGone={() => release(key)}>
+                {!present ? null : entry.kind === "thread" ? (
+                  <InboxRow
+                    thread={entry.thread}
+                    box={box}
+                    now={now}
+                    selected={entry.thread.id === selectedId}
+                    checked={picked.includes(entry.thread.id)}
+                    selecting={picked.length > 0}
+                    onToggle={onToggle}
+                    {...rowProps}
+                  />
+                ) : (
+                  <InboxRun
+                    threads={entry.threads}
+                    comparisonThreads={allRuns.get(entry.id) ?? entry.threads}
+                    onKeep={onKeep}
+                    keeping={keeping}
+                    box={box}
+                    now={now}
+                    selectedId={selectedId}
+                    picked={picked}
+                    onToggle={onToggle}
+                    setAll={setAll}
+                    {...rowProps}
+                  />
+                )}
+              </Reveal>
+            </li>
+          </Fragment>
+        );
+      })}
       {more ? <li ref={end} aria-hidden className="h-px" /> : null}
     </BoxPanel>
   );
@@ -1647,8 +1669,10 @@ function InboxRowCard({
       </MenuItem>
     </>
   );
+  // The inbox's own cards say where their threads stand; another machine's are read from its cloud copy.
+  const Card = box === "inbox" && here ? DigestCard : InboxCard;
   return (
-    <InboxCard
+    <Card
       thread={thread}
       selected={selected}
       pinned={pinned && box !== "archive"}

@@ -13,6 +13,7 @@ import { opensOnLaunch, stepFromQuery, WELCOMED_KEY } from "../features/onboardi
 import {
   threadCountAtom,
   welcomeOpenAtom,
+  welcomeProjectAtom,
   welcomeShownAtom,
   windowCoveredAtom,
 } from "../features/onboarding/state.ts";
@@ -84,9 +85,11 @@ export function Launch({ children }: { children: ReactNode }) {
       setWelcoming(welcome);
     }, "launch");
   };
-  const finishWelcome = () => {
+  const setWelcomeProject = useAtomSet(welcomeProjectAtom);
+  const finishWelcome = (project: string | undefined) => {
     remember(WELCOMED_KEY, "done");
     setAsked(false);
+    setWelcomeProject(project);
     swap(() => setWelcoming(false), "welcome");
   };
   // A computer that already has threads knows its way around: the welcome doesn't open there later.

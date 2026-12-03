@@ -19,6 +19,7 @@ import { nextWaitingThread, type ThreadSummary } from "../features/threads/model
 import { WORKTREE_VERSION } from "../features/threads/worktree.ts";
 import type { DragSource } from "../features/split/drag.ts";
 import {
+  besideConversation,
   canSplit,
   closeKeys,
   closePane,
@@ -40,7 +41,7 @@ import {
 } from "../features/split/model.ts";
 import { MIN_PANE } from "../features/split/SplitView.tsx";
 import { fileKey } from "../features/viewer/model.ts";
-import { isNonThreadKey } from "../features/tabs/tabKinds.ts";
+import { isFileKey, isNonThreadKey } from "../features/tabs/tabKinds.ts";
 import type { AppMode } from "./mode.ts";
 import { rememberSession } from "./session.ts";
 import { besideThread } from "./threadWindow.ts";
@@ -188,6 +189,22 @@ export function useWorkspaceTabs({
       setStoredPanes(next);
       setOpenThread(focusedKey(next));
       return;
+    }
+    // A file opened from a conversation opens beside it where the pane can split, so the thread, its
+    // message box and its controls stay in sight while the diff is read.
+    if (!compact && isFileKey(key) && !isNonThreadKey(focusedKey(panes))) {
+      const beside = besideConversation(
+        panes,
+        panes.focused,
+        key,
+        newPaneId(),
+        isFileKey,
+        canSplit(paneSize(panes.focused), "right", MIN_PANE),
+      );
+      if (beside !== undefined) {
+        applyPanes(beside);
+        return;
+      }
     }
     tabs.openAs(key, "tab");
     tabs.keep(key);

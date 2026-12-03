@@ -5,13 +5,13 @@ import { AsyncResult } from "effect/reactivity";
 import {
   CalendarSync,
   CircleCheck,
+  Gauge,
   GitPullRequest,
   House,
-  MessagesSquare,
   Settings,
   type LucideIcon,
 } from "lucide-react";
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { usageAtom } from "../backend/usage.ts";
 import { ProviderLogo } from "../components/ProviderLogo.tsx";
 import { SlidingHighlight } from "../components/SlidingHighlight.tsx";
@@ -22,17 +22,25 @@ import type { ThreadSummary } from "../features/threads/model.ts";
 import type { HarnessIndicator } from "../features/threads/Sidebar.tsx";
 import { bindingFor, shortcutBindingsAtom, type ShortcutId } from "../lib/shortcuts.ts";
 import { useMinute } from "../lib/useMinute.ts";
-import { badgeLabel, badgeNote, railBadges, usageRings, type UsageRing } from "./railModel.ts";
+import {
+  badgeLabel,
+  badgeNote,
+  LOW_LEFT,
+  railBadges,
+  splitRings,
+  usageRings,
+  workingProviders,
+  type UsageRing,
+} from "./railModel.ts";
 
 /**
- * Where the rail goes: the work inbox, the chats, the user's own tasks, GitHub's pull requests and
- * issues, the automations that start threads, or settings.
+ * Where the rail goes: Home's threads (work and chats, which its list switches between), the user's
+ * own tasks, GitHub's pull requests and issues, the automations that start threads, or settings.
  */
-export type RailView = "home" | "chat" | "tasks" | "github" | "automations" | "settings";
+export type RailView = "home" | "tasks" | "github" | "automations" | "settings";
 
 const views: ReadonlyArray<{ view: RailView; label: string; icon: LucideIcon; shortcut: ShortcutId }> = [
   { view: "home", label: "Home", icon: House, shortcut: "switch-to-work" },
-  { view: "chat", label: "Chat", icon: MessagesSquare, shortcut: "switch-to-chat" },
   { view: "tasks", label: "Tasks", icon: CircleCheck, shortcut: "open-tasks" },
   { view: "github", label: "GitHub", icon: GitPullRequest, shortcut: "open-github" },
   { view: "automations", label: "Automations", icon: CalendarSync, shortcut: "open-automations" },
@@ -54,9 +62,11 @@ interface RailProps {
 }
 
 /**
- * The window's places, as icons down its left edge, over a ring per subscribed harness showing what's
- * left of its tightest limit. Home and Chat count what's new or waiting on the user, and Settings
- * carries a dot while a harness waits to be signed in or set up.
+ * The window's places, as icons down its left edge, over the subscribed harnesses' limits: a ring by
+ * itself for a harness running low or at work, the rest in one meter. On a phone the places are a
+ * labelled row along its foot, and a harness running low marks Settings instead. Home counts the work
+ * threads and chats that are new or wait on the user, and Settings carries a dot while a harness
+ * waits to be signed in or set up.
  */
 export function Rail({
   view,
@@ -69,6 +79,14 @@ export function Rail({
 }: RailProps) {
   const vertical = orientation === "vertical";
   const badges = railBadges(threads, useMinute());
+  // Home holds the chats too, so its count does.
+  const homeBadge =
+    badges.home === undefined && badges.chat === undefined
+      ? undefined
+      : {
+          count: (badges.home?.count ?? 0) + (badges.chat?.count ?? 0),
+          waiting: (badges.home?.waiting ?? 0) + (badges.chat?.waiting ?? 0),
+        };
   const places = useRef<HTMLElement>(null);
   const bindings = useAtomValue(shortcutBindingsAtom);
   // The backend reports every adapter it has, so all "unsupported" is the list before its first answer.
@@ -77,47 +95,61 @@ export function Rail({
     !checking && harnesses.some(({ state, needsSetup }) => state === "loggedOut" || needsSetup === true);
   const ready = new Set(harnesses.flatMap(({ provider, state }) => (state === "ready" ? [provider] : [])));
   const shown = views.filter(({ view: id }) => !hidden.includes(id));
+  const snapshot = AsyncResult.getOrElse(useAtomValue(usageAtom), (): UsageSnapshot | undefined => undefined);
+  const rings = usageRings(snapshot?.usage ?? [], ready);
+  const low = rings.filter((ring) => ring.left < LOW_LEFT);
+  const lowNote = low
+    .map((ring) => `${harnessName[ring.provider]} ${Math.round(ring.left)}% left`)
+    .join(" · ");
   return (
     <div
       className={
         vertical
           ? "flex h-full w-full flex-col items-center gap-1 py-1.5"
-          : // Wrapping from the bottom: a phone held upright has no room for the rings beside the places,
-            // so they stack above them rather than run off the edge; sideways they share the row.
-            "flex w-full flex-wrap-reverse items-center justify-center gap-x-2 border-t border-line-subtle px-3 pt-1"
+          : "flex w-full items-center border-t border-line-subtle px-1 pt-1"
       }
     >
       <nav
         ref={places}
         aria-label="Places"
-        // Never narrower than its places at their touch size, which is what sends the rings above.
-        style={vertical ? undefined : { minWidth: shown.length * 44 }}
         className={`relative isolate ${vertical ? "flex flex-col gap-1" : "flex flex-1 justify-around"}`}
       >
         {/* Slides from the place that was open to the one that is. */}
         <SlidingHighlight within={places} active={view} className="rounded-lg bg-surface-selected" />
         {shown.map(({ view: id, label, icon: Icon, shortcut }) => {
           const active = id === view;
-          const badge = id === "home" || id === "chat" ? badges[id] : undefined;
+          const badge = id === "home" ? homeBadge : undefined;
+          const note = badge
+            ? badgeNote(badge)
+            : id === "settings" && !vertical && lowNote
+              ? lowNote
+              : undefined;
           return (
             <Tooltip
               key={id}
-              label={badge ? `${label} · ${badgeNote(badge)}` : label}
+              label={note ? `${label} · ${note}` : label}
               shortcut={bindingFor(bindings, shortcut)}
               side={vertical ? "right" : "top"}
             >
               <Button
-                aria-label={badge ? `${label}, ${badgeNote(badge)}` : label}
+                aria-label={note ? `${label}, ${note}` : label}
                 aria-current={active ? "page" : undefined}
                 {...(active ? { "data-highlight-active": "" } : {})}
                 onClick={() => onSelect(id)}
-                className={`relative grid size-9 place-items-center rounded-lg transition-colors duration-150 max-md:size-11 ${
+                className={`relative grid place-items-center rounded-lg transition-colors duration-150 ${
+                  vertical ? "size-9 max-md:size-11" : "h-12 min-w-14 content-center gap-0.5 px-1"
+                } ${
                   active
                     ? "text-fg-primary"
                     : "text-fg-secondary hover:bg-surface-hover hover:text-fg-primary"
                 }`}
               >
-                <Icon size={18} strokeWidth={1.75} />
+                <Icon size={vertical ? 18 : 20} strokeWidth={1.75} />
+                {vertical ? null : (
+                  <span aria-hidden className="text-[10.5px] leading-none font-medium">
+                    {label}
+                  </span>
+                )}
                 {badge ? (
                   <span
                     aria-hidden
@@ -132,46 +164,43 @@ export function Rail({
                     {badgeLabel(badge.count)}
                   </span>
                 ) : null}
-                {id === "settings" && waiting ? (
-                  <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-attention" />
+                {id === "settings" && (waiting || (!vertical && low.length > 0)) ? (
+                  <span
+                    className={`absolute size-1.5 rounded-full bg-attention ${vertical ? "top-1.5 right-1.5" : "top-1.5 right-3"}`}
+                  />
                 ) : null}
               </Button>
             </Tooltip>
           );
         })}
       </nav>
-      <UsageRings ready={ready} vertical={vertical} onOpen={onOpenLimits} />
+      {vertical ? (
+        <UsageRings rings={rings} working={workingProviders(threads)} onOpen={onOpenLimits} />
+      ) : null}
     </div>
   );
 }
 
 function UsageRings({
-  ready,
-  vertical,
+  rings,
+  working,
   onOpen,
 }: {
-  ready: ReadonlySet<ProviderId>;
-  vertical: boolean;
+  rings: ReadonlyArray<UsageRing>;
+  working: ReadonlySet<ProviderId>;
   onOpen: () => void;
 }) {
   const now = useMinute();
-  const snapshot = AsyncResult.getOrElse(useAtomValue(usageAtom), (): UsageSnapshot | undefined => undefined);
-  const rings = usageRings(snapshot?.usage ?? [], ready);
+  const { shown, folded } = splitRings(rings, working);
   if (rings.length === 0) return null;
+  const quiet = folded.reduce<UsageRing | undefined>(
+    (tight, ring) => (tight === undefined || ring.left < tight.left ? ring : tight),
+    undefined,
+  );
   return (
-    <div
-      aria-label="Usage limits"
-      className={
-        vertical ? "mt-auto flex flex-col items-center gap-1.5" : "flex items-center justify-center gap-2"
-      }
-    >
-      {rings.map((ring) => (
-        <Tooltip
-          key={ring.provider}
-          side={vertical ? "right" : "top"}
-          delay={0}
-          label={<RingTip ring={ring} now={now} />}
-        >
+    <div aria-label="Usage limits" className="mt-auto flex flex-col items-center gap-1.5">
+      {shown.map((ring) => (
+        <Tooltip key={ring.provider} side="right" delay={0} label={<RingTip ring={ring} now={now} />}>
           <Button
             aria-label={`${harnessName[ring.provider]}: ${Math.round(ring.left)}% left`}
             onClick={onOpen}
@@ -181,7 +210,38 @@ function UsageRings({
           </Button>
         </Tooltip>
       ))}
+      {quiet === undefined ? null : (
+        <Tooltip side="right" delay={0} label={<FoldedTip rings={folded} />}>
+          <Button
+            aria-label={`Usage limits: ${folded.map((ring) => `${harnessName[ring.provider]} ${Math.round(ring.left)}% left`).join(", ")}`}
+            onClick={onOpen}
+            className="group grid size-9 place-items-center rounded-lg transition-colors duration-150 hover:bg-surface-hover max-md:size-11"
+          >
+            <Ring ring={quiet} mark={<Gauge size={14} strokeWidth={1.75} />} />
+          </Button>
+        </Tooltip>
+      )}
     </div>
+  );
+}
+
+/** The limits folded into one meter: each harness and what's left of its tightest limit. */
+function FoldedTip({ rings }: { rings: ReadonlyArray<UsageRing> }) {
+  return (
+    <span className="flex min-w-0 flex-col gap-1 py-0.5">
+      <span className="font-medium">Usage limits</span>
+      {rings.map((ring) => (
+        <span key={ring.provider} className="flex justify-between gap-4 tabular-nums">
+          <span className="flex items-center gap-1.5 text-fg-secondary">
+            <ProviderLogo provider={ring.provider} size={12} />
+            {harnessName[ring.provider]}
+          </span>
+          <span className="whitespace-nowrap">
+            {Math.round(ring.left)}% <span className="text-fg-tertiary">{ring.label}</span>
+          </span>
+        </span>
+      ))}
+    </span>
   );
 }
 
@@ -205,7 +265,7 @@ const arcTone = (left: number) =>
  * The harness's mark inside one arc, its tightest limit, emptying clockwise from the top as that limit
  * runs down over a faint track of the whole; the tooltip lists the rest.
  */
-function Ring({ ring }: { ring: UsageRing }) {
+function Ring({ ring, mark }: { ring: UsageRing; mark?: ReactNode }) {
   return (
     <span className="relative grid size-[30px] place-items-center">
       <svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} className="absolute inset-0 -rotate-90">
@@ -229,11 +289,17 @@ function Ring({ ring }: { ring: UsageRing }) {
           className={`${arcTone(ring.left).stroke} transition-[stroke-dashoffset,stroke] duration-700 ease-out-soft`}
         />
       </svg>
-      <ProviderLogo
-        provider={ring.provider}
-        size={14}
-        className="text-fg-secondary transition-colors duration-150 group-hover:text-fg-primary"
-      />
+      {mark === undefined ? (
+        <ProviderLogo
+          provider={ring.provider}
+          size={14}
+          className="text-fg-secondary transition-colors duration-150 group-hover:text-fg-primary"
+        />
+      ) : (
+        <span className="text-fg-tertiary transition-colors duration-150 group-hover:text-fg-primary">
+          {mark}
+        </span>
+      )}
     </span>
   );
 }

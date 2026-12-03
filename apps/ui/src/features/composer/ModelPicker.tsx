@@ -2,11 +2,15 @@ import { Combobox } from "@base-ui/react/combobox";
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 import { type ModelInfo, type ModelSpeed, type ProviderId, type Team } from "@cerium/protocol";
-import { useAtom } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
 import { Check, ChevronDown, GitFork, Search, Star, Zap } from "lucide-react";
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 
+import { usageRings, type UsageRing } from "../../app/railModel.ts";
+import { usageAtom } from "../../backend/usage.ts";
 import { ProviderLogo } from "../../components/ProviderLogo.tsx";
+import { useMinute } from "../../lib/useMinute.ts";
 import { ContextBar, contextLabel, ContextRing } from "../agents/ContextMeter.tsx";
 import type { AgentContext } from "../agents/model.ts";
 import { ScrollArea } from "../../components/ui/ScrollArea.tsx";
@@ -15,6 +19,7 @@ import { Tooltip } from "../../components/ui/Tooltip.tsx";
 import { keyLabel, primaryHeld } from "../../lib/keys.ts";
 import { useShortcut } from "../../lib/shortcuts.ts";
 import { settingsGlyphs } from "../settings/glyphs.tsx";
+import { leftLabel, resetLabel } from "../settings/usageModel.ts";
 import { roleTag, TeamBreakdown, TeamLogos } from "../teams/TeamParts.tsx";
 import { roleModelLabel } from "../teams/teams.ts";
 import { providerName } from "../threads/model.ts";
@@ -127,6 +132,11 @@ function useBrowse(
   const [query, setQuery] = useState("");
   const [favorites, setFavorites] = useAtom(favoriteModelsAtom);
   const visibleProviders = providers.filter((provider) => available.has(provider));
+  const usage = AsyncResult.getOrElse(useAtomValue(usageAtom), () => undefined)?.usage ?? [];
+  /** Each subscribed harness's tightest limit, which its models' rows draw on. */
+  const limits = new Map(
+    usageRings(usage, new Set(visibleProviders)).map((ring) => [ring.provider, ring] as const),
+  );
   const listed = models.filter((model) => visibleProviders.includes(model.provider));
   const byKey = new Map(listed.map((model) => [modelKey(model), model]));
   const starred = favorites.filter((key) => byKey.has(key));
@@ -199,6 +209,7 @@ function useBrowse(
     /** Whether the rows mix harnesses, so each carries its harness's mark. */
     mixed: railed && (searching || tab === "favorites"),
     teams,
+    limits,
     favorites,
     toggleFavorite: (key: string) => setFavorites(toggleFavorite(favorites, key)),
     /** Back to the default tab, with nothing typed, for the next time it opens. */
@@ -594,6 +605,11 @@ function MenuPopup({
                   className="h-full min-w-0 flex-1 bg-transparent text-body text-fg-primary outline-none placeholder:text-fg-tertiary max-md:text-[15px]"
                 />
               </div>
+              {!browse.searching &&
+              browse.tab !== undefined &&
+              browse.limits.has(browse.tab as ProviderId) ? (
+                <HarnessLimit ring={browse.limits.get(browse.tab as ProviderId)!} />
+              ) : null}
               <ScrollArea
                 className={fixed ? "flex-1" : ""}
                 viewportClassName={`scroll-py-1 ${fixed ? "" : "max-h-[min(17rem,calc(var(--available-height)-4rem))]"}`}
@@ -863,6 +879,33 @@ function TeamRow({ team, browse }: { readonly team: Team; readonly browse: Brows
   );
 }
 
+/** Under this much left, a limit is worth the eye where it's otherwise only in the header. */
+const LOW_LIMIT = 25;
+
+/** The tab's harness's tightest limit, over its models: what's left of it and when it resets. */
+function HarnessLimit({ ring }: { readonly ring: UsageRing }) {
+  const now = useMinute();
+  const meter = ring.meters.find((each) => each.label === ring.label);
+  const low = ring.left < LOW_LIMIT;
+  return (
+    <p className="mx-2.5 mt-1.5 flex min-w-0 items-center gap-2 text-caption text-fg-tertiary tabular-nums max-md:text-[13px]">
+      <span className="h-1 w-10 shrink-0 overflow-hidden rounded-full bg-line-strong">
+        <span
+          className={`block h-full rounded-full ${low ? "bg-attention" : "bg-fg-tertiary"}`}
+          style={{ width: `${Math.max(ring.left, 2)}%` }}
+        />
+      </span>
+      <span className="min-w-0 truncate">
+        {ring.label} ·{" "}
+        <span className={low ? "text-attention-text" : "text-fg-secondary"}>
+          {meter ? leftLabel(meter) : `${Math.round(ring.left)}% left`}
+        </span>
+        {meter?.resetsAt === undefined ? null : <> · {resetLabel(meter.resetsAt, now, meter.resetDayOnly)}</>}
+      </span>
+    </p>
+  );
+}
+
 function ModelRow({
   model,
   browse,
@@ -879,13 +922,14 @@ function ModelRow({
 }) {
   const key = modelKey(model);
   const starred = browse.favorites.includes(key);
+  const limit = browse.limits.get(model.provider);
   return (
     // The star sits beside the row rather than in it: a click on it stars, and doesn't pick.
     <div className="group/row relative">
       <Combobox.Item
         value={key}
         disabled={disabled}
-        className="group/item flex h-8 cursor-default items-center gap-2 rounded-md pr-9 pl-2 text-body text-fg-secondary outline-none select-none data-disabled:opacity-40 data-highlighted:bg-surface-hover data-highlighted:text-fg-primary data-selected:text-fg-primary max-md:h-11 max-md:text-[15px]"
+        className={`group/item flex cursor-default items-center gap-2 rounded-md pr-9 pl-2 text-body text-fg-secondary outline-none select-none data-disabled:opacity-40 data-highlighted:bg-surface-hover data-highlighted:text-fg-primary data-selected:text-fg-primary max-md:text-[15px] ${model.description ? "min-h-8 py-1.5 max-md:min-h-11" : "h-8 max-md:h-11"}`}
       >
         {multiple ? (
           <span className="grid size-3.5 shrink-0 place-items-center rounded-[4px] border border-line-strong text-accent-fg transition-colors group-data-selected/item:border-accent group-data-selected/item:bg-accent">
@@ -895,7 +939,20 @@ function ModelRow({
           </span>
         ) : null}
         {browse.mixed ? <ProviderLogo provider={model.provider} size={13} /> : null}
-        <span className="min-w-0 flex-1 truncate group-data-selected/item:font-medium">{model.label}</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate group-data-selected/item:font-medium">{model.label}</span>
+          {model.description ? (
+            <span className="truncate text-caption text-fg-tertiary max-md:text-[13px]">
+              {model.description}
+            </span>
+          ) : null}
+        </span>
+        {/* Where the rows mix harnesses, one running low says so on its own row. */}
+        {browse.mixed && (limit?.left ?? 100) < LOW_LIMIT ? (
+          <span className="shrink-0 text-caption text-attention-text tabular-nums">
+            {Math.round(limit!.left)}% left
+          </span>
+        ) : null}
         {multiple ? null : (
           <Combobox.ItemIndicator className="shrink-0 text-fg-secondary">
             <Check size={13} strokeWidth={2.25} />

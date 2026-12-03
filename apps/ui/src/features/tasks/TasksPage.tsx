@@ -89,6 +89,9 @@ export function TaskList({
     ...new Set(tasks.flatMap(({ folder }) => (folder === undefined ? [] : [folder]))),
   ].toSorted();
   const { open, done } = splitTasks(tasksInProject(tasks, project));
+  // A task an agent has, by a thread it can still be found in, is under way; the rest wait for one.
+  const underWay = open.filter((task) => task.threadIds?.some((id) => threads.has(id)) === true);
+  const toDo = open.filter((task) => !underWay.includes(task));
 
   const add = (handOff: boolean) => {
     const text = title.trim();
@@ -109,6 +112,7 @@ export function TaskList({
       selected={task.id === selected}
       onSelect={() => onSelect(task.id)}
       onTick={tick}
+      onHandOff={onHandOff}
       threads={threads}
       onOpenThread={onOpenThread}
     />
@@ -180,7 +184,16 @@ export function TaskList({
       </label>
 
       {/* Another project's tasks are another list: they replace these rather than arrive. */}
-      <TaskRows key={String(project)} tasks={open} row={row} className="flex flex-col" />
+      <div key={String(project)} className="flex flex-col">
+        {underWay.length > 0 ? (
+          <>
+            <h2 className={groupClass}>In progress</h2>
+            <TaskRows tasks={underWay} row={row} className="flex flex-col" />
+            {toDo.length > 0 ? <h2 className={`${groupClass} mt-3`}>To do</h2> : null}
+          </>
+        ) : null}
+        <TaskRows tasks={toDo} row={row} className="flex flex-col" />
+      </div>
 
       <Reveal appear={false}>
         {done.length > 0 ? (
@@ -192,6 +205,9 @@ export function TaskList({
     </div>
   );
 }
+
+/** A group's label over its tasks. */
+const groupClass = "px-1.5 pt-1 pb-1 text-caption font-medium text-fg-tertiary max-md:text-[13px]";
 
 /** How long a ticked task stays where it was, ticked, before it moves to its new list. */
 const SETTLE_MS = 380;
@@ -306,6 +322,7 @@ function TaskRow({
   selected,
   onSelect,
   onTick,
+  onHandOff,
   threads,
   onOpenThread,
 }: {
@@ -315,7 +332,10 @@ function TaskRow({
   selected: boolean;
   onSelect: () => void;
   onTick: (id: string, done: boolean) => void;
+  onHandOff: HandOff;
 } & TaskThreadAccess) {
+  // A task no agent has yet offers one on hover.
+  const handable = !done && !task.threadIds?.length;
   return (
     <div
       className={`group/row flex min-h-10 items-center gap-1.5 rounded-lg pl-1.5 transition-colors max-md:min-h-12 ${
@@ -346,6 +366,16 @@ function TaskRow({
         ) : null}
       </Button>
       <TaskThreadLinks task={task} threads={threads} onOpenThread={onOpenThread} />
+      {handable ? (
+        <Button
+          aria-label={`Hand “${task.title}” to an agent`}
+          onClick={() => onHandOff(task)}
+          className="mr-1.5 flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-caption text-fg-tertiary opacity-0 transition-[opacity,color,background-color] duration-150 hover:bg-surface-active hover:text-fg-primary focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:outline-none group-hover/row:opacity-100 pointer-coarse:opacity-100 max-md:h-9"
+        >
+          <ArrowUpRight size={13} strokeWidth={1.75} />
+          <span className="max-md:hidden">Hand to agent</span>
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -505,9 +535,9 @@ export function TaskDetail({
 }
 
 const threadStatus = {
-  running: "Running",
-  awaitingApproval: "Needs approval",
-  idle: "Idle",
+  running: "Working",
+  awaitingApproval: "Needs you",
+  idle: "Finished",
   failed: "Failed",
 } satisfies Record<ThreadSummary["status"], string>;
 
@@ -601,6 +631,7 @@ function TaskThreadLinks({
               >
                 <StatusDot thread={thread} />
                 <span className="min-w-0 truncate">{status}</span>
+                <span className="shrink-0 tabular-nums">· {shortAgo(thread.updatedAt)}</span>
               </Button>
             )}
             {onUnlink === undefined ? null : (

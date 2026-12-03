@@ -63,7 +63,8 @@ import { sentPrompts } from "../features/composer/promptHistory.ts";
 import type { AskSide } from "../features/composer/SideQuestion.tsx";
 import type { Followup } from "../features/composer/followup.ts";
 import { draftProjectFolder, segmentsOf } from "../features/composer/draft.ts";
-import { draftStartAtom } from "../features/composer/drafts.ts";
+import { draftsAtom, draftStartAtom, startedNow, withDraft } from "../features/composer/drafts.ts";
+import { NewThreadStarts } from "../features/composer/NewThreadStarts.tsx";
 import {
   cancelMessage,
   LOCAL_MACHINE,
@@ -294,6 +295,8 @@ export interface ThreadPaneProps {
   readonly available: ReadonlySet<ProviderId>;
   /** The machine can give a new thread a worktree of its own. */
   readonly worktrees: boolean;
+  /** The machine reads GitHub, so a new thread can start from a pull request whose checks fail. */
+  readonly github?: boolean;
   /** Shown in place of the message box (the thread can't take messages here). */
   readonly bar?: ReactNode;
   /** Notices over the conversation. */
@@ -355,6 +358,7 @@ export function ThreadPane({
   projects = [],
   available,
   worktrees,
+  github = false,
   bar,
   notices,
   aboveComposer,
@@ -776,6 +780,29 @@ export function ThreadPane({
                 mode={mode}
                 {...(actions.onSetUp ? { onSetUp: actions.onSetUp } : {})}
                 onSeat={setSeat}
+                boxHeight={composerHeight}
+                starts={
+                  <NewThreadStarts
+                    mode={mode}
+                    folder={newFolder}
+                    github={github}
+                    onPick={(start) => {
+                      registry.set(
+                        draftsAtom,
+                        withDraft(registry.get(draftsAtom), draftKey, (draft) => ({
+                          ...draft,
+                          segments: [{ kind: "text", text: start.text }],
+                          start: {
+                            ...(draft.start ?? startedNow({ mode })),
+                            ...(start.folder === undefined ? {} : { folder: start.folder, noProject: false }),
+                            ...(start.taskId === undefined ? {} : { taskId: start.taskId }),
+                          },
+                        })),
+                      );
+                      input.current?.focus();
+                    }}
+                  />
+                }
               />
             )}
           </div>

@@ -1,5 +1,5 @@
 import { Button } from "../components/ui/Button.tsx";
-import { useEffectEvent, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 
 /**
  * The question a new thread asks, a line at a time: each line is set whole, and the page never rewraps
@@ -19,15 +19,21 @@ const BOX_MIDDLE = 47;
 const SEATED = "(min-width: 48rem)";
 
 /**
- * Where a new thread starts, behind the message box: the question it asks. A machine with no harness
- * ready also says what to do first.
+ * Where a new thread starts, behind the message box: the question it asks, and under the box what it
+ * could start from. A machine with no harness ready also says what to do first.
  */
 export function EmptyThread({
   mode,
   onSetUp,
   onSeat,
+  starts,
+  boxHeight = 0,
 }: {
   mode: "work" | "chat";
+  /** What the thread could start from, set under the message box; on a phone, under the question. */
+  starts?: ReactNode;
+  /** How tall the seated message box is, which the starts sit below. */
+  boxHeight?: number;
   /** No harness can run a thread yet: opens where one is set up. */
   onSetUp?: () => void;
   /**
@@ -76,7 +82,7 @@ export function EmptyThread({
         style={{ "--seat": `${BOX_MIDDLE + SEAT_GAP}px` } as CSSProperties}
         className="relative flex h-full flex-col items-center justify-center px-6 pb-32 md:[justify-content:safe_flex-end] md:pb-[calc(50cqb+var(--seat))]"
       >
-        <div ref={said} className="flex max-w-full flex-col items-center text-center">
+        <div ref={said} className="relative flex max-w-full flex-col items-center text-center">
           {/* A heading over the box rather than a poster behind it: its longest line spans most of a phone
               and about two thirds of the box. Each line comes into focus in turn as the pane opens, lit
               from above as the glass is: full at its top, fading down the letters. Each line carries its
@@ -104,6 +110,14 @@ export function EmptyThread({
                 Set up a harness
               </Button>
             </>
+          ) : null}
+          {starts && !onSetUp ? (
+            <div
+              style={{ "--below": `${SEAT_GAP + boxHeight}px` } as CSSProperties}
+              className="mt-6 flex w-[min(92cqi,42rem)] justify-center md:absolute md:top-full md:left-1/2 md:mt-(--below) md:-translate-x-1/2"
+            >
+              {starts}
+            </div>
           ) : null}
         </div>
       </div>

@@ -22,12 +22,15 @@ import {
 } from "../../components/ui/Menu.tsx";
 import { Tooltip } from "../../components/ui/Tooltip.tsx";
 import { shortAgo } from "../../lib/time.ts";
+import { useMinute } from "../../lib/useMinute.ts";
 import { paneDrag, THREAD_DRAG_TYPE } from "../split/drag.ts";
 import { SelectBox, type SelectMode } from "./BulkBar.tsx";
 import { DeleteThreadDialog } from "./Delete.tsx";
 import { LaterDateDialog, LaterMenuItems } from "./LaterMenu.tsx";
 import { LaterSheet } from "./LaterSheet.tsx";
+import type { CardDigest } from "./digest.ts";
 import { needsYou, type ThreadSummary } from "./model.ts";
+import { tookLabel } from "./runs.ts";
 import { TitleField, useRename, type RenameThread } from "./Rename.tsx";
 import { ProviderStack, ThreadMark } from "./StatusIndicator.tsx";
 import { SwipeableCard, type SwipeAction } from "./SwipeableCard.tsx";
@@ -87,6 +90,10 @@ export interface InboxCardProps {
     readonly onToggle: () => void;
     readonly tally: ReactNode;
   };
+  /** What the second line says of where the thread stands, in place of only its project. */
+  readonly digest?: CardDigest;
+  /** Answers the tool request `digest` asks, from the card. */
+  readonly onAnswer?: (decision: "allow" | "deny") => void;
 }
 
 const asks = { awaitingApproval: "Needs you", failed: "Failed" } as const;
@@ -109,7 +116,10 @@ export function InboxCard({
   group,
   selection,
   swipe,
+  digest,
+  onAnswer,
 }: InboxCardProps) {
+  const now = useMinute();
   const [deleting, setDeleting] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [customLater, setCustomLater] = useState(false);
@@ -198,12 +208,22 @@ export function InboxCard({
         }`}
       >
         <span className="transition-opacity duration-150 md:group-hover/row:opacity-0 md:group-has-[:focus-visible]/row:opacity-0 md:group-has-[[data-popup-open]]/row:opacity-0 pointer-coarse:hidden">
-          {when ?? shortAgo(thread.updatedAt)}
+          {when ??
+            // A thread at work says how long its turn has run, rather than that it changed just now.
+            (digest?.kind === "working" && digest.since !== undefined
+              ? tookLabel(Math.max(0, now - digest.since))
+              : shortAgo(thread.updatedAt, now))}
         </span>
       </span>
       <span className="col-start-2 col-end-4 flex min-w-0 items-center gap-1.5 text-meta text-fg-tertiary max-md:text-[13px]">
         <span className="min-w-0 flex-1 truncate">
-          {status ? (
+          {digest ? (
+            <>
+              <DigestLine digest={digest} />
+              {thread.project ? <> · {thread.project}</> : null}
+              {group ? <> · {group.tally}</> : null}
+            </>
+          ) : status ? (
             <>
               <span
                 className={`font-medium ${status === "failed" ? "text-error-text" : "text-attention-text"}`}
@@ -213,14 +233,18 @@ export function InboxCard({
               {thread.project ? " · " : ""}
             </>
           ) : null}
-          {thread.project}
-          {thread.worktree ? (
+          {digest ? null : (
             <>
-              {" · "}
-              <span className="font-mono text-caption max-md:text-[12px]">{thread.worktree.branch}</span>
+              {thread.project}
+              {thread.worktree ? (
+                <>
+                  {" · "}
+                  <span className="font-mono text-caption max-md:text-[12px]">{thread.worktree.branch}</span>
+                </>
+              ) : null}
+              {group ? <> · {group.tally}</> : null}
             </>
-          ) : null}
-          {group ? <> · {group.tally}</> : null}
+          )}
         </span>
         {pinned ? <Pin size={11} strokeWidth={2} aria-label="Pinned" className="shrink-0" /> : null}
         {thread.machine ? (
@@ -274,7 +298,14 @@ export function InboxCard({
       data-thread={thread.id}
       aria-current={selected ? "page" : undefined}
       aria-expanded={group?.open}
-      aria-label={[status ? asks[status] : undefined, title, thread.project].filter(Boolean).join(", ")}
+      aria-label={[
+        status ? asks[status] : undefined,
+        title,
+        thread.project,
+        digest ? digestText(digest) : undefined,
+      ]
+        .filter(Boolean)
+        .join(", ")}
       // Dragged onto the conversation, it opens beside it, or in its place.
       draggable={group === undefined}
       onDragStart={(event) => {
@@ -310,6 +341,24 @@ export function InboxCard({
       >
         <div className="group/row relative">
           {menuItems === undefined ? button : <ContextMenuArea menu={menuItems}>{button}</ContextMenuArea>}
+          {digest?.kind === "asks" && digest.permission && onAnswer ? (
+            <div className="flex gap-1.5 pr-2 pb-2 pl-[38px] max-md:pl-[42px]">
+              <Button
+                aria-label={`Allow: ${digest.text}`}
+                onClick={() => onAnswer("allow")}
+                className="h-6 rounded-md bg-accent px-2.5 text-meta font-medium text-accent-fg transition-opacity hover:opacity-90 max-md:h-9 max-md:px-3.5 max-md:text-[14px]"
+              >
+                Allow
+              </Button>
+              <Button
+                aria-label={`Deny: ${digest.text}`}
+                onClick={() => onAnswer("deny")}
+                className="h-6 rounded-md border border-line-subtle px-2.5 text-meta text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-primary max-md:h-9 max-md:px-3.5 max-md:text-[14px]"
+              >
+                Deny
+              </Button>
+            </div>
+          ) : null}
           {selection ? (
             <SelectBox
               visible={selection.active}
@@ -363,4 +412,74 @@ export function InboxCard({
       ) : null}
     </>
   );
+}
+
+const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
+
+/** The digest in words, for the card's accessible name. */
+const digestText = (digest: CardDigest): string => {
+  switch (digest.kind) {
+    case "asks":
+      return `Needs you: ${digest.text}`;
+    case "failed":
+      return `Failed: ${digest.text}`;
+    case "working":
+      return digest.step ?? "Working";
+    case "finished":
+      return [
+        digest.files > 0
+          ? `${digest.added} added, ${digest.removed} removed in ${plural(digest.files, "file")}`
+          : undefined,
+        digest.findings === undefined ? undefined : plural(digest.findings, "finding"),
+        digest.ci === undefined ? undefined : `CI ${digest.ci}`,
+      ]
+        .filter(Boolean)
+        .join(", ");
+  }
+};
+
+const ciText = { running: "CI running", passed: "CI passed", failed: "CI failed" } as const;
+
+/** The second line's lead: the request, the step and its clock, or the outcome. */
+function DigestLine({ digest }: { digest: CardDigest }) {
+  switch (digest.kind) {
+    case "asks":
+      return <span className="text-attention-text">{digest.text}</span>;
+    case "failed":
+      return (
+        <>
+          <span className="font-medium text-error-text">Failed</span> · {digest.text}
+        </>
+      );
+    case "working":
+      return <span className="text-running-text">{digest.step ?? "Working"}</span>;
+    case "finished": {
+      const parts: Array<ReactNode> = [];
+      if (digest.files > 0)
+        parts.push(
+          <span key="lines" className="tabular-nums">
+            <span className="text-success-text">+{digest.added}</span>{" "}
+            <span className="text-error-text">−{digest.removed}</span> · {plural(digest.files, "file")}
+          </span>,
+        );
+      if (digest.findings !== undefined)
+        parts.push(
+          <span key="findings" className={digest.findings > 0 ? "text-attention-text" : ""}>
+            {digest.findings === 0 ? "Review clean" : plural(digest.findings, "finding")}
+          </span>,
+        );
+      if (digest.ci !== undefined)
+        parts.push(
+          <span
+            key="ci"
+            className={
+              digest.ci === "failed" ? "text-error-text" : digest.ci === "passed" ? "text-success-text" : ""
+            }
+          >
+            {ciText[digest.ci]}
+          </span>,
+        );
+      return parts.flatMap((part, index) => (index === 0 ? [part] : [" · ", part]));
+    }
+  }
 }

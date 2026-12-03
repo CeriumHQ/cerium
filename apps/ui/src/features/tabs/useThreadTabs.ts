@@ -247,6 +247,16 @@ export function useThreadTabs({
     },
     /** Opens a new thread or chat: in an empty tab of that mode if one exists, else in a tab of its own. */
     newTab,
+    /**
+     * The blank tab on screen, if it's for the other mode, becomes one of `targetMode` in its place: the
+     * list switched to chats, say, so the new thread's page asks what a chat does.
+     */
+    matchMode: (targetMode: AppMode) => {
+      if (!isEmpty(active) || draftModeOf(active) === targetMode) return;
+      const key = newDraftKey(targetMode);
+      update((current) => renameTab(current, active, key));
+      onFresh(key, false);
+    },
     // The shortcuts.
     closeActive: () => close([active]),
     reopen,
