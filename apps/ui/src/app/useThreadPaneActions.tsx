@@ -10,7 +10,6 @@ import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { useContext, useState } from "react";
 
 import {
-  compactAgent,
   stopBackgroundTask,
   askSideQuestion,
   suggestFollowup,
@@ -28,7 +27,6 @@ import {
   withdrawMessage,
   answerQuestion,
   sendMessage,
-  setThreadOnLimit,
   stopAgent,
   stopThread,
   switchModel,
@@ -45,7 +43,7 @@ import { STOP_THREAD_VERSION, stopAllScope } from "../features/agents/model.ts";
 import { StopAllDialog } from "../features/agents/StopAllDialog.tsx";
 import type { OutgoingMessage, ThreadSetup } from "../features/composer/Composer.tsx";
 import { draftModeOf, draftsAtom } from "../features/composer/drafts.ts";
-import { HANDOFF_VERSION, LIMIT_POLICY_VERSION } from "../features/composer/models.ts";
+import { HANDOFF_VERSION } from "../features/composer/models.ts";
 import { linkTaskThreads, tasksAtom } from "../features/tasks/tasks.ts";
 import { SCRIPT_BOOT_VERSION } from "../features/terminal/model.ts";
 import { autocompleteAtom } from "../features/settings/preferences.ts";
@@ -141,9 +139,7 @@ export function useThreadPaneActions({
   const restore = useAtomSet(restoreBefore, { mode: "promise" });
   const revertTurn = useAtomSet(revertTurnFiles, { mode: "promise" });
   const switchLead = useAtomSet(switchModel, { mode: "promise" });
-  const compactLead = useAtomSet(compactAgent, { mode: "promise" });
   const stopBackground = useAtomSet(stopBackgroundTask, { mode: "promise" });
-  const setOnLimit = useAtomSet(setThreadOnLimit, { mode: "promise" });
   const askSide = useAtomSet(askSideQuestion, { mode: "promise" });
   const suggest = useAtomSet(suggestFollowup, { mode: "promise" });
   const autocomplete = useAtomValue(autocompleteAtom);
@@ -332,18 +328,9 @@ export function useThreadPaneActions({
         ? (agentId, messageId) => withdraw({ payload: { agentId, messageId } })
         : undefined,
     switchLead: (agentId, choice) => switchLead({ payload: { agentId, ...choice } }),
-    compact: (agentId) => compactLead({ payload: { agentId } }),
     stopBackground:
       drivenDevice === undefined || (drivenDevice.rpcVersion ?? 0) >= STOP_BACKGROUND_VERSION
         ? (agentId, taskId) => stopBackground({ payload: { agentId, taskId } })
-        : undefined,
-    setOnLimit:
-      drivenDevice === undefined || (drivenDevice.rpcVersion ?? 0) >= LIMIT_POLICY_VERSION
-        ? (threadId, policy) =>
-            setOnLimit({ payload: { threadId, policy } }).then((thread) => {
-              refreshThreads();
-              return thread;
-            })
         : undefined,
     askSide:
       drivenDevice === undefined || (drivenDevice.rpcVersion ?? 0) >= SIDE_QUESTION_VERSION

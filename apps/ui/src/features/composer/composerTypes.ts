@@ -13,7 +13,6 @@ import type { DrivenMachine } from "../../backend/machine.ts";
 import type { AgentContext } from "../agents/model.ts";
 import type { Followup } from "./followup.ts";
 import type { HandoffChoice, ModelSwitch } from "./models.ts";
-import type { LimitChoice } from "./Pickers.tsx";
 import type { AskSide } from "./SideQuestion.tsx";
 
 // What the message box sends, what it sends to, and what the window asks of it (Composer.tsx).
@@ -78,10 +77,6 @@ export type ComposerTarget =
       readonly onSwitch?: (choice: ModelSwitch) => Promise<boolean>;
       /** The lead's context as its harness last measured it; absent where it reports none. */
       readonly context?: AgentContext | undefined;
-      /** Asks the lead's harness to compact its conversation, offered where the harness can. */
-      readonly onCompact?: () => void;
-      /** What the thread does when its harness's usage runs out, and sets it; absent where it can't be set. */
-      readonly onLimit?: LimitChoice;
       /**
        * Answers a quick question about the thread from its conversation, without adding it to the
        * thread (`/btw`). Absent where the machine can't.

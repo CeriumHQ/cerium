@@ -694,8 +694,12 @@ function CompactFrame({
           [
             "settings",
             <div key="settings" className="flex h-full flex-col">
-              <CompactBar back={{ label: listLabel, onBack: settings.onClose }} title="Settings" />
+              {/* Settings is one of the tabs, so its first page keeps them and has no way back. */}
+              <CompactBar title="Settings" />
               <div className={`${notchSides} min-h-0 flex-1 overflow-y-auto`}>{settings.nav}</div>
+              <div className={`${notchSides} pb-[max(env(safe-area-inset-bottom),6px)]`}>
+                {rail("horizontal")}
+              </div>
             </div>,
           ],
           [

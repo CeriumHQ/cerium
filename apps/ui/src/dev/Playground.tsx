@@ -14,12 +14,14 @@ import { agentsFixture, diagrams, explanation, leadFixture, transcriptFixture } 
 import { paneClass } from "../components/ui/Pane.tsx";
 import { ThreadTeamContext } from "../features/teams/teams.ts";
 import { teamAgentsFixture, teamEvents, teamFixture, teamLeadFixture } from "./teamFixture.ts";
+import { InboxFixture } from "./inboxFixture.tsx";
 
 // The transcript on its own, drawn from the fixture, for building and screenshotting its components
 // without running an agent: `?playground` in the dev server. `&working` approves the waiting push and
 // leaves it running; `&diagrams` swaps the explaining reply for one with a diagram and math; `&stream` replays the explaining reply as it would stream in, and `&at=<n>`
 // holds it at its nth character.
 // &agents shows the agents panel with the fixture's team.
+// &inbox shows the inbox's cards in every state, with what each says of its thread.
 // &team shows a role-based team at work: its transcript, message box and agents panel.
 // &history=5000 starts with a long settled log; &grow=300 appends completed turns to it.
 // &paged=40 serves earlier synthetic turns in pages as you scroll up (&delay=<ms>, &fail=1).
@@ -93,6 +95,7 @@ export function Playground() {
   useTheme("system");
   const search = new URLSearchParams(location.search);
   if (search.has("agents")) return <AgentsFixture />;
+  if (search.has("inbox")) return <InboxFixture />;
   if (search.has("team")) return <TeamFixture />;
   if (search.has("turn-start")) return <TurnStartFixture wait={search.has("fast") ? 100 : 950} />;
   if (search.has("turn-end")) {

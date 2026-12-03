@@ -3,7 +3,7 @@ import { Menu } from "@base-ui/react/menu";
 import { Switch } from "@base-ui/react/switch";
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
-import type { AccessMode, HarnessLimit, LimitPolicy, ModelSpeed, ReasoningEffort } from "@cerium/protocol";
+import type { AccessMode, HarnessLimit, ModelSpeed, ReasoningEffort } from "@cerium/protocol";
 import {
   Eye,
   FilePen,
@@ -17,9 +17,14 @@ import {
 } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 
-import { menuPopupClass, MenuRadioGroup, MenuRadioItem } from "../../components/ui/Menu.tsx";
+import {
+  menuPopupClass,
+  MenuRadioGroup,
+  MenuRadioItem,
+  PhoneScrim,
+  phoneSheetPositioner,
+} from "../../components/ui/Menu.tsx";
 import { Tooltip } from "../../components/ui/Tooltip.tsx";
-import { limitLabel, limitPolicies } from "../settings/limitPolicy.ts";
 import { accessOptions, effortHint, effortLabel, speedHint, speedLabel } from "./models.ts";
 
 // The message box's own controls beside the model menu (ModelPicker.tsx): the effort, speed and
@@ -295,54 +300,6 @@ export function SeveralSwitch({
   );
 }
 
-/** What the model menu offers for a thread's limit: what it does when its harness's usage runs out. */
-export interface LimitChoice {
-  readonly value: LimitPolicy;
-  /** The thread follows the setting for all threads, rather than a choice of its own. */
-  readonly inherited: boolean;
-  readonly onPick: (policy: LimitPolicy) => void;
-}
-
-/**
- * The model menu's last row: what the thread does when its harness's usage limit runs out. Quiet,
- * since it's seldom changed; it names the setting while the thread follows it.
- */
-export function LimitRow({ choice }: { readonly choice: LimitChoice }) {
-  return (
-    <div className="flex shrink-0 items-center gap-3 border-t border-line-subtle px-2.5 py-2">
-      <span className="flex min-w-0 flex-1 flex-col px-0.5 text-caption">
-        <span className="truncate text-fg-tertiary">When usage runs out</span>
-        <span className="truncate text-fg-secondary">
-          {choice.inherited
-            ? "Following Settings"
-            : limitPolicies.find((each) => each.value === choice.value)?.short}
-        </span>
-      </span>
-      <ToggleGroup
-        value={[choice.value]}
-        onValueChange={(value) => {
-          const next = value[0] as LimitPolicy | undefined;
-          if (next !== undefined) choice.onPick(next);
-        }}
-        aria-label="When usage runs out"
-        className="flex shrink-0 gap-0.5 rounded-lg bg-surface-sunken p-0.5"
-      >
-        {limitPolicies.map((policy) => (
-          <Toggle
-            key={policy.value}
-            value={policy.value}
-            aria-label={limitLabel[policy.value]}
-            onMouseDown={keepFocus}
-            className="flex h-7 items-center justify-center rounded-[7px] px-2.5 text-meta whitespace-nowrap text-fg-tertiary transition-colors select-none hover:text-fg-primary focus-visible:outline-2 focus-visible:outline-focus-ring data-pressed:bg-surface-overlay data-pressed:font-medium data-pressed:text-fg-primary data-pressed:shadow-[0_0_0_1px_var(--line-strong)] max-md:h-9"
-          >
-            {policy.label}
-          </Toggle>
-        ))}
-      </ToggleGroup>
-    </div>
-  );
-}
-
 /**
  * What the agents may do unasked, behind a button that shows the mode picked; one other than Auto
  * stands out on it, so a choice that differs from the safe default is never out of sight.
@@ -380,7 +337,13 @@ export function AccessMenu({
         </Menu.Trigger>
       </Tooltip>
       <Menu.Portal>
-        <Menu.Positioner side="top" align="end" sideOffset={6} className="z-50 outline-none">
+        <PhoneScrim />
+        <Menu.Positioner
+          side="top"
+          align="end"
+          sideOffset={6}
+          className={`z-50 outline-none ${phoneSheetPositioner}`}
+        >
           <Menu.Popup className={`${menuPopupClass} w-44 max-w-(--available-width) max-md:w-52`}>
             <MenuRadioGroup value={value} onValueChange={(next: AccessMode) => onPick(next)}>
               {accessOptions.map((option) => {

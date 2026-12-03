@@ -33,14 +33,14 @@ describe("opensOnLaunch", () => {
 });
 
 describe("stepsFor", () => {
-  it("says hello and offers the glass, and asks for a harness only when one is needed", () => {
-    expect(stepsFor(false)).toEqual(["hello", "glass"]);
-    expect(stepsFor(true)).toEqual(["hello", "glass", "connect"]);
+  it("says hello, offers the glass and ends on a project, asking for a harness only when one is needed", () => {
+    expect(stepsFor(false)).toEqual(["hello", "glass", "project"]);
+    expect(stepsFor(true)).toEqual(["hello", "glass", "connect", "project"]);
   });
 
-  it("offers to bring sessions in last, only when there are some", () => {
-    expect(stepsFor(false, true)).toEqual(["hello", "glass", "import"]);
-    expect(stepsFor(true, true)).toEqual(["hello", "glass", "connect", "import"]);
+  it("offers to bring sessions in before the project, only when there are some", () => {
+    expect(stepsFor(false, true)).toEqual(["hello", "glass", "import", "project"]);
+    expect(stepsFor(true, true)).toEqual(["hello", "glass", "connect", "import", "project"]);
   });
 });
 

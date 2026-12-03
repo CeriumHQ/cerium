@@ -19,6 +19,15 @@ export const usdPrecise = (value: number): string =>
 export const plainExcerpt = (markdown: string): string =>
   markdown
     .replace(/^```.*$/gm, "")
+    // A table keeps its rows' cells, without its header, rule or pipes.
+    .replace(/^.*\|.*\n\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/gm, "")
+    .replace(/^\s*\|(.*)\|\s*$/gm, (_, cells: string) =>
+      cells
+        .split("|")
+        .map((cell) => cell.trim())
+        .filter(Boolean)
+        .join(" · "),
+    )
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/`([^`]*)`/g, "$1")
     .replace(/(\*\*|__)(.+?)\1/g, "$2")

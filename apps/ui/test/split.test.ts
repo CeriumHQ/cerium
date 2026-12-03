@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import {
+  besideConversation,
   canSplit,
   closePane,
   closeKeys,
@@ -252,5 +253,23 @@ describe("dropping and room", () => {
     const min = { width: 300, height: 200 };
     expect(canSplit({ width: 640, height: 300 }, "right", min)).toBe(true);
     expect(canSplit({ width: 640, height: 300 }, "bottom", min)).toBe(false);
+  });
+});
+
+describe("besideConversation", () => {
+  const isFile = (key: string) => key.startsWith("file:");
+
+  it("opens a file to the right of the conversation, focused, when there's room", () => {
+    const next = besideConversation(singlePane("p1", "thread"), "p1", "file:a", "p2", isFile, true);
+    expect(next && shape(next.root)).toEqual({ row: ["thread", "file:a"], sizes: [50, 50] });
+    expect(next?.focused).toBe("p2");
+  });
+
+  it("shows the next file in place of the one beside it, and leaves another thread alone", () => {
+    const split = splitPane(singlePane("p1", "thread"), "p1", "right", "file:a", "p2");
+    const next = besideConversation(split, "p1", "file:b", "p3", isFile, false);
+    expect(next && shape(next.root)).toEqual({ row: ["thread", "file:b"], sizes: [50, 50] });
+    const threads = splitPane(singlePane("p1", "thread"), "p1", "right", "other", "p2");
+    expect(besideConversation(threads, "p1", "file:b", "p3", isFile, false)).toBeUndefined();
   });
 });

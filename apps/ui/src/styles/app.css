@@ -816,3 +816,110 @@ html:active-view-transition-type(launch)::view-transition-new(root) {
     outline-offset: 2px;
   }
 }
+
+/*
+ * On a phone, a menu or picker rises from the bottom of the screen as a sheet, over a scrim, rather
+ * than hanging off its trigger: within a thumb's reach, a full row wide, and never clipped by the
+ * screen's edge. It sits on the part of the page that shows (web/viewport.ts), so it stays above the
+ * keyboard. Unlayered, so it wins over the popup's own utilities; the positioner's place is an inline
+ * style, so that takes `!important`.
+ */
+@media (width < 48rem) {
+  .phone-sheet-positioner {
+    position: fixed !important;
+    inset: auto 0 auto 0 !important;
+    top: calc(var(--app-top, 0px) + var(--app-height, 100dvh)) !important;
+    transform: translateY(-100%) !important;
+    display: flex;
+    justify-content: center;
+    z-index: 50;
+  }
+
+  .phone-sheet-popup {
+    width: 100%;
+    max-width: 32rem;
+    min-width: 0;
+    max-height: calc(var(--app-height, 100dvh) * 0.85);
+    border-radius: 20px 20px 0 0;
+    border-width: 1px 0 0;
+    border-color: var(--line-strong);
+    padding: 0.5rem max(env(safe-area-inset-right), 0.5rem) max(env(safe-area-inset-bottom), 0.5rem)
+      max(env(safe-area-inset-left), 0.5rem);
+    transform-origin: bottom center;
+    scale: none;
+    opacity: 1;
+    transition-property: translate;
+    transition-duration: 280ms;
+    transition-timing-function: var(--ease-out-soft);
+  }
+
+  .phone-sheet-popup[data-starting-style],
+  .phone-sheet-popup[data-ending-style] {
+    translate: 0 100%;
+    scale: none;
+    opacity: 1;
+  }
+
+  .phone-sheet-popup[data-ending-style] {
+    transition-duration: 180ms;
+    transition-timing-function: var(--ease-in-soft);
+  }
+
+  /* A menu's rows read as a sheet's: a thumb tall, with icons to match. */
+  .phone-sheet-popup [role^="menuitem"] {
+    min-height: 3rem;
+    border-radius: 0.75rem;
+    padding-left: 0.75rem;
+    gap: 0.75rem;
+    font-size: 16px;
+  }
+
+  /* A list's options keep their own layout, such as a model's star, and only grow to a thumb's height. */
+  .phone-sheet-popup [role="option"] {
+    min-height: 3rem;
+    border-radius: 0.75rem;
+  }
+
+  .phone-sheet-popup [role^="menuitem"] > svg:first-child {
+    width: 18px;
+    height: 18px;
+  }
+
+  .phone-sheet-popup [role="separator"] {
+    margin-inline: 0.75rem;
+  }
+
+  .phone-sheet-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: var(--scrim);
+    transition: opacity 200ms var(--ease-out-soft);
+  }
+
+  .phone-sheet-scrim[data-starting-style],
+  .phone-sheet-scrim[data-ending-style] {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .phone-sheet-popup[data-starting-style],
+    .phone-sheet-popup[data-ending-style] {
+      translate: none;
+      opacity: 0;
+    }
+  }
+}
+
+@media (width >= 48rem) {
+  .phone-sheet-scrim {
+    display: none;
+  }
+}
+
+/* A sheet that lays out its own edges, such as the model picker's: only the home indicator's room. */
+@media (width < 48rem) {
+  .phone-sheet-popup.phone-sheet-flush {
+    padding: 0 0 env(safe-area-inset-bottom);
+  }
+}

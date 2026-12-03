@@ -10,7 +10,7 @@ import { accountAtom } from "../../backend/atoms.ts";
 import { connectionAtom } from "../../backend/client.ts";
 import { machineAtom, type DrivenMachine } from "../../backend/machine.ts";
 import { WEB } from "../../backend/target.ts";
-import { menuPopupClass } from "../../components/ui/Menu.tsx";
+import { menuPopupClass, PhoneScrim, phoneSheetPositioner } from "../../components/ui/Menu.tsx";
 import { Tooltip } from "../../components/ui/Tooltip.tsx";
 import { DeviceIcon } from "../account/DeviceIcon.tsx";
 import { machinePlatform, thisDevice, whyUnreachable } from "../account/model.ts";
@@ -110,7 +110,13 @@ export function DevicePicker({
         </Menu.Trigger>
       </Tooltip>
       <Menu.Portal>
-        <Menu.Positioner side="top" align="start" sideOffset={6} className="z-50 outline-none">
+        <PhoneScrim />
+        <Menu.Positioner
+          side="top"
+          align="start"
+          sideOffset={6}
+          className={`z-50 outline-none ${phoneSheetPositioner}`}
+        >
           <Menu.Popup
             {...(returnFocus ? { finalFocus: returnFocus } : {})}
             className={`${menuPopupClass} w-64`}

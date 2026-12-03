@@ -2,12 +2,17 @@ import { Combobox } from "@base-ui/react/combobox";
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 import { type ModelInfo, type ModelSpeed, type ProviderId, type Team } from "@cerium/protocol";
-import { useAtom } from "@effect/atom-react";
+import { useAtom, useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
 import { Check, ChevronDown, GitFork, Search, Star, Zap } from "lucide-react";
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
 
+import { useCompact } from "../../app/compact.ts";
+import { usageRings, type UsageRing } from "../../app/railModel.ts";
+import { usageAtom } from "../../backend/usage.ts";
 import { ProviderLogo } from "../../components/ProviderLogo.tsx";
-import { ContextBar, contextLabel, ContextRing } from "../agents/ContextMeter.tsx";
+import { useMinute } from "../../lib/useMinute.ts";
+import { contextLabel, ContextRing } from "../agents/ContextMeter.tsx";
 import type { AgentContext } from "../agents/model.ts";
 import { ScrollArea } from "../../components/ui/ScrollArea.tsx";
 import { triggerClass } from "../../components/ui/Select.tsx";
@@ -15,6 +20,7 @@ import { Tooltip } from "../../components/ui/Tooltip.tsx";
 import { keyLabel, primaryHeld } from "../../lib/keys.ts";
 import { useShortcut } from "../../lib/shortcuts.ts";
 import { settingsGlyphs } from "../settings/glyphs.tsx";
+import { leftLabel, resetLabel } from "../settings/usageModel.ts";
 import { roleTag, TeamBreakdown, TeamLogos } from "../teams/TeamParts.tsx";
 import { roleModelLabel } from "../teams/teams.ts";
 import { providerName } from "../threads/model.ts";
@@ -27,13 +33,11 @@ import {
   offersChoice,
   offersSpeed,
   SeveralSwitch,
-  LimitRow,
   SpeedMark,
   SpeedSwitch,
   type EffortChoice,
   type EffortPick,
   type SeveralChoice,
-  type LimitChoice,
   type SpeedChoice,
 } from "./Pickers.tsx";
 
@@ -105,8 +109,6 @@ interface MenuProps {
   readonly speedShown?: ModelSpeed | undefined;
   /** Several models at once, switched on and off at the menu's foot; absent where it can't be. */
   readonly several?: SeveralChoice | undefined;
-  /** What an open thread does when its harness's usage runs out; the menu's last row. */
-  readonly limit?: LimitChoice | undefined;
   /** An Automatic choice pinned at the menu's foot, for settings that let Cerium pick a model. */
   readonly automatic?: AutomaticChoice | undefined;
   /** The user's teams, on a tab of their own; absent where a team can't be picked. */
@@ -127,6 +129,11 @@ function useBrowse(
   const [query, setQuery] = useState("");
   const [favorites, setFavorites] = useAtom(favoriteModelsAtom);
   const visibleProviders = providers.filter((provider) => available.has(provider));
+  const usage = AsyncResult.getOrElse(useAtomValue(usageAtom), () => undefined)?.usage ?? [];
+  /** Each subscribed harness's tightest limit, which its models' rows draw on. */
+  const limits = new Map(
+    usageRings(usage, new Set(visibleProviders)).map((ring) => [ring.provider, ring] as const),
+  );
   const listed = models.filter((model) => visibleProviders.includes(model.provider));
   const byKey = new Map(listed.map((model) => [modelKey(model), model]));
   const starred = favorites.filter((key) => byKey.has(key));
@@ -199,6 +206,7 @@ function useBrowse(
     /** Whether the rows mix harnesses, so each carries its harness's mark. */
     mixed: railed && (searching || tab === "favorites"),
     teams,
+    limits,
     favorites,
     toggleFavorite: (key: string) => setFavorites(toggleFavorite(favorites, key)),
     /** Back to the default tab, with nothing typed, for the next time it opens. */
@@ -221,7 +229,6 @@ export function ModelPicker({
   onPick,
   leaves,
   context,
-  onCompact,
   variant = "chip",
   ariaLabel,
   placeholder = "Finding models…",
@@ -234,8 +241,6 @@ export function ModelPicker({
   readonly leaves?: (model: ModelInfo) => boolean;
   /** An open thread's lead's context, as its harness last measured it. */
   readonly context?: AgentContext | undefined;
-  /** Asks the lead's harness to compact its conversation; absent where it can't now. */
-  readonly onCompact?: (() => void) | undefined;
   /** `chip` is the composer's pill; `select` matches settings dropdown triggers. */
   readonly variant?: "chip" | "select" | undefined;
   readonly ariaLabel?: string | undefined;
@@ -374,26 +379,6 @@ export function ModelPicker({
           pick(key);
           browse.setOpen(false);
         }}
-        count={
-          context || onCompact ? (
-            <>
-              {context ? <ContextBar context={context} /> : null}
-              {onCompact ? (
-                <button
-                  type="button"
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    browse.setOpen(false);
-                    onCompact();
-                  }}
-                  className="-my-0.5 ml-auto shrink-0 rounded-md px-1.5 py-0.5 text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-primary"
-                >
-                  Compact
-                </button>
-              ) : null}
-            </>
-          ) : undefined
-        }
       />
     </Combobox.Root>
   );
@@ -490,7 +475,6 @@ function MenuPopup({
   onUseWorktrees,
   effort,
   speed,
-  limit,
   automatic,
   side = "top",
   align = "start",
@@ -501,7 +485,6 @@ function MenuPopup({
   chosen,
   several,
   onShortcut,
-  count,
   picked,
 }: MenuProps & {
   readonly browse: Browse;
@@ -513,8 +496,6 @@ function MenuPopup({
   readonly chosen?: ReadonlyArray<string>;
   /** Picks, or in multi agent flips, the row a Ctrl digit names. */
   readonly onShortcut: (key: string) => void;
-  /** An open thread's context and compacting, at the menu's foot. */
-  readonly count?: ReactNode;
   /** Multi agent's count, beside its switch at the menu's foot. */
   readonly picked?: { readonly picked: number; readonly max: number };
 }) {
@@ -571,15 +552,27 @@ function MenuPopup({
       : undefined;
   const wide = teamSide !== undefined || tunes;
   // With a rail or a side panel the menu keeps one height, so switching tab or model doesn't move it.
-  // On a phone that height is what fits above the message box, under the status bar: the rail and the
-  // list scroll inside it rather than stretching it off the top of the screen, as the keyboard would.
+  // On a phone it's a sheet from the bottom of the screen (app.css), with the rail across its top: the
+  // list scrolls inside it, and the keyboard, once the search is tapped, lifts it.
   const fixed = browse.railed || tunes;
+  const popup = useRef<HTMLDivElement>(null);
+  const compact = useCompact();
   return (
     <Combobox.Portal>
-      <Combobox.Positioner side={side} align={align} sideOffset={6} className="z-50 outline-none">
+      <Combobox.Backdrop className="phone-sheet-scrim" />
+      <Combobox.Positioner
+        side={side}
+        align={align}
+        sideOffset={6}
+        className="phone-sheet-positioner z-50 outline-none"
+      >
         <Combobox.Popup
           aria-label="Models"
-          className={`flex max-w-(--available-width) origin-(--transform-origin) overflow-hidden rounded-xl border border-line-subtle bg-surface-overlay text-fg-primary shadow-overlay backdrop-blur-2xl transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0 ${wide ? "w-[39rem]" : "w-[27rem]"} ${fixed ? "h-[min(30rem,calc(var(--available-height)-env(safe-area-inset-top)-0.5rem))] md:h-[min(24.5rem,calc(var(--available-height)-0.5rem))]" : "max-md:max-h-[calc(var(--available-height)-env(safe-area-inset-top)-0.5rem)]"}`}
+          ref={popup}
+          // On a phone the sheet is for picking, not typing: the keyboard stays down until the search
+          // is tapped, and the sheet doesn't scroll the page to a field still sliding in.
+          initialFocus={compact ? popup : true}
+          className={`phone-sheet-popup phone-sheet-flush flex max-w-(--available-width) max-md:flex-col origin-(--transform-origin) overflow-hidden rounded-xl border border-line-subtle bg-surface-overlay text-fg-primary shadow-overlay backdrop-blur-2xl transition-[opacity,scale] duration-150 ease-out-soft outline-none data-ending-style:scale-[0.97] data-ending-style:opacity-0 data-starting-style:scale-[0.97] data-starting-style:opacity-0 ${wide ? "w-[39rem]" : "w-[27rem]"} ${fixed ? "max-md:h-[min(40rem,calc(var(--app-height,100dvh)*0.85))] md:h-[min(24.5rem,calc(var(--available-height)-0.5rem))]" : ""}`}
         >
           {browse.railed ? <Rail tabs={tabs} available={available} browse={browse} /> : null}
           <div className="flex min-w-0 flex-1 max-md:min-h-0 max-md:flex-col">
@@ -596,7 +589,7 @@ function MenuPopup({
               </div>
               <ScrollArea
                 className={fixed ? "flex-1" : ""}
-                viewportClassName={`scroll-py-1 ${fixed ? "" : "max-h-[min(17rem,calc(var(--available-height)-4rem))]"}`}
+                viewportClassName={`scroll-py-1 ${fixed ? "" : "max-h-[min(17rem,calc(var(--available-height)-4rem))] max-md:max-h-[calc(var(--app-height,100dvh)*0.6)]"}`}
               >
                 <Combobox.Empty>
                   <p className="px-3 py-5 text-center text-meta leading-relaxed text-fg-tertiary">{empty}</p>
@@ -649,10 +642,10 @@ function MenuPopup({
                   ) : null}
                 </p>
               ) : null}
-              {count ? (
-                <div className="flex h-9 shrink-0 items-center gap-2 border-t border-line-subtle px-3 text-caption text-fg-tertiary">
-                  {count}
-                </div>
+              {!browse.searching &&
+              browse.tab !== undefined &&
+              browse.limits.has(browse.tab as ProviderId) ? (
+                <HarnessLimit ring={browse.limits.get(browse.tab as ProviderId)!} />
               ) : null}
               {automatic ? (
                 <AutomaticRow
@@ -664,7 +657,6 @@ function MenuPopup({
                 />
               ) : null}
               {several ? <SeveralSwitch choice={several} count={picked} /> : null}
-              {limit ? <LimitRow choice={limit} /> : null}
             </div>
             {/* How hard and how fast the model picked runs: beside the list, or under it on a phone. */}
             {teamSide !== undefined ? (
@@ -804,7 +796,7 @@ function Rail({
       }}
       orientation="vertical"
       aria-label="Harness"
-      className="flex w-12 shrink-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-r border-line-subtle bg-surface-sunken/40 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:w-13"
+      className="flex w-12 shrink-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-r border-line-subtle bg-surface-sunken/40 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:w-auto max-md:flex-row max-md:overflow-x-auto max-md:overflow-y-hidden max-md:border-r-0 max-md:bg-transparent max-md:px-2 max-md:pt-2.5 max-md:pb-1"
     >
       {tabs.map((tab) => (
         <Tooltip key={tab} label={railLabel(tab)} side="right">
@@ -813,7 +805,7 @@ function Rail({
             aria-label={railLabel(tab)}
             // The search keeps focus, so typing and the arrow keys carry on after a click.
             onMouseDown={(event) => event.preventDefault()}
-            className="relative grid size-8 shrink-0 place-items-center rounded-md text-fg-tertiary transition-colors select-none after:absolute after:inset-y-2 after:-right-2 after:w-0.5 after:rounded-full after:bg-accent after:opacity-0 after:transition-opacity hover:bg-surface-hover hover:text-fg-secondary data-pressed:bg-surface-selected data-pressed:text-fg-primary data-pressed:after:opacity-100 max-md:size-10 max-md:after:-right-1.5"
+            className="relative grid size-8 shrink-0 place-items-center rounded-md text-fg-tertiary transition-colors select-none after:absolute after:inset-y-2 after:-right-2 after:w-0.5 after:rounded-full after:bg-accent after:opacity-0 after:transition-opacity hover:bg-surface-hover hover:text-fg-secondary data-pressed:bg-surface-selected data-pressed:text-fg-primary data-pressed:after:opacity-100 max-md:size-11 max-md:rounded-xl max-md:after:hidden"
           >
             {tab === "favorites" ? (
               <Star size={15} strokeWidth={1.75} className="fill-current" />
@@ -863,6 +855,30 @@ function TeamRow({ team, browse }: { readonly team: Team; readonly browse: Brows
   );
 }
 
+/** Under this much left, a limit takes the attention colour, and a row of a mixed list says so too. */
+const LOW_LIMIT = 25;
+
+/**
+ * The tab's harness's tightest limit, at the menu's foot: which limit, what's left of it and when it
+ * resets, in a line that takes the attention colour only once it runs low.
+ */
+function HarnessLimit({ ring }: { readonly ring: UsageRing }) {
+  const now = useMinute();
+  const meter = ring.meters.find((each) => each.label === ring.label);
+  const low = ring.left < LOW_LIMIT;
+  return (
+    <p className="flex h-9 shrink-0 items-center gap-3 border-t border-line-subtle px-3 text-caption text-fg-tertiary tabular-nums max-md:h-11 max-md:text-[13px]">
+      <span className="min-w-0 truncate">{ring.label}</span>
+      <span className="ml-auto shrink-0">
+        <span className={low ? "font-medium text-attention-text" : "text-fg-secondary"}>
+          {meter ? leftLabel(meter) : `${Math.round(ring.left)}% left`}
+        </span>
+        {meter?.resetsAt === undefined ? null : <> · {resetLabel(meter.resetsAt, now, meter.resetDayOnly)}</>}
+      </span>
+    </p>
+  );
+}
+
 function ModelRow({
   model,
   browse,
@@ -879,13 +895,19 @@ function ModelRow({
 }) {
   const key = modelKey(model);
   const starred = browse.favorites.includes(key);
+  const limit = browse.limits.get(model.provider);
+  // A harness that names the model again in its description (OpenCode gives its id) says nothing more.
+  const description =
+    model.description !== undefined && model.description !== model.id && model.description !== model.label
+      ? model.description
+      : undefined;
   return (
     // The star sits beside the row rather than in it: a click on it stars, and doesn't pick.
     <div className="group/row relative">
       <Combobox.Item
         value={key}
         disabled={disabled}
-        className="group/item flex h-8 cursor-default items-center gap-2 rounded-md pr-9 pl-2 text-body text-fg-secondary outline-none select-none data-disabled:opacity-40 data-highlighted:bg-surface-hover data-highlighted:text-fg-primary data-selected:text-fg-primary max-md:h-11 max-md:text-[15px]"
+        className={`group/item flex cursor-default items-center gap-2 rounded-md pr-9 pl-2 text-body text-fg-secondary outline-none select-none data-disabled:opacity-40 data-highlighted:bg-surface-hover data-highlighted:text-fg-primary data-selected:text-fg-primary max-md:text-[15px] ${description ? "min-h-8 py-1.5 max-md:min-h-11" : "h-8 max-md:h-11"}`}
       >
         {multiple ? (
           <span className="grid size-3.5 shrink-0 place-items-center rounded-[4px] border border-line-strong text-accent-fg transition-colors group-data-selected/item:border-accent group-data-selected/item:bg-accent">
@@ -895,7 +917,18 @@ function ModelRow({
           </span>
         ) : null}
         {browse.mixed ? <ProviderLogo provider={model.provider} size={13} /> : null}
-        <span className="min-w-0 flex-1 truncate group-data-selected/item:font-medium">{model.label}</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate group-data-selected/item:font-medium">{model.label}</span>
+          {description ? (
+            <span className="truncate text-caption text-fg-tertiary max-md:text-[13px]">{description}</span>
+          ) : null}
+        </span>
+        {/* Where the rows mix harnesses, one running low says so on its own row. */}
+        {browse.mixed && (limit?.left ?? 100) < LOW_LIMIT ? (
+          <span className="shrink-0 text-caption text-attention-text tabular-nums">
+            {Math.round(limit!.left)}% left
+          </span>
+        ) : null}
         {multiple ? null : (
           <Combobox.ItemIndicator className="shrink-0 text-fg-secondary">
             <Check size={13} strokeWidth={2.25} />

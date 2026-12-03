@@ -14,6 +14,7 @@ import { Connect } from "./steps/Connect.tsx";
 import { Glass } from "./steps/Glass.tsx";
 import { Hello } from "./steps/Hello.tsx";
 import { Import } from "./steps/Import.tsx";
+import { Project } from "./steps/Project.tsx";
 import { needsHarness, stepFromQuery, stepsFor, welcomeKey, type StepId } from "./model.ts";
 
 /** How long the longest entrance has to finish, even if the window hasn't painted it. */
@@ -45,9 +46,9 @@ export interface StepProps {
 /**
  * The welcome: a full window of glass with a step at a time on it, and the way on at its foot. It opens
  * on a computer's first run, once the launch screen gives way, and again from the command palette.
- * Finishing or skipping it hands the window over.
+ * Finishing or skipping it hands the window over, on a new thread in the project it ended on.
  */
-export function Welcome({ onDone }: { readonly onDone: () => void }) {
+export function Welcome({ onDone }: { readonly onDone: (project: string | undefined) => void }) {
   const asked = import.meta.env.DEV ? stepFromQuery(location.search) : undefined;
   const statuses = AsyncResult.getOrElse(useAtomValue(harnessesAtom), () => undefined);
   // Once it asks for a harness it keeps the step, even as one signs in there.
@@ -62,6 +63,8 @@ export function Welcome({ onDone }: { readonly onDone: () => void }) {
   const [offered, setOffered] = useState<ReadonlyArray<PastSession>>([]);
   if (offered.length === 0 && sessions.length > 0) setOffered(sessions);
   const importer = useSessionImport(offered);
+  /** The folder the project step picked, which the window opens a new thread in. */
+  const [project, setProject] = useState<string>();
   const steps = stepsFor(asks, offered.length > 0);
 
   const [entry, setEntry] = useState<Entry>(() => ({
@@ -104,7 +107,7 @@ export function Welcome({ onDone }: { readonly onDone: () => void }) {
     else go(index + 1);
   };
   const back = () => go(index - 1);
-  const done = useEffectEvent(onDone);
+  const done = useEffectEvent(() => onDone(project));
   useEffect(() => {
     if (!closing) return;
     const timer = setTimeout(
@@ -257,6 +260,8 @@ export function Welcome({ onDone }: { readonly onDone: () => void }) {
                     active={active && !closing}
                     sessions={offered}
                     importer={importer}
+                    project={project}
+                    onProject={setProject}
                   />
                 </section>
               );
@@ -381,11 +386,15 @@ function Step({
   id,
   sessions,
   importer,
+  project,
+  onProject,
   ...props
 }: StepProps & {
   readonly id: StepId;
   readonly sessions: ReadonlyArray<PastSession>;
   readonly importer: SessionImport;
+  readonly project: string | undefined;
+  readonly onProject: (folder: string) => void;
 }) {
   switch (id) {
     case "hello":
@@ -396,5 +405,7 @@ function Step({
       return <Connect {...props} />;
     case "import":
       return <Import {...props} sessions={sessions} importer={importer} />;
+    case "project":
+      return <Project {...props} project={project} onProject={onProject} />;
   }
 }

@@ -7,6 +7,7 @@ import { connectionProblemAtom, reconnectNow } from "../backend/client.ts";
 import { machineAtom } from "../backend/machine.ts";
 import { saveProject } from "../backend/projects.ts";
 import { WEB } from "../backend/target.ts";
+import { welcomeProjectAtom } from "../features/onboarding/state.ts";
 import { presenceLabel, reachOf } from "../features/account/model.ts";
 import { hasContent } from "../features/composer/draft.ts";
 import { draftsAtom } from "../features/composer/drafts.ts";
@@ -168,6 +169,18 @@ export function Workspace() {
     jumpNextWaiting,
     startThreadFrom,
   } = tabView;
+  // The welcome hands the window over on a new thread in the project it ended on.
+  const welcomeProject = useAtomValue(welcomeProjectAtom);
+  const setWelcomeProject = useAtomSet(welcomeProjectAtom);
+  const openWelcomeProject = useEffectEvent((folder: string) => {
+    setWelcomeProject(undefined);
+    chooseFolder(folder);
+    setMode("work");
+    startThreadFrom({ folder, text: "" });
+  });
+  useEffect(() => {
+    if (welcomeProject !== undefined) openWelcomeProject(welcomeProject);
+  }, [welcomeProject]);
   useWorkspacePresence({ driven, solo, compact, settingsOpen, pane, threads, openSummary });
   const bindings = useAtomValue(shortcutBindingsAtom);
   const keys = (id: ShortcutId): string => bindingFor(bindings, id);
@@ -490,16 +503,17 @@ export function Workspace() {
       {...(compactWorkspace === undefined ? {} : { compactWorkspace })}
       rail={(orientation) => (
         <Rail
-          view={settingsOpen ? "settings" : (place ?? (mode === "work" ? "home" : "chat"))}
+          view={settingsOpen ? "settings" : (place ?? "home")}
           onSelect={(view) => {
             if (view === "settings") {
-              if (settingsOpen) setSettingsOpen(false);
+              // On a phone Settings is a tab: tapping it again goes back to its first page.
+              if (settingsOpen && compact) setSettingsPane("nav");
+              else if (settingsOpen) setSettingsOpen(false);
               else openSettings();
             } else if (view === "github" || view === "tasks" || view === "automations") {
               places.openPlace(view);
             } else {
               showThreads();
-              setMode(view === "home" ? "work" : "chat");
             }
           }}
           harnesses={indicators}
@@ -515,6 +529,10 @@ export function Workspace() {
       sidebar={
         <Sidebar
           mode={mode}
+          onModeChange={(next) => {
+            setMode(next);
+            tabs.matchMode(next);
+          }}
           threads={summaries}
           selectedId={viewed?.thread.id ?? (openFile ? undefined : openDraft)}
           onSelectDraft={(draft, newTab) => {

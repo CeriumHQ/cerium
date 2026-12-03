@@ -39,4 +39,16 @@ describe("plainExcerpt", () => {
       "Done add(a, b): returns 5 see the docs for more const snake_case = 1;",
     );
   });
+
+  it("keeps a table's cells without its header, rule or pipes", () => {
+    const markdown = [
+      "Done, all 44 tests pass.",
+      "",
+      "| Who | Task |",
+      "| --- | :---: |",
+      "| **Me** | Build the option. |",
+      "| Codex | Tests |",
+    ].join("\n");
+    expect(plainExcerpt(markdown)).toBe("Done, all 44 tests pass. Me · Build the option. Codex · Tests");
+  });
 });

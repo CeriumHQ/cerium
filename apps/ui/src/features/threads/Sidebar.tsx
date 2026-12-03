@@ -1,5 +1,7 @@
 import { Button } from "@base-ui/react/button";
 import { Collapsible } from "@base-ui/react/collapsible";
+import { Toggle } from "@base-ui/react/toggle";
+import { ToggleGroup } from "@base-ui/react/toggle-group";
 import type { ProviderId } from "@cerium/protocol";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import {
@@ -22,6 +24,7 @@ import { MenuItem, MenuSeparator } from "../../components/ui/Menu.tsx";
 import { CopyLinkMenuItem } from "../launch/CopyLink.tsx";
 import { ExportMenuItems } from "../export/ExportItems.tsx";
 import { ScrollArea } from "../../components/ui/ScrollArea.tsx";
+import { segmentedTrackClass, toggleClass } from "../../components/ui/Segmented.tsx";
 import { keyLabel, usesCommandKey } from "../../lib/keys.ts";
 import {
   bindingFor,
@@ -46,6 +49,8 @@ import { ThreadRow } from "./ThreadRow.tsx";
 interface SidebarProps {
   /** Only this mode's threads are listed. */
   readonly mode: "work" | "chat";
+  /** The list's Work and Chat switch: Home holds both, one at a time. */
+  readonly onModeChange: (mode: "work" | "chat") => void;
   readonly threads: ReadonlyArray<ThreadSummary>;
   /** The open thread, or the open draft of a thread not started yet. */
   readonly selectedId: string | undefined;
@@ -93,6 +98,7 @@ export interface HarnessIndicator {
 
 export function Sidebar({
   mode,
+  onModeChange,
   threads,
   selectedId,
   onSelect,
@@ -151,8 +157,9 @@ export function Sidebar({
   }, []);
 
   return (
-    <div ref={root} className="flex h-full flex-col">
-      <div className="flex items-center gap-1 px-2 pt-1 pb-3">
+    <div ref={root} className="group/home relative flex h-full flex-col">
+      {/* On a phone the search moves beside the Work and Chat switch, and New thread to the corner. */}
+      <div className="flex items-center gap-1 px-2 pt-1 pb-3 max-md:hidden">
         <Button
           onClick={onNewThread}
           data-statement
@@ -170,6 +177,16 @@ export function Sidebar({
           shortcut={paletteKeys}
           onClick={() => onSearchOpenChange(true)}
           className="max-md:size-10"
+        />
+      </div>
+
+      <div className="flex items-center max-md:gap-1 max-md:pt-1 max-md:pr-2">
+        <ModeSwitch mode={mode} threads={threads} onChange={onModeChange} />
+        <IconButton
+          icon={Search}
+          label="Search and commands"
+          onClick={() => onSearchOpenChange(true)}
+          className="mb-2 size-10 md:hidden"
         />
       </div>
 
@@ -211,7 +228,62 @@ export function Sidebar({
           onMarkRead={onMarkRead}
         />
       )}
+      {/* A phone's New thread, where the thumb rests, above the tabs; the bulk bar takes its place. */}
+      <Button
+        onClick={onNewThread}
+        className="absolute right-4 bottom-4 z-20 flex h-13 items-center gap-2 rounded-full bg-accent pr-5 pl-4 text-[15px] font-semibold text-accent-fg shadow-overlay transition-[scale,background-color] duration-150 ease-out-soft select-none active:scale-[0.96] active:bg-accent-strong md:hidden group-has-[[aria-label='Bulk_actions']]/home:hidden"
+      >
+        <SquarePen size={18} strokeWidth={2} aria-hidden />
+        {mode === "work" ? "New thread" : "New chat"}
+      </Button>
     </div>
+  );
+}
+
+/**
+ * Work threads or chats, the two lists Home holds. The one not shown counts what in it waits on the
+ * user, or is new, so nothing hides behind the switch.
+ */
+function ModeSwitch({
+  mode,
+  threads,
+  onChange,
+}: {
+  mode: "work" | "chat";
+  threads: ReadonlyArray<ThreadSummary>;
+  onChange: (mode: "work" | "chat") => void;
+}) {
+  const waiting = (of: "work" | "chat") =>
+    threads.filter(
+      (thread) =>
+        thread.mode === of &&
+        isListed(thread) &&
+        (thread.status === "awaitingApproval" || (of === "work" && thread.unread)),
+    ).length;
+  return (
+    <ToggleGroup
+      value={[mode]}
+      onValueChange={(value) => {
+        const next = value[0];
+        if (next === "work" || next === "chat") onChange(next);
+      }}
+      aria-label="List"
+      className={`mx-2 mb-2 min-w-0 flex-1 ${segmentedTrackClass}`}
+    >
+      {(["work", "chat"] as const).map((each) => {
+        const count = each === mode ? 0 : waiting(each);
+        return (
+          <Toggle key={each} value={each} className={`flex-1 ${toggleClass}`}>
+            {each === "work" ? "Work" : "Chat"}
+            {count > 0 ? (
+              <span className="ml-1.5 text-attention-text tabular-nums" aria-label={`, ${count} new`}>
+                {count}
+              </span>
+            ) : null}
+          </Toggle>
+        );
+      })}
+    </ToggleGroup>
   );
 }
 
@@ -285,7 +357,7 @@ function ChatList({
   return (
     <>
       <ScrollArea className="flex-1">
-        <nav className="flex flex-col gap-3 px-2 pb-3" aria-label="Chats">
+        <nav className="flex flex-col gap-3 px-2 pb-3 max-md:pb-24" aria-label="Chats">
           <DraftSection drafts={drafts} list="chat" mark="dot" {...draftActions} />
           {paged.map((section) => (
             <ChatGroup

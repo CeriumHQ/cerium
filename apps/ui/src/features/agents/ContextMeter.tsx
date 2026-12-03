@@ -1,8 +1,9 @@
 import { compactTokens } from "../../lib/format.ts";
-import { CONTEXT_NEARLY_FULL, contextFill, type AgentContext } from "./model.ts";
+import { CONTEXT_NEARLY_FULL, CONTEXT_WORTH_SHOWING, contextFill, type AgentContext } from "./model.ts";
 
-// How full an agent's context is, as its harness measured it: a ring where it sits beside a name, a bar
-// where there is room. Without a window to measure against there is no fill to show, only the count.
+// How full an agent's context is, as its harness measured it: a ring and its percentage where it sits
+// beside a name, once it's past half full, and a bar where there is room. Without a window to measure
+// against there is no fill to show, only the count.
 
 /** "42k of 200k · 21%", or the count alone without a window. */
 export const contextLabel = (context: AgentContext): string => {
@@ -14,7 +15,10 @@ export const contextLabel = (context: AgentContext): string => {
 
 const tone = (fill: number) => (fill >= CONTEXT_NEARLY_FULL ? "stroke-attention" : "stroke-fg-secondary");
 
-/** A thin ring that fills with the context; nothing without a window. */
+/**
+ * A thin ring that fills with the context, with its percentage, so it can't pass for a spinner; nothing
+ * below half full or without a window.
+ */
 export function ContextRing({
   context,
   size = 12,
@@ -23,13 +27,16 @@ export function ContextRing({
   readonly size?: number;
 }) {
   const fill = contextFill(context);
-  if (fill === undefined) return null;
+  if (fill === undefined || fill < CONTEXT_WORTH_SHOWING) return null;
   const stroke = 1.75;
   const radius = size / 2 - stroke / 2;
   const circumference = 2 * Math.PI * radius;
+  const percent = Math.round(fill * 100);
   return (
-    <>
-      <span className="sr-only">Context {Math.round(fill * 100)}% full</span>
+    <span
+      className={`flex shrink-0 items-center gap-1 text-caption tabular-nums ${fill >= CONTEXT_NEARLY_FULL ? "text-attention-text" : "text-fg-tertiary"}`}
+    >
+      <span className="sr-only">Context {percent}% full</span>
       <svg
         width={size}
         height={size}
@@ -57,7 +64,8 @@ export function ContextRing({
           className={`transition-[stroke-dashoffset,stroke] duration-500 ease-out-soft ${tone(fill)}`}
         />
       </svg>
-    </>
+      <span aria-hidden>{percent}%</span>
+    </span>
   );
 }
 
