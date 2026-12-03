@@ -77,7 +77,7 @@ export function workspacePaneViews({
   const { messageBox, routedDraftKey, onPaneHandles } = composer;
   const { inspectedAgent, setInspectedAgent } = panels;
   const { openTask, openCapturedTask } = places;
-  const { terminal, setupRun, issuesOk, githubOk, openGitHubIn, openerIn } = tools;
+  const { terminal, setupRun, issuesOk, openGitHubIn, openerIn } = tools;
   /**
    * Where a thread can't take messages here, what shows in place of its message box: only where
    * nothing sent could ever arrive. A machine that's only away keeps the box, whose messages wait.
@@ -132,7 +132,6 @@ export function workspacePaneViews({
         projects={projects}
         available={available}
         worktrees={worktreesOk}
-        github={githubOk}
         bar={barFor(resolved, lead)}
         // The window's notices and its terminal go with the open thread.
         {...(opened ? { notices, drawer: terminal.drawer, aboveComposer, onOpenConnection } : {})}

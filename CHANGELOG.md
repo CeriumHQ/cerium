@@ -8,7 +8,6 @@ All notable changes to Cerium are recorded here. The format follows
 
 ### Added
 
-- New threads offer a row of starts under the message box: open tasks no agent has yet, saved prompts, and your pull requests whose checks fail. Picking one fills the message box and, for a task or pull request, its project.
 - The welcome ends on a **Project** step and lands on a new thread in the project you pick.
 - New automations can start from a template: fix failing CI, a dependency check, issue triage, or answering review comments.
 

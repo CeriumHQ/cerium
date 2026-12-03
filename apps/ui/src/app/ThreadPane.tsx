@@ -60,9 +60,8 @@ import {
 import { sentPrompts } from "../features/composer/promptHistory.ts";
 import type { AskSide } from "../features/composer/SideQuestion.tsx";
 import type { Followup } from "../features/composer/followup.ts";
-import { draftProjectFolder, hasContent, segmentsOf } from "../features/composer/draft.ts";
-import { draftAtom, draftsAtom, draftStartAtom, startedNow, withDraft } from "../features/composer/drafts.ts";
-import { NewThreadStarts } from "../features/composer/NewThreadStarts.tsx";
+import { draftProjectFolder, segmentsOf } from "../features/composer/draft.ts";
+import { draftStartAtom } from "../features/composer/drafts.ts";
 import {
   cancelMessage,
   LOCAL_MACHINE,
@@ -285,8 +284,6 @@ export interface ThreadPaneProps {
   readonly available: ReadonlySet<ProviderId>;
   /** The machine can give a new thread a worktree of its own. */
   readonly worktrees: boolean;
-  /** The machine reads GitHub, so a new thread can start from a pull request whose checks fail. */
-  readonly github?: boolean;
   /** Shown in place of the message box (the thread can't take messages here). */
   readonly bar?: ReactNode;
   /** Notices over the conversation. */
@@ -348,7 +345,6 @@ export function ThreadPane({
   projects = [],
   available,
   worktrees,
-  github = false,
   bar,
   notices,
   aboveComposer,
@@ -386,8 +382,6 @@ export function ThreadPane({
   const events = AsyncResult.getOrElse(useAtomValue(summaryAtom), (): ReadonlyArray<AgentEvent> => []);
   const draftStart = useAtomValue(draftStartAtom(draftKey));
   const newFolder = draftProjectFolder(draftStart, folder);
-  /** The new thread's message holds something, so its starts give way to it. */
-  const drafted = hasContent(useAtomValue(draftAtom(draftKey)));
 
   const lead = viewed ? leadOf(viewed.agents) : undefined;
   const child = viewed?.agents.find((agent) => agent.id === inspectedAgent && agent.parentId !== undefined);
@@ -769,33 +763,6 @@ export function ThreadPane({
                 mode={mode}
                 {...(actions.onSetUp ? { onSetUp: actions.onSetUp } : {})}
                 onSeat={setSeat}
-                boxHeight={composerHeight}
-                starts={
-                  drafted ? undefined : (
-                    <NewThreadStarts
-                      mode={mode}
-                      folder={newFolder}
-                      github={github}
-                      onPick={(start) => {
-                        registry.set(
-                          draftsAtom,
-                          withDraft(registry.get(draftsAtom), draftKey, (draft) => ({
-                            ...draft,
-                            segments: [{ kind: "text", text: start.text }],
-                            start: {
-                              ...(draft.start ?? startedNow({ mode })),
-                              ...(start.folder === undefined
-                                ? {}
-                                : { folder: start.folder, noProject: false }),
-                              ...(start.taskId === undefined ? {} : { taskId: start.taskId }),
-                            },
-                          })),
-                        );
-                        input.current?.focus();
-                      }}
-                    />
-                  )
-                }
               />
             )}
           </div>
