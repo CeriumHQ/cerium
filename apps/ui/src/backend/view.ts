@@ -2,6 +2,7 @@ import type {
   AgentEvent,
   AgentInfo,
   BackgroundTask,
+  EventPayload,
   ModelInfo,
   ProviderId,
   TodoItem,
@@ -76,6 +77,33 @@ export const toThreadSummary = ({ thread, agents, awaitingApproval }: ThreadOver
     ...(thread.runId ? { runId: thread.runId } : {}),
   };
 };
+
+/**
+ * What a thread's agents' summaries (`toAgentSummaries`) read of its events: its messages, how its
+ * turns ended, usage, todo lists, models, failures and requests of the user. Tool calls, most of a
+ * working thread's events, change none of it.
+ */
+export const SUMMARY_TAGS: ReadonlySet<EventPayload["_tag"]> = new Set([
+  "MessageCompleted",
+  "TurnInput",
+  "TurnCompleted",
+  "UsageReported",
+  "ContextReported",
+  "ContextCompacted",
+  "ConversationRewound",
+  "TodosUpdated",
+  "BackgroundTasksChanged",
+  "SessionStarted",
+  "ModelChanged",
+  "LeadHandedOff",
+  "AgentError",
+  "PermissionRequested",
+  "PermissionResolved",
+  "SpawnApprovalRequested",
+  "SpawnApprovalResolved",
+  "QuestionAsked",
+  "QuestionResolved",
+]);
 
 /** Each agent with what its events say about it: usage, todo list, latest message, model and pending approvals. */
 export const toAgentSummaries = (

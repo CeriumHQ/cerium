@@ -154,6 +154,40 @@ export const runStateLabel: Record<RunState, string> = {
   notStarted: "Didn't start",
 };
 
+/**
+ * What an automation's row says of it, in one line: paused; a run that's at work, waiting on the user
+ * or failed, with how long ago it started; when it goes off next; or how its last run went.
+ */
+export const rowStatus = ({
+  paused,
+  when,
+  nextAt,
+  last,
+  now,
+}: {
+  readonly paused: boolean;
+  readonly when: AutomationWhen["_tag"];
+  readonly nextAt: number | undefined;
+  readonly last: { readonly state: RunState; readonly at: number } | undefined;
+  readonly now: number;
+}): { readonly text: string; readonly state?: RunState } => {
+  if (paused) return { text: "Paused" };
+  const ran = last && { state: last.state, text: `${runStateLabel[last.state]} · ${agoLabel(last.at, now)}` };
+  if (ran && (ran.state === "working" || ran.state === "needsYou" || ran.state === "failed")) return ran;
+  if (nextAt !== undefined) return { text: `Next ${soonPhrase(nextAt, now)}` };
+  if (ran) return ran;
+  return { text: when === "CiFailed" ? "Watching CI" : isGitHubRepeat(when) ? "Watching GitHub" : "Waiting" };
+};
+
+/** How long ago, as a row says it: "just now", "12m ago", "3h ago", "2d ago". */
+const agoLabel = (at: number, now: number): string => {
+  const minutes = Math.round((now - at) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.round(minutes / 60);
+  return hours < 24 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`;
+};
+
 /** What set a run off, in a word or a line. */
 export const runCauseLabel = (run: AutomationRun): string => {
   switch (run.cause) {
@@ -219,6 +253,50 @@ export const newDraft = (defaults: {
   label: DEFAULT_ISSUE_LABEL,
   issueAction: "triage",
   reviewOnCompletion: false,
+});
+
+/** A ready-made automation the New form starts from: its name, prompt and when it goes off. */
+export interface Template {
+  readonly id: string;
+  readonly name: string;
+  readonly prompt: string;
+  readonly patch: Partial<Draft>;
+}
+
+export const templates: ReadonlyArray<Template> = [
+  {
+    id: "ci",
+    name: "Fix failing CI",
+    prompt: "CI failed. Read the failed logs, find what broke, fix it and push again.",
+    patch: { repeat: "CiFailed" },
+  },
+  {
+    id: "dependencies",
+    name: "Dependency check",
+    prompt:
+      "Check for outdated dependencies. Update the ones whose changes are safe, run the checks, and open a pull request listing what changed and anything left for a person.",
+    patch: { repeat: "Weekdays", at: 9 * 60 },
+  },
+  {
+    id: "triage",
+    name: "Triage new issues",
+    prompt: "Read the issue, reproduce it if you can, find the likely cause, and write up a plan.",
+    patch: { repeat: "IssueLabeled", label: "needs-triage", issueAction: "triage" },
+  },
+  {
+    id: "reviews",
+    name: "Answer review comments",
+    prompt: "Read the new review comments on the pull request, address each one, and push the fixes.",
+    patch: { repeat: "PullRequestReview" },
+  },
+];
+
+/** `draft` filled in from `template`. */
+export const fromTemplate = (draft: Draft, template: Template): Draft => ({
+  ...draft,
+  name: template.name,
+  prompt: template.prompt,
+  ...template.patch,
 });
 
 /** A saved automation's form. */

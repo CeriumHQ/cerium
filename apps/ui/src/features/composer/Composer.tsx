@@ -224,7 +224,7 @@ export function Composer({
     onOpenModels: () => setModelsOpen(true),
   });
   const { isNew, starting } = start;
-  const lead = useLeadSwitch({ target, draftKey, models: start.models, routerOn: start.routerOn, running });
+  const lead = useLeadSwitch({ target, draftKey, models: start.models, routerOn: start.routerOn });
   const { thread, threadShown, handoff, handingOff, setHandingOff, askHandoff, low, lowTarget, now } = lead;
   const menus = useComposerMenus({
     target,

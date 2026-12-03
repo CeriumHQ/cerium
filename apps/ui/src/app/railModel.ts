@@ -73,5 +73,24 @@ export const usageRings = (
     ];
   });
 
+/** Under this much left, a harness's limit needs the eye, and its ring stands on the rail by itself. */
+export const LOW_LEFT = 25;
+
+/**
+ * The rings the rail draws by themselves, a harness running low or one with a thread at work, and the
+ * rest, which fold into one meter while their limits are no concern.
+ */
+export const splitRings = (
+  rings: ReadonlyArray<UsageRing>,
+  working: ReadonlySet<ProviderId>,
+): { readonly shown: ReadonlyArray<UsageRing>; readonly folded: ReadonlyArray<UsageRing> } => {
+  const standsOut = (ring: UsageRing) => ring.left < LOW_LEFT || working.has(ring.provider);
+  return { shown: rings.filter(standsOut), folded: rings.filter((ring) => !standsOut(ring)) };
+};
+
+/** The harnesses of the threads at work now. */
+export const workingProviders = (threads: ReadonlyArray<ThreadSummary>): ReadonlySet<ProviderId> =>
+  new Set(threads.filter((thread) => thread.status === "running").flatMap((thread) => thread.providers));
+
 const tightest = (meters: ReadonlyArray<UsageMeter>): UsageMeter =>
   meters.reduce((tight, meter) => (leftPercent(meter) < leftPercent(tight) ? meter : tight));

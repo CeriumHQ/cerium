@@ -8,6 +8,7 @@ import {
   inputOf,
   newDraft,
   pastLabel,
+  rowStatus,
   runState,
   soonLabel,
   whenLabel,
@@ -103,5 +104,47 @@ describe("runState", () => {
   it("says when a run started nothing", () => {
     expect(runState({ id: "r2", at: 1, cause: "missed", skipped: "Nearer next" }, undefined)).toBe("skipped");
     expect(runState({ id: "r3", at: 1, cause: "manual", failed: "Gone" }, undefined)).toBe("notStarted");
+  });
+});
+
+describe("rowStatus", () => {
+  const now = Date.UTC(2026, 9, 25, 12);
+  const hour = 3_600_000;
+
+  it("says a run at work, waiting or failed before when it goes off next", () => {
+    expect(
+      rowStatus({
+        paused: false,
+        when: "Daily",
+        nextAt: now + hour,
+        last: { state: "failed", at: now - 3 * hour },
+        now,
+      }),
+    ).toEqual({ state: "failed", text: "Failed · 3h ago" });
+  });
+
+  it("says when it goes off next, else how its last run went, else what it watches", () => {
+    expect(
+      rowStatus({
+        paused: false,
+        when: "Daily",
+        nextAt: now + 30 * 60_000,
+        last: { state: "done", at: now },
+        now,
+      }).text,
+    ).toBe("Next in 30 min");
+    expect(
+      rowStatus({
+        paused: false,
+        when: "CiFailed",
+        nextAt: undefined,
+        last: { state: "done", at: now - 3 * hour },
+        now,
+      }),
+    ).toEqual({ state: "done", text: "Done · 3h ago" });
+    expect(rowStatus({ paused: false, when: "CiFailed", nextAt: undefined, last: undefined, now }).text).toBe(
+      "Watching CI",
+    );
+    expect(rowStatus({ paused: true, when: "Daily", nextAt: now, last: undefined, now }).text).toBe("Paused");
   });
 });

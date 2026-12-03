@@ -127,14 +127,14 @@ describe.skipIf(executable === undefined)("command palette and linked tasks in t
             await page.evaluate("document.querySelector('#task-list').innerText.includes('Read docs')"),
           ).toBe(false);
           await choose(page, "Link an existing task", "task");
-          await wait(page, "Running");
+          await wait(page, "Working");
           await activate(page, '#task-list [aria-label="Linked threads"] button');
           await expect.poll(() => result(page)).toBe("thread:work");
           await activate(page, 'section[aria-label="Linked tasks"] li button');
           await expect.poll(() => result(page)).toBe("task:task");
           expect(await page.evaluate("document.body.innerText.includes('Mark task done')")).toBe(false);
           await activate(page, "#finish-thread");
-          await wait(page, "Idle");
+          await wait(page, "Finished");
           await activate(page, '[aria-label="Mark Check deployment done"]');
           expect(
             await page.evaluate(

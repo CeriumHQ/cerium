@@ -64,6 +64,7 @@ import type { ThreadSummary } from "../threads/model.ts";
 import {
   draftOf,
   edited,
+  fromTemplate,
   gitHubRepeats,
   inputOf,
   isGitHubRepeat,
@@ -73,11 +74,12 @@ import {
   pastLabel,
   repeatHint,
   repeatLabel,
+  rowStatus,
   runCauseLabel,
   runState,
   runStateLabel,
-  soonLabel,
   soonPhrase,
+  templates,
   whenLabel,
   type Draft,
   type IssueAction,
@@ -252,16 +254,13 @@ function AutomationRow({
   const { automation, nextAt } = view;
   const Icon = repeatIcon[automation.when._tag];
   const state = last === undefined ? undefined : runState(last.run, last.thread);
-  // When it goes off next, over how its last run went.
-  const next = automation.paused
-    ? "Paused"
-    : nextAt !== undefined
-      ? soonLabel(nextAt, now)
-      : automation.when._tag === "CiFailed"
-        ? "Watching CI"
-        : isGitHubRepeat(automation.when._tag)
-          ? "Watching GitHub"
-          : "Waiting";
+  const status = rowStatus({
+    paused: automation.paused,
+    when: automation.when._tag,
+    nextAt,
+    last: last === undefined || state === undefined ? undefined : { state, at: last.run.at },
+    now,
+  });
   return (
     <li>
       <Button
@@ -292,19 +291,20 @@ function AutomationRow({
             {whenLabel(automation.when)} · {projectName(automation.project)}
           </span>
         </span>
-        <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
-          <span
-            className={`flex items-center gap-1 text-meta tabular-nums ${automation.paused ? "text-fg-tertiary" : "text-fg-secondary"}`}
-          >
-            {automation.paused ? <Pause size={11} strokeWidth={2} /> : null}
-            {next}
-          </span>
-          {state === undefined ? null : (
-            <span className={`flex items-center gap-1.5 text-caption ${stateText[state]}`}>
-              <span className={`size-1.5 rounded-full ${stateTone[state]}`} />
-              {runStateLabel[state]}
-            </span>
+        <span
+          className={`flex shrink-0 items-center gap-1.5 text-meta tabular-nums ${
+            status.state !== undefined
+              ? stateText[status.state]
+              : automation.paused
+                ? "text-fg-tertiary"
+                : "text-fg-secondary"
+          }`}
+        >
+          {automation.paused ? <Pause size={11} strokeWidth={2} /> : null}
+          {status.state === undefined ? null : (
+            <span className={`size-1.5 rounded-full ${stateTone[status.state]}`} />
           )}
+          {status.text}
         </span>
       </Button>
     </li>
@@ -498,6 +498,29 @@ export function AutomationDetail({
       </div>
       <ScrollArea className="flex-1">
         <div className="flex flex-col gap-4 px-4 pb-6">
+          {/* A new automation, still blank, can start from a ready-made one. */}
+          {view === undefined && draft === undefined ? (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-meta text-fg-tertiary">Start from</span>
+              <div className="flex flex-wrap gap-1.5">
+                {templates
+                  .filter((template) => githubOk || !isGitHubRepeat(template.patch.repeat ?? "Daily"))
+                  .map((template) => {
+                    const TemplateIcon = repeatIcon[template.patch.repeat ?? "Daily"];
+                    return (
+                      <Button
+                        key={template.id}
+                        onClick={() => edit(fromTemplate(shownDraft, template))}
+                        className="flex h-7 items-center gap-1.5 rounded-full border border-line-subtle bg-surface-raised px-2.5 text-meta text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-primary max-md:h-9 max-md:text-[14px]"
+                      >
+                        <TemplateIcon size={13} strokeWidth={1.75} className="text-fg-tertiary" />
+                        {template.name}
+                      </Button>
+                    );
+                  })}
+              </div>
+            </div>
+          ) : null}
           <div className="flex flex-col gap-1">
             {paused ? <span className="text-meta font-medium text-attention-text">Paused</span> : null}
             <input

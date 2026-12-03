@@ -1,7 +1,14 @@
 import type { ProviderUsage } from "@cerium/protocol";
 import { describe, expect, it } from "@effect/vitest";
 
-import { badgeLabel, badgeNote, railBadges, usageRings } from "../src/app/railModel.ts";
+import {
+  badgeLabel,
+  badgeNote,
+  railBadges,
+  splitRings,
+  usageRings,
+  workingProviders,
+} from "../src/app/railModel.ts";
 import type { ThreadSummary } from "../src/features/threads/model.ts";
 
 const now = Date.UTC(2026, 9, 25, 12);
@@ -51,6 +58,29 @@ describe("usageRings", () => {
       checkedAt: now,
     };
     expect(usageRings([capped], new Set(["cursor"]))[0]?.left).toBe(75);
+  });
+});
+
+describe("splitRings", () => {
+  const ring = (provider: "claude" | "codex" | "cursor", left: number) =>
+    ({ provider, label: "Weekly", left, meters: [] }) as const;
+
+  it("keeps a ring by itself only while its harness runs low or works", () => {
+    const { shown, folded } = splitRings(
+      [ring("claude", 80), ring("codex", 12), ring("cursor", 90)],
+      new Set(["claude"]),
+    );
+    expect(shown.map((each) => each.provider)).toEqual(["claude", "codex"]);
+    expect(folded.map((each) => each.provider)).toEqual(["cursor"]);
+  });
+
+  it("reads the harnesses at work from the running threads", () => {
+    expect([
+      ...workingProviders([
+        thread("a", { status: "running", providers: ["claude", "codex"] }),
+        thread("b", { providers: ["cursor"] }),
+      ]),
+    ]).toEqual(["claude", "codex"]);
   });
 });
 

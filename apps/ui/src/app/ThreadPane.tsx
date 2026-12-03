@@ -3,7 +3,6 @@ import {
   ADVISOR_ROLE,
   type AgentEvent,
   type AgentId,
-  type LimitPolicy,
   type ProviderId,
   type RestorePreview,
   type ThreadId,
@@ -29,7 +28,6 @@ import {
   cloudEventsAtom,
   cloudHistoryAtom,
   queueEventsAtom,
-  settingsAtom,
   summaryEventsAtom,
   threadEventsAtom,
   webAccountIdAtom,
@@ -84,7 +82,6 @@ import type { TurnFileOpen } from "../features/transcript/TurnChanges.tsx";
 import type { TurnFileTab } from "../features/viewer/model.ts";
 import { CrashGuard } from "../features/crash/CrashGuard.tsx";
 import { PaneCrash } from "../features/crash/CrashViews.tsx";
-import { DEFAULT_LIMIT_POLICY } from "../features/settings/limitPolicy.ts";
 import { SetupGuessNotice } from "../features/terminal/SetupGuessNotice.tsx";
 import { ActivityLine } from "../features/composer/ActivityLine.tsx";
 import { liveActivity } from "../features/composer/activity.ts";
@@ -228,15 +225,8 @@ export interface ThreadPaneActions {
    */
   readonly withdraw?: ((agentId: AgentId, messageId: string) => Promise<boolean>) | undefined;
   readonly switchLead: (agentId: AgentId, choice: ModelSwitch) => Promise<unknown>;
-  /** Asks a lead's harness to compact its conversation. */
-  readonly compact: (agentId: AgentId) => Promise<unknown>;
   /** Stops one of an agent's background tasks; absent when the machine's backend can't. */
   readonly stopBackground?: ((agentId: AgentId, taskId: string) => Promise<unknown>) | undefined;
-  /**
-   * Sets what a thread does when its harness's usage runs out; absent when the machine's backend
-   * can't.
-   */
-  readonly setOnLimit?: ((threadId: ThreadId, policy: LimitPolicy) => Promise<unknown>) | undefined;
   /**
    * Answers a question about a thread from its lead's conversation, keeping nothing; absent when the
    * machine's backend can't.
@@ -369,9 +359,6 @@ export function ThreadPane({
 }: ThreadPaneProps) {
   const models = useModels();
   const registry = useContext(RegistryContext);
-  const limitDefault =
-    AsyncResult.getOrElse(useAtomValue(settingsAtom), () => undefined)?.limits.onLimit ??
-    DEFAULT_LIMIT_POLICY;
   const input = useRef<HTMLDivElement>(null);
   const composer = useRef<ComposerCommands>(null);
   const prompts = useRef<PromptSteps>(null);
@@ -822,19 +809,6 @@ export function ThreadPane({
                             ? {}
                             : { onSwitch: (choice) => attempt(actions.switchLead(lead.id, choice)) }),
                           context: agents.find((agent) => agent.id === lead.id)?.context,
-                          ...(away ? {} : { onCompact: () => void attempt(actions.compact(lead.id)) }),
-                          ...(away || actions.setOnLimit === undefined
-                            ? {}
-                            : {
-                                onLimit: {
-                                  value: viewed.thread.onLimit ?? limitDefault,
-                                  inherited: viewed.thread.onLimit === undefined,
-                                  onPick: (policy) =>
-                                    void attempt(
-                                      actions.setOnLimit?.(viewed.thread.id, policy) ?? Promise.resolve(),
-                                    ),
-                                },
-                              }),
                           ...(followup ? { followup } : {}),
                           ...(onAskSide ? { onAskSide } : {}),
                           ...(away || handOff === undefined

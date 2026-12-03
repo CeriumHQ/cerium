@@ -6,13 +6,27 @@ All notable changes to Cerium are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The welcome ends on a **Project** step and lands on a new thread in the project you pick.
+- New automations can start from a template: fix failing CI, a dependency check, issue triage, or answering review comments.
+
 ### Changed
 
+- Inbox cards say where each thread stands: the request it waits on, with **Allow** and **Deny** for a tool request, the step it's on and how long its turn has run, or what it left (lines and files changed, open review findings, CI). The inbox draws its Needs you, Working, Unread, Pinned and time groups as labelled sections.
+- A file opened from a conversation, such as a diff from Source control or a turn's changes, opens beside it when the pane can split, so the thread and its message box stay in view.
+- The rail keeps a usage ring only for a harness under a quarter left or with a thread at work, and folds the rest into one meter. On a phone the places are labelled and the rings leave the tab bar; a harness running low marks Settings instead.
+- Home holds both lists: a **Work** / **Chat** switch at the top of the sidebar replaces the rail's separate Chat place, and a blank new thread follows the switch.
+- The model menu describes each model, in its harness's own words, and its foot says how much of the harness's tightest limit is left and when it resets. The menu no longer holds the context bar, **Compact** (still in the command palette) or **When usage runs out**, which is set in **Settings → Usage**. The context ring by a model's name hides until the context is half full and then shows its percentage, so it no longer reads as a spinner.
+- Tasks are grouped into **In progress** and **To do**, linked threads say whether they're working, need you, failed or finished and when, and a task no agent has yet offers **Hand to agent** on hover.
+- Each automation's row says one thing: a run at work, waiting or failed, else when it runs next, else how its last run went.
 - Reorganized Settings from 23 pages across 5 groups into 14 pages across 4 groups (**App**, **Agents**, **Workspace**, **Account**): collapsed single-row subcategories in General, Appearance, Notifications, and Threads; moved Composer and Dictation into **General**, dedicated **Shortcuts** and **Updates & about** pages under **App**, combined **Advisor** / **Effort router** / **Computer use** into **Capabilities**, **Project scripts** / **Instructions** / **MCP servers** / **Skills** under a shared **Projects** page, **Limits** / limit policy / **Tokens & cost** into **Usage**, **GitHub** / **Discord** / **External MCP** into **Integrations**, and **Sign-in** / **Devices** into **Account**. Settings now open on **General** by default, and Settings search supports compact viewports and scrolls to and highlights matched rows.
 - Added subtle motion to task completion, review cards, What's New, commit feedback, and the pull request and issue lists.
 
 ### Fixed
 
+- Agents that finished their work read as **Done** in the transcript and the Agents panel again, instead of **Stopped**.
+- The Agents panel's message preview no longer shows a table's raw pipes and rules.
 - Nightly updates publish again after app changes land on `main`, with closely spaced pushes able to share a single build.
 - The Windows Cerium Host installer retries briefly if a temporary file lock blocks moving the extracted package into place.
 
