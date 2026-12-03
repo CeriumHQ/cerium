@@ -285,6 +285,31 @@ export const startedNow = (start: Omit<DraftStart, "createdAt">): DraftStart => 
   createdAt: Date.now(),
 });
 
+/**
+ * Updates which machine a new-thread draft runs on, clearing folder and checkout picks from the
+ * previous machine while keeping the user's text, attachments, comments, and model choices.
+ */
+export const withDraftMachine = (
+  draft: Draft | undefined,
+  mode: "work" | "chat",
+  machine: string | undefined,
+): Draft => {
+  const current = draft ?? { segments: [], attachments: [] };
+  const base = current.start ?? startedNow({ mode });
+  const {
+    machine: _machine,
+    folder: _folder,
+    noProject: _noProject,
+    worktree: _worktree,
+    workspace: _workspace,
+    ...rest
+  } = base;
+  return {
+    ...current,
+    start: machine === undefined ? rest : { ...rest, machine },
+  };
+};
+
 /** `drafts` with `key`'s draft changed; an emptied one that isn't a new thread's is dropped. */
 export const withDraft = (drafts: Drafts, key: string, update: (draft: Draft) => Draft): Drafts => {
   const next = update(drafts[key] ?? { segments: [], attachments: [] });

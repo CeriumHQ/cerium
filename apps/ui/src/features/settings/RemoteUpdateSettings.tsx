@@ -7,7 +7,6 @@ import { useState } from "react";
 import { accountAtom, drivenRpcVersionAtom } from "../../backend/atoms.ts";
 import { Backend, connectionAtom, connectionEpochAtom } from "../../backend/client.ts";
 import { machineAtom, type DrivenMachine } from "../../backend/machine.ts";
-import { SwitchComputerSheet } from "../account/SwitchComputerSheet.tsx";
 import { messageOf } from "../terminal/model.ts";
 import { channelLabel, offerVersion, statusText, versionLabel } from "../updates/model.ts";
 import { SettingsList, SettingsNote, SettingsPage, SettingsRow, SettingsSection } from "./parts.tsx";
@@ -29,23 +28,12 @@ export const remoteUpdatesAtom = Atom.family((deviceId: DrivenMachine["id"]) =>
 export function RemoteUpdateSection({ machine }: { machine: DrivenMachine }) {
   const supported = useAtomValue(drivenRpcVersionAtom) >= REMOTE_UPDATES_RPC_VERSION;
   const account = AsyncResult.getOrElse(useAtomValue(accountAtom), () => undefined);
-  const [choosing, setChoosing] = useState(false);
   const headless =
     account?._tag === "SignedIn" && account.devices.find((device) => device.id === machine.id)?.headless;
-  const canSwitch =
-    account?._tag === "SignedIn" &&
-    account.devices.some((device) => device.kind === "desktop" && device.id !== machine.id);
   const online = useAtomValue(connectionAtom) === "connected";
 
   return (
-    <SettingsSection
-      id="updates"
-      title={`Updates · ${machine.name}`}
-      action={
-        canSwitch ? <RowButton onClick={() => setChoosing(true)}>Switch computer</RowButton> : undefined
-      }
-    >
-      {canSwitch && <SwitchComputerSheet open={choosing} onOpenChange={setChoosing} account={account} />}
+    <SettingsSection id="updates" title={`Updates · ${machine.name}`}>
       {!online ? (
         <SettingsNote>Waiting for {machine.name} to reconnect…</SettingsNote>
       ) : !supported ? (
@@ -60,23 +48,12 @@ export function RemoteUpdateSection({ machine }: { machine: DrivenMachine }) {
 export function RemoteUpdateSettings({ machine }: { machine: DrivenMachine }) {
   const supported = useAtomValue(drivenRpcVersionAtom) >= REMOTE_UPDATES_RPC_VERSION;
   const account = AsyncResult.getOrElse(useAtomValue(accountAtom), () => undefined);
-  const [choosing, setChoosing] = useState(false);
   const headless =
     account?._tag === "SignedIn" && account.devices.find((device) => device.id === machine.id)?.headless;
-  const canSwitch =
-    account?._tag === "SignedIn" &&
-    account.devices.some((device) => device.kind === "desktop" && device.id !== machine.id);
   const online = useAtomValue(connectionAtom) === "connected";
 
   return (
-    <SettingsPage
-      perMachine
-      title="Updates"
-      action={
-        canSwitch ? <RowButton onClick={() => setChoosing(true)}>Switch computer</RowButton> : undefined
-      }
-    >
-      {canSwitch && <SwitchComputerSheet open={choosing} onOpenChange={setChoosing} account={account} />}
+    <SettingsPage perMachine title="Updates">
       {!online ? (
         <SettingsNote>Waiting for {machine.name} to reconnect…</SettingsNote>
       ) : !supported ? (

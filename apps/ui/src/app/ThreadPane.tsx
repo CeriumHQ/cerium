@@ -35,7 +35,7 @@ import {
   webAccountIdAtom,
 } from "../backend/atoms.ts";
 import { connectionAtom, reconnectNow } from "../backend/client.ts";
-import { machineAtom } from "../backend/machine.ts";
+import { machineAtom, type DrivenMachine } from "../backend/machine.ts";
 import { WEB } from "../backend/target.ts";
 import { historyKey, readThreadHistory, saveThreadHistory } from "../web/threadHistory.ts";
 import { leadOf, modelLabel, toAgentSummaries, toThreadSummary } from "../backend/view.ts";
@@ -269,6 +269,10 @@ export interface ThreadPaneActions {
   readonly onSetUp: (() => void) | undefined;
   /** The new-thread folder the user picked. */
   readonly chooseFolder: (folder: string) => void;
+  /** Switches which computer a new thread starts on, and remembers it for the next one. */
+  readonly chooseMachine?:
+    | ((draftKey: string, mode: AppMode, machine: DrivenMachine | undefined) => void)
+    | undefined;
   readonly supportsNoProject: boolean;
 }
 
@@ -859,6 +863,12 @@ export function ThreadPane({
                           mode,
                           folder: newFolder,
                           onChooseFolder: actions.chooseFolder,
+                          ...(actions.chooseMachine
+                            ? {
+                                onChooseMachine: (next: DrivenMachine | undefined) =>
+                                  actions.chooseMachine!(draftKey, mode, next),
+                              }
+                            : {}),
                           supportsNoProject: actions.supportsNoProject,
                           available,
                           worktrees,

@@ -7,9 +7,7 @@ import { connectionProblemAtom, reconnectNow } from "../backend/client.ts";
 import { machineAtom } from "../backend/machine.ts";
 import { saveProject } from "../backend/projects.ts";
 import { WEB } from "../backend/target.ts";
-import { MachinePicker } from "../features/account/MachinePicker.tsx";
 import { presenceLabel, reachOf } from "../features/account/model.ts";
-import { SwitchComputerSheet } from "../features/account/SwitchComputerSheet.tsx";
 import { hasContent } from "../features/composer/draft.ts";
 import { draftsAtom } from "../features/composer/drafts.ts";
 import { takeShared } from "../features/composer/shareTarget.ts";
@@ -39,7 +37,7 @@ import { remember, stored } from "../lib/storage.ts";
 import { useLaunchRequests } from "../features/launch/launchRequests.ts";
 import { AppFrame } from "./AppFrame.tsx";
 import { useCompact } from "./compact.ts";
-import { connectionStatusOf, useConnectionStatus } from "./connectionStatus.ts";
+import { connectionStatusOf } from "./connectionStatus.ts";
 import { runBusy, type CompactWorkspace } from "./ThreadSheet.tsx";
 import { Rail } from "./Rail.tsx";
 import { soloThread } from "./threadWindow.ts";
@@ -217,16 +215,14 @@ export function Workspace() {
     });
 
   // `cerium .` opens a new thread in that folder, and `cerium "fix login"` one with that prompt waiting in
-  // its message box (apps/desktop/src/launch.ts). They are this computer's folders, so a window driving
-  // another machine leaves them.
+  // its message box (apps/desktop/src/launch.ts). They are this computer's folders, so they open here.
   useLaunchRequests((request) => {
     if (request.kind !== "folder" && request.kind !== "prompt") return false;
-    if (driven === undefined) {
-      tabView.startThreadFrom({
-        folder: request.folder,
-        text: request.kind === "prompt" ? request.text : "",
-      });
-    }
+    tabView.startThreadFrom({
+      folder: request.folder,
+      text: request.kind === "prompt" ? request.text : "",
+      machine: null,
+    });
     return true;
   });
 
@@ -354,8 +350,7 @@ export function Workspace() {
   const workspaceThread =
     workspacesOk && runThreadId !== undefined && !compact ? selected?.thread : undefined;
 
-  // How the line to the open thread's computer stands: the compact frame times it itself, and the
-  // machine picker marks its trigger with the timed one.
+  // How the line to the open thread's computer stands: the compact frame times it itself.
   const cloudHome =
     cloudSelected === undefined || cloudSelected.machine === drivenId ? undefined : cloudSelected.machine;
   const cloudDevice = cloudHome === undefined ? undefined : deviceOf(cloudHome);
@@ -373,17 +368,12 @@ export function Workspace() {
           },
     web: WEB,
   });
-  const timedConnectionStatus = useConnectionStatus(connectionStatus);
   const retryConnection = () => {
     reconnectNow();
     refreshThreads();
   };
   const [threadSheetOpen, setThreadSheetOpen] = useState(false);
-  const [switchOpen, setSwitchOpen] = useState(false);
   const [triageOpen, setTriageOpen] = useState(false);
-  const hasOtherMachines =
-    account._tag === "SignedIn" &&
-    account.devices.some((device) => device.kind === "desktop" && device.id !== drivenId);
 
   // Threads waiting on the user's approval, for the capsules and the triage sheet.
   const viewedId = viewed?.thread.id;
@@ -474,8 +464,6 @@ export function Workspace() {
       onRetryConnection={retryConnection}
       threadSheetOpen={threadSheetOpen}
       onThreadSheetOpenChange={setThreadSheetOpen}
-      hasOtherMachines={hasOtherMachines}
-      onSwitchMachine={() => setSwitchOpen(true)}
       {...(solo === undefined
         ? {
             waitingCount: waiting.length,
@@ -484,11 +472,8 @@ export function Workspace() {
             onOpenTriage: () => setTriageOpen(true),
           }
         : {})}
-      extraBackDepth={(triageOpen ? 1 : 0) + (switchOpen ? 1 : 0)}
-      onCloseOverlay={() => {
-        if (switchOpen) setSwitchOpen(false);
-        else setTriageOpen(false);
-      }}
+      extraBackDepth={triageOpen ? 1 : 0}
+      onCloseOverlay={() => setTriageOpen(false)}
       {...(compactThread === undefined
         ? {}
         : {
@@ -554,7 +539,7 @@ export function Workspace() {
           onNewThreadIn={(picked) => {
             chooseFolder(picked);
             void save({ payload: { path: picked } }).catch(() => undefined);
-            newThread("work");
+            startThreadFrom({ folder: picked, text: "" });
           }}
           {...sidebarActions}
           {...(paneActions.moveToWork ? { onMoveToWork: (threadId: string) => setMoveChatId(threadId) } : {})}
@@ -565,7 +550,6 @@ export function Workspace() {
           onRefresh={retryConnection}
         />
       }
-      machinePicker={<MachinePicker account={account} status={timedConnectionStatus} />}
       tabs={
         <ThreadTabs
           tabs={
@@ -720,16 +704,13 @@ export function Workspace() {
         </>
       )}
       {solo ? null : (
-        <>
-          <TriageSheet
-            open={triageOpen}
-            onOpenChange={setTriageOpen}
-            threads={summaries}
-            current={viewedId}
-            onOpen={openThreadById}
-          />
-          <SwitchComputerSheet open={switchOpen} onOpenChange={setSwitchOpen} account={account} />
-        </>
+        <TriageSheet
+          open={triageOpen}
+          onOpenChange={setTriageOpen}
+          threads={summaries}
+          current={viewedId}
+          onOpen={openThreadById}
+        />
       )}
       {stopAllDialog}
       {archiveDialog}

@@ -99,11 +99,6 @@ interface TitlebarProps {
   readonly workspace?: ReactNode;
   /** The Preview pane's button, offered while the thread can have a browser: the desktop app's own threads. */
   readonly preview?: PreviewToggleProps;
-  /**
-   * Which of the account's computers the window drives, once there's a choice. It sits over the
-   * sidebar, whose threads are that computer's, leaving the bar's end to the thread's own controls.
-   */
-  readonly machinePicker?: ReactNode;
   /** The open threads' tabs, which take the title's place. */
   readonly tabs?: ReactNode;
 }
@@ -126,7 +121,6 @@ export function Titlebar({
   run,
   workspace,
   preview,
-  machinePicker,
   tabs,
 }: TitlebarProps) {
   const covered = page !== undefined;
@@ -158,13 +152,10 @@ export function Titlebar({
           <CeriumBrand nameClassName="max-lg:hidden" />
           <NightlyTag />
         </span>
-        {machinePicker ? (
-          <div className="ml-auto flex min-w-0 [app-region:no-drag]">{machinePicker}</div>
-        ) : null}
         {alone ? null : (
           <div
             inert={covered}
-            className={`${machinePicker ? "" : "ml-auto "}flex shrink-0 items-center transition-opacity duration-200 [app-region:no-drag] ${covered ? "opacity-0" : ""}`}
+            className={`ml-auto flex shrink-0 items-center transition-opacity duration-200 [app-region:no-drag] ${covered ? "opacity-0" : ""}`}
           >
             <IconButton
               icon={PanelLeft}

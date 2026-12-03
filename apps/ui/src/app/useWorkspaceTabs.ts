@@ -1,8 +1,10 @@
 import { type DeviceId, type DeviceInfo } from "@cerium/protocol";
 import { RegistryContext } from "@effect/atom-react";
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useEffectEvent, useRef } from "react";
 
-import { driveMachine } from "../backend/machine.ts";
+import { driveMachine, preferredNewThreadMachine, rememberNewThreadMachine } from "../backend/machine.ts";
+import { WEB } from "../backend/target.ts";
+import { reachOf } from "../features/account/model.ts";
 import { hasContent } from "../features/composer/draft.ts";
 import {
   draftsAtom,
@@ -10,6 +12,7 @@ import {
   newDraftKey,
   startedNow,
   withDraft,
+  withDraftMachine,
   withoutDraft,
   type NewThreadDraft,
 } from "../features/composer/drafts.ts";
@@ -61,6 +64,12 @@ export interface ThreadBrief {
   readonly worktree?: boolean;
   readonly workspace?: WorkspaceChoice;
   readonly taskId?: string;
+  /**
+   * Which computer this new thread starts on: `null` forces this computer, a `DrivenMachine` targets
+   * that computer, and `undefined` keeps the current computer when `folder` is given or uses the
+   * latest new-thread choice otherwise.
+   */
+  readonly machine?: DrivenMachine | null;
 }
 
 export function useWorkspaceTabs({
@@ -104,14 +113,41 @@ export function useWorkspaceTabs({
     session,
     resumePending,
   } = sessionState;
-  const { live, summaries, thisComputer, nameOf, reachableHome, setHeldUnread, drivenDevice, projectOf } =
-    threads;
+  const {
+    live,
+    heard,
+    account,
+    summaries,
+    thisComputer,
+    deviceOf,
+    nameOf,
+    reachableHome,
+    setHeldUnread,
+    drivenDevice,
+    projectOf,
+  } = threads;
   const { focusComposer, routedDraftKey, scheduleFocus } = composer;
+  const preferred = preferredNewThreadMachine(account);
+  /** Which machine each non-thread tab (file, diff, GitHub PR/issue) was opened on. */
+  const tabMachines = useRef(new Map<string, DrivenMachine | undefined>());
+  /** Switches the active backend connection and shows `id` once the switch lands. */
+  const switchMachine = (next: DrivenMachine | undefined, id: string, nextPanes?: Panes) => {
+    setOpenAfterSwitch({ id, ...(nextPanes === undefined ? {} : { panes: nextPanes }) });
+    setPane("main");
+    driveMachine(registry, next);
+  };
+  /** Resolves a stored draft machine id to a DrivenMachine (undefined for this computer). */
+  const draftTargetMachine = (machine: string | undefined): DrivenMachine | undefined => {
+    if (machine === undefined || machine === thisComputer) return undefined;
+    return { id: machine as DeviceId, name: nameOf(machine) };
+  };
   /** Opens another machine's thread there: the window drives that machine, then shows it. */
   const openOn = (device: DeviceInfo, threadId: string, next?: Panes) => {
-    setOpenAfterSwitch({ id: threadId, ...(next === undefined ? {} : { panes: next }) });
-    setPane("main");
-    driveMachine(registry, device.id === thisComputer ? undefined : { id: device.id, name: device.name });
+    switchMachine(
+      device.id === thisComputer ? undefined : { id: device.id, name: device.name },
+      threadId,
+      next,
+    );
   };
   const openSummary = (summary: ThreadSummary, next?: Panes) => {
     showThreads();
@@ -124,12 +160,39 @@ export function useWorkspaceTabs({
     setOpenThread(summary.id);
     setPane("main");
   };
+  /**
+   * On desktop launch, once the account roster arrives:
+   * - Restoring a session on another computer switches back to it if reachable.
+   * - Starting fresh on an untouched blank new thread defaults to the user's latest device choice.
+   */
+  const appliedInitialMachine = useRef(false);
+  const applyInitialMachine = useEffectEvent(() => {
+    if (appliedInitialMachine.current || WEB || solo !== undefined || account._tag !== "SignedIn") return;
+    appliedInitialMachine.current = true;
+    if (session !== undefined) {
+      if (session.machine !== undefined && session.machine !== driven?.id) {
+        const device = deviceOf(session.machine);
+        if (device !== undefined && reachOf(device).kind === "reachable") {
+          driveMachine(registry, { id: device.id, name: device.name });
+        }
+      }
+      return;
+    }
+    if (openThread === undefined && registry.get(draftsAtom)[blank] === undefined) {
+      const next = preferredNewThreadMachine(account);
+      if (next !== undefined && next.id !== driven?.id) {
+        setOpenAfterSwitch({ id: blank });
+        driveMachine(registry, next);
+      }
+    }
+  });
+  useEffect(() => applyInitialMachine(), [account._tag]);
+
   const tabs = useThreadTabs({
-    machine: driven?.id ?? "local",
     mode,
     active: current,
     threads: summaries,
-    loaded: live,
+    loaded: live && (account._tag !== "SignedIn" || heard),
     initial: session?.tabs,
     onShow: (key) => {
       if (!isNewDraftKey(key) && !isNonThreadKey(key)) {
@@ -138,11 +201,32 @@ export function useWorkspaceTabs({
         return;
       }
       showThreads();
+      if (isNewDraftKey(key)) {
+        const draft = registry.get(draftsAtom)[key];
+        const target = draft?.start !== undefined ? draftTargetMachine(draft.start.machine) : preferred;
+        if (target?.id !== driven?.id) {
+          switchMachine(target, key);
+          return;
+        }
+      } else if (tabMachines.current.has(key)) {
+        const target = tabMachines.current.get(key);
+        const device = target === undefined ? undefined : deviceOf(target.id);
+        const canSwitch =
+          target === undefined || (device !== undefined && reachOf(device).kind === "reachable");
+        if (canSwitch && target?.id !== driven?.id) {
+          switchMachine(target, key);
+          return;
+        }
+      }
       setOpenThread(key);
       setPane("main");
     },
     onFresh: (key, focus) => {
       showThreads();
+      if (preferred?.id !== driven?.id) {
+        switchMachine(preferred, key);
+        return;
+      }
       setBlank(key);
       setOpenThread(undefined);
       setPane("main");
@@ -150,6 +234,7 @@ export function useWorkspaceTabs({
     },
     // A closed tab's new thread that has nothing in it is forgotten, with what was picked in it.
     onClosed: (keys) => {
+      for (const key of keys) tabMachines.current.delete(key);
       const drafts = registry.get(draftsAtom);
       const empty = keys.filter((key) => isNewDraftKey(key) && !hasContent(drafts[key]));
       if (empty.length > 0) registry.set(draftsAtom, empty.reduce(withoutDraft, drafts));
@@ -183,6 +268,7 @@ export function useWorkspaceTabs({
    * tabs: it shows there in a pane beside the thread.
    */
   const showTab = (key: string) => {
+    if (isNonThreadKey(key)) tabMachines.current.set(key, driven);
     if (solo) {
       const next = besideThread(panes, solo.id, key, newPaneId());
       setStoredPanes(next);
@@ -201,7 +287,15 @@ export function useWorkspaceTabs({
    * Starts a work thread that looks into a pull request or an issue: a new thread in the folder's
    * project with the brief in its message box, for the user to pick the model and send.
    */
-  const startThreadFrom = ({ folder, text, worktree, workspace, taskId }: ThreadBrief) => {
+  const startThreadFrom = ({ folder, text, worktree, workspace, taskId, machine }: ThreadBrief) => {
+    const targetMachine =
+      machine === null
+        ? undefined
+        : machine !== undefined
+          ? machine
+          : folder === undefined
+            ? preferred
+            : driven;
     const key = newDraftKey("work");
     registry.set(
       draftsAtom,
@@ -210,8 +304,10 @@ export function useWorkspaceTabs({
         attachments: [],
         start: startedNow({
           mode: "work",
-          ...(folder === undefined ? {} : { folder: projectOf(folder) }),
-          ...(driven ? { machine: driven.id } : {}),
+          ...(folder === undefined
+            ? {}
+            : { folder: targetMachine?.id === driven?.id ? projectOf(folder) : folder }),
+          ...(targetMachine ? { machine: targetMachine.id } : {}),
           ...(worktree === undefined || !worktreesOk ? {} : { worktree }),
           ...(workspace === undefined ? {} : { workspace }),
           ...(taskId === undefined ? {} : { taskId }),
@@ -225,19 +321,70 @@ export function useWorkspaceTabs({
     }
     showThreads();
     tabs.openAs(key, "tab");
+    if (compact) closeSide();
+    if (targetMachine?.id !== driven?.id) {
+      switchMachine(targetMachine, key);
+      return;
+    }
     setOpenThread(key);
     setPane("main");
-    if (compact) closeSide();
     focusComposer();
   };
   /**
    * Opens a blank new thread or chat, ready to type the first message: in a tab of its own, unless
-   * a tab already holds an empty one of that mode. One the user wrote in stays in the sidebar as a draft.
+   * a tab already holds an empty one of that mode. Defaults to the user's latest device choice.
    */
   const startNew = (targetMode: AppMode = mode) => {
     showThreads();
-    tabs.newTab(targetMode);
+    const emptyTab = tabs.findEmpty(targetMode);
+    if (emptyTab !== undefined) {
+      if (preferred?.id !== driven?.id) {
+        switchMachine(preferred, emptyTab);
+        return;
+      }
+      setOpenThread(emptyTab);
+      setPane("main");
+      focusComposer();
+      return;
+    }
+    const key = newDraftKey(targetMode);
+    tabs.openAs(key, "tab");
+    if (preferred?.id !== driven?.id) {
+      switchMachine(preferred, key);
+      return;
+    }
+    setBlank(key);
+    setOpenThread(undefined);
+    setPane("main");
     focusComposer();
+  };
+
+  /** Chooses which computer a new thread starts on, and remembers it as the default for the next one. */
+  const chooseNewThreadMachine = (
+    draftKey: string,
+    draftMode: AppMode,
+    nextMachine: DrivenMachine | undefined,
+  ) => {
+    rememberNewThreadMachine(nextMachine?.id);
+    const currentDraft = registry.get(draftsAtom)[draftKey];
+    const currentMachineId =
+      currentDraft?.start?.machine === thisComputer ? undefined : currentDraft?.start?.machine;
+    if (
+      nextMachine?.id === driven?.id &&
+      (currentDraft?.start === undefined || currentMachineId === nextMachine?.id)
+    ) {
+      return;
+    }
+    registry.set(
+      draftsAtom,
+      withDraft(registry.get(draftsAtom), draftKey, (draft) =>
+        withDraftMachine(draft, draftMode, nextMachine?.id),
+      ),
+    );
+    if (nextMachine?.id !== driven?.id) {
+      showThreads();
+      switchMachine(nextMachine, draftKey);
+    }
   };
 
   /** Opens a thread not started yet, on the machine it starts on. */
@@ -405,13 +552,20 @@ export function useWorkspaceTabs({
     applyPanes(resizeSplit(panes, path, sizes));
 
   return {
-    tabs,
+    tabs: {
+      ...tabs,
+      actions: {
+        ...tabs.actions,
+        onNewTab: () => newThread(mode),
+      },
+    },
     openOn,
     openSummary,
     showTab,
     startThreadFrom,
     startNew,
     newThread,
+    chooseNewThreadMachine,
     openNewDraft,
     discardDraft,
     returnToComposer,

@@ -24,8 +24,36 @@ import {
 } from "./model.ts";
 import type { TabActions, TabView } from "./ThreadTabs.tsx";
 
-/** Every machine's unified tabs: switching to another computer and back finds its tabs as they were. */
+/** Unified tabs across machines: opening threads from different computers keeps them in one strip. */
 export type TabStrips = Readonly<Record<string, TabStrip>>;
+
+const UNIFIED_STRIP = "local";
+
+/** Merges older per-machine tab strips into one unified strip so no open tabs are lost on reload. */
+const unifyStrips = (initial: TabStrips | undefined): TabStrips => {
+  if (initial === undefined) return {};
+  const entries = Object.entries(initial);
+  if (entries.length === 0 || (entries.length === 1 && entries[0]?.[0] === UNIFIED_STRIP)) return initial;
+  const keys: Array<string> = [];
+  const closed: Array<string> = [];
+  let active: string | undefined;
+  let preview: string | undefined;
+  for (const [, strip] of entries) {
+    for (const key of strip.keys) if (!keys.includes(key)) keys.push(key);
+    for (const key of strip.closed) if (!closed.includes(key)) closed.push(key);
+    if (active === undefined && strip.active !== undefined) active = strip.active;
+    if (preview === undefined && strip.preview !== undefined) preview = strip.preview;
+  }
+  const open = new Set(keys);
+  return {
+    [UNIFIED_STRIP]: {
+      keys,
+      closed: closed.filter((key) => !open.has(key)),
+      ...(active === undefined ? {} : { active }),
+      ...(preview === undefined ? {} : { preview }),
+    },
+  };
+};
 
 const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 
@@ -37,7 +65,6 @@ const baseName = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ??
  * The window still decides what's shown; the tabs ask it through `onShow`.
  */
 export function useThreadTabs({
-  machine,
   mode,
   active,
   threads,
@@ -45,10 +72,9 @@ export function useThreadTabs({
   initial,
   onShow,
   onFresh,
+  onNewTab,
   onClosed,
 }: {
-  /** The machine the window drives, whose tabs show. */
-  machine: string;
   /** The sidebar's active mode, deciding whether the "+" button opens a new work thread or a new chat. */
   mode: AppMode;
   /** The thread, or the key of the thread not started yet, the window shows. */
@@ -61,6 +87,8 @@ export function useThreadTabs({
   onShow: (key: string) => void;
   /** Shows the blank new thread `key` in place of the window's current one. */
   onFresh: (key: string, focus: boolean) => void;
+  /** Starts a new thread or chat when the "+" button is clicked; defaults to `newTab(mode)`. */
+  onNewTab?: () => void;
   /**
    * Tabs closed, for the window to forget the empty drafts among them and close their panes. Returns
    * what shows in place of the active tab when it closed, if the window has its own idea (the pane
@@ -68,16 +96,16 @@ export function useThreadTabs({
    */
   onClosed: (keys: ReadonlyArray<string>) => string | undefined;
 }) {
-  const [strips, setStrips] = useState<TabStrips>(() => initial ?? {});
+  const [strips, setStrips] = useState<TabStrips>(() => unifyStrips(initial));
   /** How the next thread shown opens, when it isn't the preview. */
   const [opening, setOpening] = useState<{ readonly key: string; readonly as: OpenAs }>();
   const drafts = useAtomValue(newThreadDraftTabsAtom);
   const githubTitles = useAtomValue(githubTitlesAtom);
-  const strip = strips[machine] ?? emptyStrip;
+  const strip = strips[UNIFIED_STRIP] ?? emptyStrip;
   const update = (change: (strip: TabStrip) => TabStrip) =>
     setStrips((all) => ({
       ...all,
-      [machine]: change(all[machine] ?? emptyStrip),
+      [UNIFIED_STRIP]: change(all[UNIFIED_STRIP] ?? emptyStrip),
     }));
 
   /** A tab that holds a new thread with nothing in it yet, which can be replaced or reused without loss. */
@@ -180,11 +208,12 @@ export function useThreadTabs({
     setOpening({ key, as: "tab" });
     onFresh(key, focus);
   };
+  /** An existing empty new-thread/chat tab of `targetMode`, if one is already open. */
+  const findEmpty = (targetMode: AppMode = mode) =>
+    isEmptyOfMode(active, targetMode) ? active : keys.find((key) => isEmptyOfMode(key, targetMode));
   /** Opens a new thread/chat: reuses an empty tab of the same mode if one exists, else opens a fresh one. */
   const newTab = (targetMode: AppMode = mode) => {
-    const emptyTab = isEmptyOfMode(active, targetMode)
-      ? active
-      : keys.find((key) => isEmptyOfMode(key, targetMode));
+    const emptyTab = findEmpty(targetMode);
     if (emptyTab === undefined) fresh(true, targetMode);
     else show(emptyTab);
   };
@@ -217,7 +246,7 @@ export function useThreadTabs({
     onClose: (closing) => close(closing),
     onKeep: (key) => update((current) => keepTab(current, key)),
     onMove: (key, index) => update((current) => moveTab({ ...current, keys }, key, index)),
-    onNewTab: () => newTab(mode),
+    onNewTab: () => (onNewTab ? onNewTab() : newTab(mode)),
     ...(reopenable ? { onReopen: reopen } : {}),
   };
 
@@ -247,6 +276,7 @@ export function useThreadTabs({
     },
     /** Opens a new thread or chat: in an empty tab of that mode if one exists, else in a tab of its own. */
     newTab,
+    findEmpty,
     // The shortcuts.
     closeActive: () => close([active]),
     reopen,

@@ -102,8 +102,6 @@ interface AppFrameProps {
   readonly pane: "list" | "main";
   /** From the open thread back to the threads. */
   readonly onBack: () => void;
-  /** Which of the account's computers the window drives, once there's a choice. */
-  readonly machinePicker?: ReactNode;
   /** The open threads' tabs, in the titlebar of the wide window. */
   readonly tabs?: ReactNode;
   /** Closes the dialog open over the window, while one is: a phone's Back closes it first. */
@@ -116,9 +114,6 @@ interface AppFrameProps {
   readonly connectionStatus?: ConnectionStatus;
   /** Tries the line again now, from the Thread sheet's Connection card. */
   readonly onRetryConnection?: () => unknown;
-  /** Picks another of the account's computers, offered while `hasOtherMachines`. */
-  readonly onSwitchMachine?: () => void;
-  readonly hasOtherMachines?: boolean;
   /** Threads waiting on the user, for the thread list's capsule. */
   readonly waitingCount?: number;
   /** Threads other than the open one waiting on the user, for the thread bar's capsule. */
@@ -244,7 +239,6 @@ function DesktopFrame({
   preview,
   settings,
   page,
-  machinePicker,
   tabs,
   children,
 }: AppFrameProps) {
@@ -316,7 +310,7 @@ function DesktopFrame({
         {...(run ? { run } : {})}
         {...(workspace ? { workspace } : {})}
         {...(preview ? { preview } : {})}
-        {...(alone ? {} : { machinePicker, tabs })}
+        {...(alone ? {} : { tabs })}
       />
       <div className="flex min-h-0 flex-1">
         {/* A sunken strip of its own, so the places read apart from the sidebar's list on the same glass. */}
@@ -495,7 +489,6 @@ function CompactFrame({
   preview,
   settings,
   page,
-  machinePicker,
   closeDialog,
   pane,
   onBack,
@@ -503,8 +496,6 @@ function CompactFrame({
   compactSubtitleKey,
   connectionStatus,
   onRetryConnection,
-  onSwitchMachine,
-  hasOtherMachines = false,
   waitingCount = 0,
   otherWaitingCount = 0,
   onJumpWaiting,
@@ -609,17 +600,14 @@ function CompactFrame({
                   </div>
                 }
                 trailing={
-                  <>
-                    {onJumpWaiting ? (
-                      <WaitingCapsule
-                        count={waitingCount}
-                        onJump={onJumpWaiting}
-                        {...(onOpenTriage ? { onOpenSheet: onOpenTriage } : {})}
-                        className="mr-1"
-                      />
-                    ) : null}
-                    {machinePicker}
-                  </>
+                  onJumpWaiting ? (
+                    <WaitingCapsule
+                      count={waitingCount}
+                      onJump={onJumpWaiting}
+                      {...(onOpenTriage ? { onOpenSheet: onOpenTriage } : {})}
+                      className="mr-1"
+                    />
+                  ) : null
                 }
               />
               <div className={`${notchSides} min-h-0 flex-1`}>{sidebar}</div>
@@ -669,8 +657,6 @@ function CompactFrame({
                   title={threadTitle}
                   connectionStatus={shownStatus}
                   onRetry={onRetryConnection}
-                  onSwitchMachine={onSwitchMachine}
-                  hasOtherMachines={hasOtherMachines}
                   workspace={compactWorkspace}
                   run={run}
                   agents={agents}
@@ -691,7 +677,6 @@ function CompactFrame({
                     <CeriumBrand />
                   </div>
                 }
-                trailing={machinePicker}
               />
               <div className={`${notchSides} min-h-0 flex-1`}>{page?.list}</div>
               <div className={`${notchSides} pb-[max(env(safe-area-inset-bottom),6px)]`}>

@@ -126,7 +126,7 @@ export function useThreadPaneActions({
   const registry = useContext(RegistryContext);
   const { blank, setOpenThread, setStoredPanes, setPane, chooseFolder } = sessionState;
   const { drivenDevice, connection, refreshThreads, agents, selected, cloudSelected, noHarness } = threads;
-  const { tabs, panesArea } = tabView;
+  const { tabs, panesArea, chooseNewThreadMachine } = tabView;
   const { openKey, focusComposer } = composer;
   const { setInspectedAgent, setSidePanel } = panels;
   const { openTurnFile } = tools;
@@ -373,6 +373,7 @@ export function useThreadPaneActions({
     confirmsSetup: drivenDevice === undefined || (drivenDevice.rpcVersion ?? 0) >= SCRIPT_BOOT_VERSION,
     onSetUp: noHarness ? () => openSettings("harnesses") : undefined,
     chooseFolder,
+    chooseMachine: chooseNewThreadMachine,
     supportsNoProject:
       drivenDevice === undefined || (drivenDevice.rpcVersion ?? 0) >= OPTIONAL_PROJECT_RPC_VERSION,
   };

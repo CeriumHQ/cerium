@@ -52,6 +52,7 @@ import { QueueTray, type Queue } from "./QueueTray.tsx";
 import { ThreadTeamChip } from "../teams/TeamParts.tsx";
 import { leadModelChip, startModelChip } from "./ComposerModelChips.tsx";
 import { ComposerProjectControls } from "./ComposerProjectControls.tsx";
+import { useHasDevicePicker } from "./DevicePicker.tsx";
 import type { ComposerCommands, ComposerTarget, OutgoingMessage, ThreadSetup } from "./composerTypes.ts";
 import { useComposerActions } from "./useComposerActions.tsx";
 import { isLongPaste } from "./pastedText.ts";
@@ -169,6 +170,8 @@ export function Composer({
   const editor = useRef<PromptEditorHandle>(null);
   const filePicker = useRef<HTMLInputElement>(null);
   const [projectsOpen, setProjectsOpen] = useState(false);
+  const [deviceOpen, setDeviceOpen] = useState(false);
+  const hasDevice = useHasDevicePicker();
   /**
    * Writing in the box, or using what it opened, which unfolds a new thread's setup row. Focus that
    * moves among the box's controls and their menus (portalled, but still under the box in React's
@@ -382,7 +385,8 @@ export function Composer({
     !written &&
     draft.attachments.length === 0 &&
     !needsFolder &&
-    !projectsOpen;
+    !projectsOpen &&
+    !deviceOpen;
   const inline = oneLine || compact || rests;
   // The glass carries the message, controls and trays between the one-line and open shapes.
   const glass = useRef<HTMLDivElement>(null);
@@ -637,12 +641,16 @@ export function Composer({
     return true;
   };
   useImperativeHandle(commands, () => ({ openModels, steerNow }));
+  const showDevice = target.kind === "new" && target.onChooseMachine !== undefined && hasDevice;
   const newPlace =
-    target.kind === "new" && target.mode === "work" ? (
+    target.kind === "new" && (target.mode === "work" || showDevice) ? (
       <ComposerProjectControls
         target={target}
         start={start}
         draft={draft}
+        showDevice={showDevice}
+        deviceOpen={deviceOpen}
+        setDeviceOpen={setDeviceOpen}
         projectsOpen={projectsOpen}
         setProjectsOpen={setProjectsOpen}
         asksForProject={asksForProject}
