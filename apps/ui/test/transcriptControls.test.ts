@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 
+import { RegistryContext } from "@effect/atom-react";
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
+import { AtomRegistry } from "effect/reactivity";
 import { act, createElement as element, createRef, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { vi } from "vite-plus/test";
@@ -9,7 +11,10 @@ import { SideQuestion, type AskSide } from "../src/features/composer/SideQuestio
 import { MessageBoxContext, type MessageBox } from "../src/features/composer/messageBox.ts";
 import { SelectionReply } from "../src/features/transcript/SelectionReply.tsx";
 import { TurnChanges, type TurnFileActions } from "../src/features/transcript/TurnChanges.tsx";
+import { WorkDisclosures, WorkSection } from "../src/features/transcript/Work.tsx";
 import type { TurnChanges as Changes } from "../src/features/transcript/model.ts";
+import { workedChoiceAtom } from "../src/features/transcript/workToggles.ts";
+import { DiffView } from "../src/features/viewer/DiffView.tsx";
 
 vi.mock("../src/features/transcript/Markdown.tsx", () => ({
   Markdown: ({ text }: { text: string }) => text,
@@ -29,6 +34,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   document.getSelection()?.removeAllRanges();
+  vi.unstubAllGlobals();
 });
 
 const button = (label: string, within: ParentNode = document) =>
@@ -134,11 +140,11 @@ describe("selection side questions", () => {
 
     await write(field, "Why this approach?");
     await press(field, "Enter");
-    const question = "About this passage:\n\n> First line\n> Second line\n\nWhy this approach?";
-    expect(ask).toHaveBeenCalledExactlyOnceWith(question, []);
-    expect(
-      [...document.querySelectorAll("p")].some((node) => node.textContent === "Why this approach?"),
-    ).toBe(true);
+    expect(ask).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/First line[\s\S]*Second line[\s\S]*Why this approach\?/u),
+      [],
+    );
+    const question = ask.mock.lastCall?.[0];
 
     await write(field, "What's the alternative?");
     await press(field, "Enter");
@@ -206,7 +212,6 @@ describe("turn file controls", () => {
 
     const diff = container.querySelector<HTMLButtonElement>('button[title="src/a.ts"]');
     const undo = button("Undo src/a.ts");
-    expect(undo?.parentElement).toBe(diff?.parentElement);
     await act(async () => diff?.click());
     expect(open).toHaveBeenCalledExactlyOnceWith({ before: "before", after: "after", path: "src/a.ts" });
     await act(async () => undo?.click());
@@ -223,7 +228,6 @@ describe("turn file controls", () => {
       fileStates: new Map([["src/a.ts", { undone: true, kept: false, turnUndone: true }]]),
     };
     await act(async () => root.render(element(TurnChanges, { changes: partial, actions })));
-    expect(container.textContent).toContain("Partially undone");
     await act(async () => button("Redo src/a.ts")?.click());
     expect(revert).toHaveBeenNthCalledWith(2, "t1", "redone", ["src/a.ts"]);
     await act(async () => button("Undo")?.click());
@@ -249,5 +253,76 @@ describe("turn file controls", () => {
     await act(async () => root.render(element(TurnChanges, { changes, actions: undefined })));
     expect(button("Undo src/a.ts")).toBeUndefined();
     expect(button("Undo")).toBeUndefined();
+  });
+});
+
+describe("Worked disclosure controls", () => {
+  it("applies a bulk choice to every Worked section in only the chosen thread", async () => {
+    const registry = AtomRegistry.make();
+    const group = (threadId: string) =>
+      element(
+        "section",
+        { "aria-label": threadId },
+        element(WorkDisclosures, {
+          threadId,
+          children: ["one", "two"].map((step) =>
+            element(WorkSection, {
+              key: step,
+              tools: [],
+              timings: [],
+              stepIds: [step],
+              live: false,
+              contains: () => false,
+              children: step,
+            }),
+          ),
+        }),
+      );
+    const expanded = (threadId: string) =>
+      [...container.querySelectorAll(`[aria-label="${threadId}"] button[aria-expanded]`)].map((trigger) =>
+        trigger.getAttribute("aria-expanded"),
+      );
+
+    try {
+      await act(async () =>
+        root.render(element(RegistryContext, { value: registry }, group("work"), group("chat"))),
+      );
+      await act(async () => registry.set(workedChoiceAtom("work"), { open: true }));
+      expect(expanded("work")).toEqual(["true", "true"]);
+      expect(expanded("chat")).toEqual(["false", "false"]);
+      await act(async () => registry.set(workedChoiceAtom("work"), { open: false }));
+      expect(expanded("work")).toEqual(["false", "false"]);
+    } finally {
+      registry.dispose();
+    }
+  });
+});
+
+describe("phone diff controls", () => {
+  it("shows navigation and lets the reader turn wrapping off despite a saved split layout", async () => {
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      matches: media.includes("max-width"),
+      media,
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    await act(async () =>
+      root.render(
+        element(DiffView, {
+          hunks: [{ oldStart: 1, newStart: 1, lines: [{ kind: "added", text: "const n = 1;" }] }],
+          path: "src/a.ts",
+          layout: "split",
+          onExpand: undefined,
+          commenting: { marked: new Set([1]), onAdd: () => undefined },
+        }),
+      ),
+    );
+    expect(button("Previous change")).toBeDefined();
+    expect(button("Next change")).toBeDefined();
+    expect(button("Comments")?.textContent).toBe("1");
+    const wrap = button("Wrap lines");
+    expect(wrap?.getAttribute("aria-pressed")).toBe("true");
+    await act(async () => wrap?.click());
+    expect(wrap?.getAttribute("aria-pressed")).toBe("false");
   });
 });

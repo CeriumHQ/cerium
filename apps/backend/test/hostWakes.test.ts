@@ -3,29 +3,31 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import { hostWakes } from "../src/hostWakes.ts";
 
-const monitor = new EventEmitter();
-const output = new EventEmitter();
-const kill = vi.fn<() => boolean>(() => true);
-const port = new EventEmitter();
-
-vi.mock("node:child_process", () => ({
-  spawn: () => Object.assign(monitor, { stdout: output, kill }),
-}));
-vi.mock("../src/shell.ts", () => ({
-  // Resolve the port on first registration, after this module has initialized.
-  desktopPort: {
-    on: (...args: Parameters<EventEmitter["on"]>) => port.on(...args),
-    off: (...args: Parameters<EventEmitter["off"]>) => port.off(...args),
-  },
-}));
+const wakes = (check: () => void, connected: () => boolean) => {
+  const monitor = new EventEmitter();
+  const port = new EventEmitter();
+  const stopMonitoring = vi.fn<() => void>();
+  const stop = hostWakes(check, connected, {
+    port,
+    watch: (changed, closed) => {
+      monitor.on("data", changed);
+      monitor.once("close", closed);
+      return () => {
+        monitor.off("data", changed);
+        stopMonitoring();
+      };
+    },
+  });
+  return { monitor, port, stop, stopMonitoring };
+};
 
 describe("host relay wake notifications", () => {
   it("coalesces native network and desktop resume notifications and releases both at sign-out", () => {
     vi.useFakeTimers();
     const check = vi.fn<() => void>();
-    const stop = hostWakes(check, () => true);
+    const { monitor, port, stop, stopMonitoring } = wakes(check, () => true);
     try {
-      output.emit("data", "network");
+      monitor.emit("data", "network");
       port.emit("message", { data: "check-relay" });
       vi.advanceTimersByTime(250);
       expect(check).toHaveBeenCalledTimes(1);
@@ -33,11 +35,11 @@ describe("host relay wake notifications", () => {
     } finally {
       stop();
       try {
-        output.emit("data", "late");
+        monitor.emit("data", "late");
         vi.advanceTimersByTime(20_000);
         expect(check).toHaveBeenCalledTimes(1);
         expect(port.listenerCount("message")).toBe(0);
-        expect(kill).toHaveBeenCalled();
+        expect(stopMonitoring).toHaveBeenCalled();
       } finally {
         vi.useRealTimers();
       }
@@ -48,7 +50,7 @@ describe("host relay wake notifications", () => {
     vi.useFakeTimers();
     const check = vi.fn<() => void>();
     let connected = false;
-    const stop = hostWakes(check, () => connected);
+    const { monitor, stop } = wakes(check, () => connected);
     try {
       vi.setSystemTime(Date.now() + 5_000);
       vi.advanceTimersByTime(2_250);

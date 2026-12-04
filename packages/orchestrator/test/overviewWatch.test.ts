@@ -1,9 +1,14 @@
+import { makeFakeAdapter } from "@cerium/harness/testing";
 import type { ThreadId, ThreadOverview, ThreadOverviewUpdate } from "@cerium/protocol";
 import { applyOverviewUpdate } from "@cerium/protocol";
+import { Store } from "@cerium/store";
 import { assert, describe, it } from "@effect/vitest";
 import { Deferred, Effect, Fiber, Queue, Stream } from "effect";
 import { TestClock } from "effect/testing";
+
+import { Orchestrator } from "../src/index.ts";
 import { makeOverviewWatch } from "../src/overviewWatch.ts";
+import { testLayer } from "./fakes.ts";
 
 const overview = (id: string, title = id, archivedAt?: number): ThreadOverview => ({
   thread: {
@@ -121,5 +126,77 @@ describe("overview watch", () => {
         );
       }),
     ),
+  );
+});
+
+describe("thread overview invalidation", () => {
+  it.effect(
+    "publishes metadata and approval edits without transcript events, but ignores stored tool events",
+    () => {
+      const fake = makeFakeAdapter("claude");
+      return Effect.scoped(
+        Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator,
+            store = yield* Store;
+          let current: ReadonlyArray<ThreadOverview> = [];
+          let patches = 0;
+          const ready = yield* Deferred.make<void>();
+          yield* orchestrator.watchThreadOverviews.pipe(
+            Stream.runForEach((update) =>
+              Effect.gen(function* () {
+                current = applyOverviewUpdate(current, update);
+                if (update._tag === "Patch") patches++;
+                else yield* Deferred.succeed(ready, undefined);
+              }),
+            ),
+            Effect.forkScoped,
+          );
+          yield* Deferred.await(ready);
+          yield* TestClock.adjust("1 second");
+          const { thread, lead } = yield* orchestrator.createThread({
+            title: "Original",
+            mode: "work",
+            cwd: ".",
+            lead: { provider: "claude", model: "opus", access: "ask" },
+          });
+          const row = () => current.find((value) => value.thread.id === thread.id);
+          yield* TestClock.adjust("250 millis");
+          assert.isDefined(row());
+          yield* orchestrator.renameThread(thread.id, "Renamed elsewhere");
+          yield* TestClock.adjust("250 millis");
+          assert.strictEqual(row()?.thread.title, "Renamed elsewhere");
+          yield* orchestrator.setThreadLater(thread.id, 123456);
+          yield* TestClock.adjust("250 millis");
+          assert.strictEqual(row()?.thread.laterUntil, 123456);
+          const { requestId } = yield* orchestrator.askUser(lead.id, [
+            { question: "Choose", options: [], multiSelect: false, allowOther: true },
+          ]);
+          yield* TestClock.adjust("250 millis");
+          assert.isTrue(row()?.awaitingApproval);
+          yield* orchestrator.answerQuestion(lead.id, requestId, { outcome: "dismissed" });
+          yield* TestClock.adjust("250 millis");
+          assert.isFalse(row()?.awaitingApproval);
+          const before = patches;
+          yield* store.appendEvents([
+            {
+              id: `${lead.id}:1000` as never,
+              agentId: lead.id,
+              threadId: thread.id,
+              sequence: 1000,
+              at: 1000,
+              payload: { _tag: "ToolCallCompleted", callId: "irrelevant", output: "done", isError: false },
+            },
+          ]);
+          yield* TestClock.adjust("300 millis");
+          assert.strictEqual(patches, before);
+          yield* orchestrator.setThreadArchived(thread.id, true);
+          yield* TestClock.adjust("250 millis");
+          assert.isDefined(row()?.thread.archivedAt);
+          yield* orchestrator.deleteThread(thread.id);
+          yield* TestClock.adjust("250 millis");
+          assert.isUndefined(row());
+        }),
+      ).pipe(Effect.provide(testLayer([fake.adapter])));
+    },
   );
 });

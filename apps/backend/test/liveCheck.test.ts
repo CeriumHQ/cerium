@@ -1,6 +1,7 @@
 import { makeFakeAdapter } from "@cerium/harness/testing";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
+import { TestClock } from "effect/testing";
 
 import { checkHarness, renderResults, runLiveChecks } from "../scripts/live/check.ts";
 
@@ -35,13 +36,14 @@ describe("live checks", () => {
     }),
   );
 
-  it.live("stop at the deadline when the turn never finishes", () =>
+  it.effect("stop at the deadline when the turn never finishes", () =>
     Effect.gen(function* () {
       const fake = makeFakeAdapter("cursor", { turnDuration: "1 minute" });
-      const started = Date.now();
-      const result = yield* checkHarness(fake.adapter, { prompt: "slow", timeoutSeconds: 1 });
-      // Well short of the turn's minute, however busy the machine.
-      assert.isBelow(Date.now() - started, 30_000);
+      const run = yield* checkHarness(fake.adapter, { prompt: "slow", timeoutSeconds: 1 }).pipe(
+        Effect.forkChild,
+      );
+      yield* TestClock.adjust("1 second");
+      const result = yield* Fiber.join(run);
       assert.strictEqual(result.status, "timedOut");
       assert.include(renderResults([result]), "TIMEOUT cursor (fake-model, auto)");
     }),

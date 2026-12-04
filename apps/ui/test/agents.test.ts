@@ -1,6 +1,6 @@
+import { artifactId } from "@cerium/artifacts";
+import type { AgentEvent, AgentId, AgentInfo, EventId, ThreadId } from "@cerium/protocol";
 import { describe, expect, it } from "@effect/vitest";
-
-import type { AgentEvent, AgentInfo } from "@cerium/protocol";
 
 import { SUMMARY_TAGS, toAgentSummaries } from "../src/backend/view.ts";
 import {
@@ -12,8 +12,11 @@ import {
   stopAllScope,
   stopAllSummary,
   threadUsage,
+  type AgentSummary,
 } from "../src/features/agents/model.ts";
-import type { AgentSummary } from "../src/features/agents/model.ts";
+import { projectArtifacts, threadArtifacts } from "../src/features/artifacts/model.ts";
+import { liveActivity } from "../src/features/composer/activity.ts";
+import type { TranscriptBlock } from "../src/features/transcript/model.ts";
 
 const agent = (state: AgentSummary["state"], parentId?: string) => ({
   state,
@@ -365,5 +368,76 @@ describe("toAgentSummaries", () => {
     });
     const [agent] = toAgentSummaries([info("a", "lead", "failed")], [failed], []);
     expect(agent?.error).toBe("it crashed");
+  });
+});
+
+const turn = { payload: { _tag: "TurnInput", items: [] }, at: 1_000 } as unknown as AgentEvent;
+
+const tool = (status: "running" | "done", path: string): TranscriptBlock => ({
+  kind: "tool",
+  id: path,
+  toolName: "Edit",
+  input: { file_path: `src/${path}` },
+  status,
+  changedFiles: [],
+});
+
+describe("liveActivity", () => {
+  it("is nothing before a turn begins", () => {
+    expect(liveActivity([tool("running", "a.ts")], [])).toBeUndefined();
+  });
+
+  it("names the newest running tool call and the file it acts on", () => {
+    expect(liveActivity([tool("done", "a.ts"), tool("running", "b.ts")], [turn])).toEqual({
+      verb: "Edit",
+      detail: "b.ts",
+      since: 1_000,
+    });
+  });
+
+  it("says thinking or writing between tool calls", () => {
+    const thinking: TranscriptBlock = { kind: "reasoning", id: "r", text: "", streaming: true };
+    const writing: TranscriptBlock = { kind: "message", id: "m", text: "", streaming: true };
+    expect(liveActivity([tool("done", "a.ts"), thinking], [turn])?.verb).toBe("Thinking");
+    expect(liveActivity([writing], [turn])?.verb).toBe("Writing");
+    expect(liveActivity([tool("done", "a.ts")], [turn])?.verb).toBe("Working");
+  });
+});
+
+const message = (agentId: string, at: number, text: string): AgentEvent => ({
+  id: `evt_${at}` as EventId,
+  threadId: "thr_1" as ThreadId,
+  agentId: agentId as AgentId,
+  sequence: at,
+  at,
+  payload: { _tag: "MessageCompleted", messageId: `msg_${at}`, text },
+});
+
+const page = (title: string) => `\`\`\`artifact\n<title>${title}</title>\n<p>${title}</p>\n\`\`\``;
+
+describe("threadArtifacts", () => {
+  it("lists the agent's own artifacts newest first, each page once", () => {
+    const events = [
+      message("agt_lead", 1, `Before.\n${page("Plan")}`),
+      message("agt_child", 2, page("Child's")),
+      message("agt_lead", 3, `${page("Plan")}\n\nAnd:\n${page("Results")}`),
+      message("agt_lead", 4, "No visuals."),
+    ];
+    const listed = threadArtifacts(events, "agt_lead");
+    expect(listed.map(({ title, at }) => [title, at])).toEqual([
+      ["Results", 3],
+      ["Plan", 3],
+    ]);
+    expect(listed[0]!.id).toBe(artifactId("<title>Results</title>\n<p>Results</p>"));
+    expect(listed[0]!.threadId).toBe("thr_1");
+  });
+});
+
+describe("projectArtifacts", () => {
+  it("names each listed artifact as the conversation does", () => {
+    const code = "<title>Bench</title><p>1</p>";
+    expect(projectArtifacts([{ threadId: "thr_2" as ThreadId, messageId: "m", at: 5, code }])).toEqual([
+      { id: artifactId(code), code, title: "Bench", threadId: "thr_2", at: 5 },
+    ]);
   });
 });

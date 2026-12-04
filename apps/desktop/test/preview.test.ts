@@ -163,37 +163,66 @@ describe("preview page lifetime", () => {
     pages.closeAll();
   });
 
-  it("closes excess hidden pages while keeping the running agent's oldest page", async () => {
-    const { pages, call, states } = setup();
-    for (let i = 0; i < 8; i++) await call("navigate", `thr_${i}`, `http://localhost/page/${i}`);
+  it("closes the least recently used hidden pages while keeping the running agent's oldest page", async () => {
+    const { pages, fire, call, states } = setup();
+    for (let i = 0; i < 8; i++) {
+      await call("navigate", `thr_${i}`, `http://localhost/page/${i}`);
+      vi.advanceTimersByTime(1);
+    }
+    fire("place", "thr_1", { x: 0, y: 0, width: 640, height: 480 });
+    fire("place", "thr_1", null);
     expect(states()).toHaveLength(8);
     pages.updateThreads(
       Array.from({ length: 8 }, (_, i) => ({ id: `thr_${i}`, active: i === 0, retired: false })),
     );
-    expect(states()).toHaveLength(5);
-    expect(states().some((state) => state.threadId === "thr_0")).toBe(true);
-    expect(fake.closed).toHaveLength(3);
+    expect(states().map(({ threadId }) => threadId)).toEqual(["thr_0", "thr_1", "thr_5", "thr_6", "thr_7"]);
+    expect(fake.closed).toEqual([4, 3, 2].map((i) => `http://localhost/page/${i}`));
     pages.closeAll();
   });
 
-  it("waits for an in-flight call before closing a newly archived page", async () => {
+  it("keeps a hidden page beyond the warm cap during screenshot grace after its call", async () => {
+    const { pages, call, states } = setup();
+    const id = "thr_screenshot";
+    const warm = Array.from({ length: 4 }, (_, i) => `thr_warm_${i}`);
+    const threads = [id, ...warm].map((id) => ({ id, active: false, retired: false }));
+    await call("navigate", id, "http://localhost/screenshot");
+    expect(await pages.answer(id, { _tag: "Read", text: true })).toMatchObject({ _tag: "Done" });
+    for (const id of warm) {
+      vi.advanceTimersByTime(1);
+      await call("navigate", id, `http://localhost/${id}`);
+    }
+    pages.updateThreads(threads);
+    expect(states().map(({ threadId }) => threadId)).toEqual([id, ...warm]);
+    await vi.advanceTimersByTimeAsync(30_000);
+    pages.updateThreads(threads);
+    expect(states().map(({ threadId }) => threadId)).toEqual(warm);
+    pages.closeAll();
+  });
+
+  it("keeps visible, active and in-flight pages past idle expiry, then releases unowned archived pages", async () => {
     const { pages, fire, call, states } = setup();
-    pages.updateThreads([{ id: "thr_active", active: true, retired: false }]);
-    await call("navigate", "thr_active", "http://localhost/active");
-    let finish!: (value: { text: string }) => void;
-    fake.run = () =>
-      new Promise((resolve) => {
-        finish = resolve;
-      });
-    const pending = pages.answer("thr_active", { _tag: "Read", text: true });
-    // Attaching the debugger and page takes a few promise continuations.
-    for (let i = 0; i < 10 && finish === undefined; i++) await Promise.resolve();
-    fire("retire", "thr_active");
-    expect(states()).toHaveLength(1);
-    finish({ text: "done" });
-    await pending;
-    expect(states()).toHaveLength(0);
-    expect(fake.closed).toEqual(["http://localhost/active"]);
+    const threads = ["thr_visible", "thr_active", "thr_call", "thr_idle"].map((id) => ({
+      id,
+      active: id === "thr_active",
+      retired: false,
+    }));
+    for (const { id } of threads) await call("navigate", id, `http://localhost/${id}`);
+    fire("place", "thr_visible", { x: 0, y: 0, width: 640, height: 480 });
+    pages.updateThreads(threads);
+    const finish = Promise.withResolvers<{ text: string }>();
+    fake.run = () => finish.promise;
+    const pending = pages.answer("thr_call", { _tag: "Read", text: true });
+    const remaining = () => states().map(({ threadId }) => threadId);
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 30_000);
+    expect(remaining()).toEqual(["thr_visible", "thr_active", "thr_call"]);
+    const archived = threads.map((thread) => ({ ...thread, retired: true }));
+    pages.updateThreads(archived);
+    expect(remaining()).toEqual(["thr_active", "thr_call"]);
+    finish.resolve({ text: "done" });
+    expect(await pending).toMatchObject({ _tag: "Done" });
+    expect(remaining()).toEqual(["thr_active"]);
+    pages.updateThreads(archived.map((thread) => ({ ...thread, active: false })));
+    expect(remaining()).toEqual([]);
     pages.closeAll();
   });
 

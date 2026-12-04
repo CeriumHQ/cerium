@@ -368,13 +368,14 @@ describe("Terminals.attach", () => {
         const { id } = yield* terminals.open(at("thr_a"), size);
         // The viewer holds up on each screen it is drawn until that screen's gate opens.
         const gates = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+        const thirdScreen = yield* Deferred.make<void>();
         const screens: Array<{ readonly data: string; readonly at: number }> = [];
         const fiber = yield* terminals.attach(id, size).pipe(
           Stream.mapEffect((output) => {
             if (output._tag !== "Screen") return Effect.void;
             screens.push({ data: output.data, at: performance.now() });
             const gate = gates[screens.length - 1];
-            return gate === undefined ? Effect.void : Deferred.await(gate);
+            return gate === undefined ? Deferred.succeed(thirdScreen, undefined) : Deferred.await(gate);
           }),
           Stream.runDrain,
           Effect.forkChild,
@@ -387,7 +388,7 @@ describe("Terminals.attach", () => {
         for (let line = 1; line <= 20; line++) spawned[0]?.print(`second ${line}\r\n`);
         yield* settle;
         yield* Deferred.succeed(gates[1]!, undefined);
-        yield* Effect.sleep("600 millis");
+        yield* Deferred.await(thirdScreen);
         spawned[0]?.end(0);
         yield* Fiber.join(fiber);
 

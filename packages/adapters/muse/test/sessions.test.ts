@@ -1,6 +1,8 @@
 import type { Item, Session } from "@muse-code/sdk/dist/src/msp.js";
 import { describe, expect, it } from "@effect/vitest";
 
+import { museForkBoundary } from "../src/fork.ts";
+import { toTurnInput } from "../src/session.ts";
 import { plainPath, toPastHistory, toPastSession } from "../src/sessions.ts";
 
 const session = (overrides: Partial<Session>): Session => ({
@@ -68,5 +70,60 @@ describe("Muse past sessions", () => {
         ],
       },
     ]);
+  });
+});
+
+describe("toTurnInput", () => {
+  it("sends the text, then each image as base64; unrecognized skills stay in the text", () => {
+    expect(
+      toTurnInput("Use $review on this", {
+        images: [{ path: "/shots/a.png", mediaType: "image/png", data: "iVBOR" }],
+        skills: [{ name: "review" }],
+      }),
+    ).toEqual([
+      { type: "text", text: "Use $review on this" },
+      { type: "image", base64Data: "iVBOR", mediaType: "image/png" },
+    ]);
+  });
+  it("uses a native input part once for each discovered skill", () => {
+    expect(
+      toTurnInput(
+        "Use $review and $missing",
+        { skills: [{ name: "review" }, { name: "missing" }, { name: "review" }] },
+        new Set(["review"]),
+      ),
+    ).toEqual([
+      { type: "text", text: "Use $review and $missing" },
+      { type: "skill", selector: "review" },
+    ]);
+  });
+});
+
+describe("Muse fork boundary", () => {
+  const item = (turnId: string, options: Partial<Item> = {}): Item => ({
+    itemId: turnId,
+    kind: "userMessage",
+    turnId,
+    status: "completed",
+    revision: 1,
+    ...options,
+  });
+
+  const history = [
+    item("t1"),
+    item("t1", { kind: "agentMessage" }),
+    item("discarded", { retracted: true }),
+    item("t2"),
+  ];
+
+  it("keeps the native turn through the requested point", () => {
+    expect(museForkBoundary(history, { through: { id: "t2", index: 0 } })).toBe("t2");
+    expect(museForkBoundary(history, { through: { index: 1 } })).toBe("t2");
+  });
+
+  it("rewinds to the previous turn and distinguishes an empty prefix from an unknown turn", () => {
+    expect(museForkBoundary(history, { before: { index: 1 } })).toBe("t1");
+    expect(museForkBoundary(history, { before: { index: 0 } })).toBeNull();
+    expect(museForkBoundary(history, { before: { index: 2 } })).toBeUndefined();
   });
 });

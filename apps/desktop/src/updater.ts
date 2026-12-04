@@ -18,6 +18,7 @@ import {
   sweepMacUpdates,
   type PreparedMacUpdate,
 } from "./macUpdates.ts";
+import { updateDownload } from "./updateDownload.ts";
 
 // Updating Cerium from within. The installed app follows one release
 // channel's GitHub Releases through electron-updater: stable's latest release, or the newest
@@ -34,8 +35,7 @@ import {
 
 const { autoUpdater } = electronUpdater;
 
-/** What asking to restart into the update did: `working` when agents would stop and it wasn't forced. */
-export type InstallResult = "started" | "working" | "unavailable";
+export type { InstallResult } from "./updateDownload.ts";
 
 export const isUpdateChannel = (value: unknown): value is UpdateChannel =>
   value === "stable" || value === "nightly";
@@ -143,18 +143,6 @@ export const startUpdater = (host: UpdaterHost) => {
   let macRelease: UpdateInfo | undefined;
   let preparedMac: PreparedMacUpdate | undefined;
   let macInstalling: Promise<void> | undefined;
-  const modeReady =
-    updatable && manual
-      ? macUpdateMode(macBundlePath()).then((mode) => {
-          manual = mode === "manual";
-          adHocMac = mode === "adhoc";
-          set(status);
-          // Before the first check, so no download of this run is staged yet.
-          if (adHocMac) return sweepMacUpdates(macBundlePath());
-        })
-      : Promise.resolve();
-
-  let restart: RemoteUpdates["restart"] = "idle";
   const snapshot = (): Updates => ({
     channel,
     version: app.getVersion(),
@@ -166,9 +154,72 @@ export const startUpdater = (host: UpdaterHost) => {
   const set = (next: UpdateStatus) => {
     status = next;
     const updates = snapshot();
-    host.changed({ ...updates, restart });
+    host.changed({ ...updates, restart: coordinator.restart() });
     for (const window of BrowserWindow.getAllWindows()) window.webContents.send("cerium:updates", updates);
   };
+
+  const coordinator = updateDownload({
+    status: () => status,
+    set,
+    manual: () => manual,
+    working: () => host.working(),
+    openManual: async (version) => {
+      await shell.openExternal(diskImageUrl(version, process.arch));
+    },
+    fetch: async (version) => {
+      if (adHocMac) {
+        if (macRelease?.version !== version)
+          throw new Error("The checked Mac release is no longer available.");
+        const folder = await mkdtemp(join(app.getPath("temp"), "cerium-download-"));
+        try {
+          const archive = await downloadMacUpdate(
+            macRelease,
+            folder,
+            (url) => net.fetch(url),
+            // Every chunk reports; the windows hear only of each whole percent.
+            (percent) => {
+              if (status.kind === "downloading" && Math.floor(percent) !== Math.floor(status.percent)) {
+                set({ ...status, percent });
+              }
+            },
+          );
+          preparedMac = await prepareMacUpdate(macBundlePath(), archive, version, app.getVersion());
+        } finally {
+          await rm(folder, { recursive: true, force: true });
+        }
+      } else {
+        await autoUpdater.downloadUpdate();
+      }
+    },
+    failed: (error) => {
+      log("error")(error);
+      const lostNetwork = offline(error);
+      if (!lostNetwork) reportUpdateFailure("download", error);
+      return lostNetwork;
+    },
+    // On Windows the installer runs once the backend stops (installOnExit). On macOS the helper
+    // or Squirrel replaces the app, and on Linux the new AppImage or package takes over.
+    startInstall: () => {
+      if (windows) void host.stopBackend().then(() => app.quit());
+      else if (adHocMac)
+        void installMac(true).then(
+          () => app.quit(),
+          () => undefined,
+        );
+      else autoUpdater.quitAndInstall(true, true);
+    },
+  });
+
+  const modeReady =
+    updatable && manual
+      ? macUpdateMode(macBundlePath()).then((mode) => {
+          manual = mode === "manual";
+          adHocMac = mode === "adhoc";
+          set(status);
+          // Before the first check, so no download of this run is staged yet.
+          if (adHocMac) return sweepMacUpdates(macBundlePath());
+        })
+      : Promise.resolve();
 
   autoUpdater.logger = { info: log("info"), warn: log("warn"), error: log("error"), debug: () => undefined };
   // Downloads start here, so the status knows who started each.
@@ -211,7 +262,7 @@ export const startUpdater = (host: UpdaterHost) => {
           if (result?.isUpdateAvailable !== true) return set({ kind: "current", checkedAt: Date.now() });
           macRelease = result.updateInfo;
           set({ kind: "available", version: result.updateInfo.version });
-          if (autoDownload && !manual) void download("background");
+          if (autoDownload && !manual) void coordinator.download("background");
         },
         (error: unknown) => {
           if (!offline(error)) reportUpdateFailure("check", error);
@@ -227,58 +278,6 @@ export const startUpdater = (host: UpdaterHost) => {
   autoUpdater.on("download-progress", (progress: { percent: number }) => {
     if (status.kind === "downloading") set({ ...status, percent: progress.percent });
   });
-
-  /**
-   * Downloads the update a check found. One the user started fails visibly; one that started by
-   * itself and lost the network goes back to waiting, and the next check starts it again.
-   */
-  const download = async (origin: "user" | "background" = "user"): Promise<void> => {
-    if (status.kind !== "available" && status.kind !== "failed") return;
-    const { version } = status;
-    if (manual) {
-      await shell.openExternal(diskImageUrl(version, process.arch));
-      return;
-    }
-    set({ kind: "downloading", version, percent: 0 });
-    try {
-      if (adHocMac) {
-        if (macRelease?.version !== version)
-          throw new Error("The checked Mac release is no longer available.");
-        const folder = await mkdtemp(join(app.getPath("temp"), "cerium-download-"));
-        try {
-          const archive = await downloadMacUpdate(
-            macRelease,
-            folder,
-            (url) => net.fetch(url),
-            // Every chunk reports; the windows hear only of each whole percent.
-            (percent) => {
-              if (status.kind === "downloading" && Math.floor(percent) !== Math.floor(status.percent)) {
-                set({ ...status, percent });
-              }
-            },
-          );
-          preparedMac = await prepareMacUpdate(macBundlePath(), archive, version, app.getVersion());
-        } finally {
-          await rm(folder, { recursive: true, force: true });
-        }
-      } else {
-        await autoUpdater.downloadUpdate();
-      }
-      set({ kind: "ready", version });
-      if (restart === "requested") restartIfIdle();
-    } catch (error) {
-      log("error")(error);
-      const requested = restart === "requested";
-      restart = "idle";
-      const lostNetwork = offline(error);
-      if (!lostNetwork) reportUpdateFailure("download", error);
-      set(
-        origin === "background" && !requested && lostNetwork
-          ? { kind: "available", version }
-          : { kind: "failed", version },
-      );
-    }
-  };
 
   if (updatable) {
     setTimeout(() => void check(), LAUNCH_CHECK_DELAY_MS);
@@ -304,46 +303,12 @@ export const startUpdater = (host: UpdaterHost) => {
     return macInstalling;
   };
 
-  /**
-   * Restarts into the downloaded update, unless agents are working and the user hasn't said to
-   * stop them. On Windows Cerium stops first, its window saying so, and the installer runs once it
-   * has (installOnExit). On macOS Squirrel or the ad hoc build's helper puts the new app in the old
-   * one's place, and on Linux the new AppImage or package; then the new build starts.
-   */
-  const install = (anyway: boolean): InstallResult => {
-    if (status.kind !== "ready") return "unavailable";
-    if (!anyway && host.working()) return "working";
-    restart = "idle";
-    set({ kind: "installing", version: status.version });
-    if (windows) void host.stopBackend().then(() => app.quit());
-    else if (adHocMac)
-      void installMac(true).then(
-        () => app.quit(),
-        () => undefined,
-      );
-    else autoUpdater.quitAndInstall(true, true);
-    return "started";
-  };
-  const restartIfIdle = () => {
-    restart = "idle";
-    if (install(false) === "working") {
-      restart = "working";
-      set(status);
-    }
-  };
-
   return {
     updates: snapshot,
     remote: (command: UpdateCommand | null): RemoteUpdates => {
       if (command?.kind === "check") void check();
-      if (command?.kind === "apply" && !manual && "version" in status && command.version === status.version) {
-        if (status.kind === "ready") restartIfIdle();
-        else if (status.kind === "downloading" || status.kind === "available" || status.kind === "failed") {
-          restart = "requested";
-          void download("user");
-        }
-      }
-      return { ...snapshot(), restart };
+      if (command?.kind === "apply") coordinator.apply(command.version);
+      return { ...snapshot(), restart: coordinator.restart() };
     },
     check: async (): Promise<Updates> => {
       await check();
@@ -364,11 +329,11 @@ export const startUpdater = (host: UpdaterHost) => {
       autoDownload = on;
       writeFileSync(downloadPreferenceFile, on ? "auto" : "manual");
       set(status);
-      if (on && !manual && status.kind === "available") void download("background");
+      if (on && !manual && status.kind === "available") void coordinator.download("background");
       return snapshot();
     },
-    download: () => download("user"),
-    install,
+    download: () => coordinator.download("user"),
+    install: coordinator.install,
     /**
      * Runs the downloaded update's installer once the backend has stopped. The ad hoc Mac helper
      * waits for this process to exit; Windows shows its installer, restarting Cerium when requested.

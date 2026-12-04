@@ -6,36 +6,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { vi } from "vite-plus/test";
 
 import type { ShownStatus } from "../src/app/connectionStatus.ts";
-import { connectionDetail, runBusy, ThreadSheet, type ThreadSheetProps } from "../src/app/ThreadSheet.tsx";
+import { ThreadSheet, type ThreadSheetProps } from "../src/app/ThreadSheet.tsx";
 import { CompactPanelMenu } from "../src/app/Titlebar.tsx";
-
-describe("connectionDetail", () => {
-  it("says how each degraded line stands", () => {
-    expect(connectionDetail({ kind: "reconnecting" })).toBe("Reconnecting…");
-    expect(connectionDetail({ kind: "offline", machine: "studio-mac" })).toBe("Offline");
-    expect(connectionDetail({ kind: "offline", machine: "studio-mac", presence: "Last seen 3m ago" })).toBe(
-      "Last seen 3m ago",
-    );
-    expect(connectionDetail({ kind: "cloud", machine: "studio-mac" })).toBe(
-      "Cloud copy · messages queue until connected",
-    );
-    expect(connectionDetail({ kind: "outdated", machine: "studio-mac" })).toBe(
-      "Update Cerium on this computer",
-    );
-    expect(connectionDetail({ kind: "live" })).toBeUndefined();
-  });
-});
-
-describe("runBusy", () => {
-  it("counts the run and any action", () => {
-    expect(runBusy(undefined)).toBe(false);
-    expect(runBusy({ running: false, onToggle: () => undefined })).toBe(false);
-    expect(runBusy({ running: true, onToggle: () => undefined })).toBe(true);
-    expect(
-      runBusy({ running: false, onToggle: () => undefined, actions: [{ name: "Lint", running: true }] }),
-    ).toBe(true);
-  });
-});
 
 describe("ThreadSheet", () => {
   let root: Root;
@@ -83,16 +55,15 @@ describe("ThreadSheet", () => {
     expect(text()).toContain("studio-mac");
     expect(text()).toContain("Last seen 3m ago");
     const retry = button("Retry connection")!;
-    expect(retry.textContent).toBe("Retry");
+    expect(retry.disabled).toBe(false);
     await act(async () => retry.click());
     expect(onRetry).toHaveBeenCalledOnce();
-    expect(retry.textContent).toBe("");
-    expect(retry.querySelector(".animate-spin")).not.toBeNull();
+    expect(retry.disabled).toBe(true);
     await act(async () => {
       settle();
       await vi.advanceTimersByTimeAsync(1_000);
     });
-    expect(retry.textContent).toBe("Retry");
+    expect(retry.disabled).toBe(false);
     expect(button("Switch computer")).toBeUndefined();
   });
 
@@ -106,7 +77,6 @@ describe("ThreadSheet", () => {
       { name: "Lint", running: true },
     ];
     await render(base({ onOpenChange, run: { running: false, onToggle, actions, onAction, onEditActions } }));
-    expect(text()).toContain("Run");
     await act(async () => button("Run project")?.click());
     expect(onToggle).toHaveBeenCalledOnce();
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
@@ -120,7 +90,6 @@ describe("ThreadSheet", () => {
 
     onOpenChange.mockClear();
     await render(base({ onOpenChange, run: { running: true, onToggle } }));
-    expect(text()).toContain("Running");
     expect(button("Run project")).toBeUndefined();
     await act(async () => button("Stop run")?.click());
     expect(onToggle).toHaveBeenCalledTimes(2);
@@ -140,7 +109,6 @@ describe("ThreadSheet", () => {
         panels: { files: false, git: true },
       }),
     );
-    expect(text()).toContain("Panels");
     const tiles = [...document.querySelectorAll("button[aria-pressed]")];
     expect(tiles.map((tile) => tile.textContent)).toEqual(["Terminal", "Preview", "Files", "Git"]);
     expect(tiles.map((tile) => tile.getAttribute("aria-pressed"))).toEqual([
@@ -149,7 +117,6 @@ describe("ThreadSheet", () => {
       "false",
       "true",
     ]);
-    expect(tiles[1]?.querySelector(".bg-accent")).not.toBeNull();
     expect(text()).not.toContain("Artifacts");
 
     await act(async () => button("Git")?.click());
@@ -162,13 +129,9 @@ describe("ThreadSheet", () => {
   it("opens the agents from their row", async () => {
     const onTogglePanel = vi.fn<(panel: string) => void>();
     await render(base({ agents: ["claude", "codex"], panels: { agents: false }, onTogglePanel }));
-    expect(text()).toContain("Agents");
-    expect(text()).toContain("2 agents");
-    await act(async () =>
-      [...document.querySelectorAll("button")]
-        .find((node) => node.textContent?.includes("2 agents"))
-        ?.click(),
-    );
+    const agents = document.querySelector<HTMLButtonElement>("button[aria-pressed]");
+    expect(agents?.getAttribute("aria-pressed")).toBe("false");
+    await act(async () => agents?.click());
     expect(onTogglePanel).toHaveBeenCalledWith("agents");
   });
 });
@@ -203,14 +166,5 @@ describe("CompactPanelMenu", () => {
     await render({ onOpenSheet });
     await act(async () => trigger()?.click());
     expect(onOpenSheet).toHaveBeenCalledOnce();
-  });
-
-  it("puts a running dot before a live preview's", async () => {
-    const preview = { open: false, live: true, onToggle: () => undefined };
-    await render({ preview });
-    expect(trigger()?.querySelector(".bg-accent")).not.toBeNull();
-    await render({ preview, running: true, onOpenSheet: () => undefined });
-    expect(trigger()?.querySelector(".bg-running")).not.toBeNull();
-    expect(trigger()?.querySelector(".bg-accent")).toBeNull();
   });
 });

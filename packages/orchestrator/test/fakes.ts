@@ -2,7 +2,7 @@ import type { HarnessAdapter } from "@cerium/harness";
 import type { AgentEvent, ModelInfo } from "@cerium/protocol";
 import { Store } from "@cerium/store";
 import { NodeServices } from "@effect/platform-node";
-import { Duration, Effect, Layer, Stream } from "effect";
+import { Deferred, Duration, Effect, Layer, Queue, Stream } from "effect";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -115,6 +115,33 @@ export const recordEvents = Effect.gen(function* () {
         yield* Effect.sleep(Duration.millis(5));
       }
       return yield* Effect.die(new Error("Timed out waiting for an event"));
+    });
+  return { seen, waitFor };
+});
+
+/** Records activity with an explicit subscription handshake and no polling. */
+export const recordActivity = Effect.gen(function* () {
+  const orchestrator = yield* Orchestrator;
+  const seen: Array<AgentEvent> = [];
+  const ready = yield* Deferred.make<void>();
+  const changed = yield* Queue.sliding<void>(1);
+  yield* orchestrator.watchActivity.pipe(
+    Stream.runForEach((delivery) => {
+      if (delivery._tag === "Subscribed") return Deferred.succeed(ready, undefined);
+      const { event } = delivery;
+      if (event === undefined) return Effect.void;
+      return Effect.sync(() => seen.push(event)).pipe(Effect.andThen(Queue.offer(changed, undefined)));
+    }),
+    Effect.forkScoped,
+  );
+  yield* Deferred.await(ready);
+  const waitFor = <A>(find: (events: ReadonlyArray<AgentEvent>) => A | undefined) =>
+    Effect.gen(function* () {
+      while (true) {
+        const found = find(seen);
+        if (found !== undefined) return found;
+        yield* Queue.take(changed);
+      }
     });
   return { seen, waitFor };
 });
