@@ -85,27 +85,50 @@ export function AccountSettings() {
       ) : account._tag === "SignedIn" ? (
         <>
           <AccountCard account={account} />
-          {thisDevice(account) !== undefined ? (
-            <SettingsSection
-              id="devices"
-              title="Devices"
-              description={
-                live
-                  ? "Everywhere you're signed in. To add a device, sign in to this account on it."
-                  : `As this ${selfNoun} last saw them. They update when it's back online.`
-              }
-            >
-              <SettingsCard>
-                <ul className="divide-y divide-line-subtle">
-                  {orderedDevices(account).map((device) => (
-                    <li key={device.id}>
-                      <DeviceRow device={device} self={device.id === account.deviceId} live={live} />
-                    </li>
-                  ))}
-                </ul>
-              </SettingsCard>
-            </SettingsSection>
-          ) : null}
+          {thisDevice(account) !== undefined
+            ? (() => {
+                const devices = orderedDevices(account);
+                const computers = devices.filter((device) => device.kind === "desktop");
+                const clients = devices.filter((device) => device.kind !== "desktop");
+                const list = (items: ReadonlyArray<DeviceInfo>) => (
+                  <SettingsCard>
+                    <ul className="divide-y divide-line-subtle">
+                      {items.map((device) => (
+                        <li key={device.id}>
+                          <DeviceRow device={device} self={device.id === account.deviceId} live={live} />
+                        </li>
+                      ))}
+                    </ul>
+                  </SettingsCard>
+                );
+                return (
+                  <>
+                    {computers.length > 0 ? (
+                      <SettingsSection
+                        id="computers"
+                        title="Computers"
+                        description={
+                          live
+                            ? "Run Cerium's backend: agents and threads live here. To add one, sign in on it."
+                            : `As this ${selfNoun} last saw them. They update when it's back online.`
+                        }
+                      >
+                        {list(computers)}
+                      </SettingsSection>
+                    ) : null}
+                    {clients.length > 0 ? (
+                      <SettingsSection
+                        id="devices"
+                        title="Clients"
+                        description="Browsers and phones that connect to your computers. To add one, sign in to this account on it."
+                      >
+                        {list(clients)}
+                      </SettingsSection>
+                    ) : null}
+                  </>
+                );
+              })()
+            : null}
           <SyncedDataSection live={live} />
         </>
       ) : (
