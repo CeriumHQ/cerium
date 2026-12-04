@@ -1,5 +1,5 @@
-import type { AgentId, Attachment, FromUser, InputItem } from "@cerium/protocol";
-import { Effect, Option, Queue } from "effect";
+import type { AgentId, Attachment, FromUser, InputItem, ThreadId } from "@cerium/protocol";
+import { Deferred, Effect, Exit, Option, Queue } from "effect";
 
 import type { AgentSessions } from "./agentSessions.ts";
 import type { OrchestratorContext } from "./context.ts";
@@ -17,11 +17,14 @@ export const makeInbox = (ctx: OrchestratorContext, sessions: AgentSessions, rew
   const {
     store,
     titles,
+    worktrees,
     layerScope,
     runtimes,
     messageDelivery,
     untitled,
     held,
+    threadWorktrees,
+    checkouts,
     forAgent,
     inThread,
     agentInfo,
@@ -36,13 +39,34 @@ export const makeInbox = (ctx: OrchestratorContext, sessions: AgentSessions, rew
   const { liveLead } = sessions;
   const { rewind } = rewinding;
 
+  /** Gives a worktree planned with the message's first line the branch its generated title names. */
+  const renameProvisionalBranch = (threadId: ThreadId, branch: string, title: string) =>
+    Effect.gen(function* () {
+      const making = checkouts.get(threadId);
+      if (making !== undefined) {
+        const checkedOut = yield* Effect.exit(Deferred.await(making));
+        if (Exit.isFailure(checkedOut)) return;
+      }
+      yield* inThread(threadId)(
+        Effect.gen(function* () {
+          const thread = yield* store.getThread(threadId).pipe(Effect.mapError(unavailable));
+          const worktree = Option.isSome(thread) ? thread.value.worktree : undefined;
+          if (worktree?.managed !== true || worktree.branch !== branch) return;
+          const renamed = yield* worktrees.rename(worktree, title);
+          if (renamed.branch === worktree.branch) return;
+          yield* updateThread(threadId, { worktree: renamed });
+          threadWorktrees.set(threadId, renamed);
+        }),
+      );
+    }).pipe(Effect.catchCause((cause) => Effect.logWarning("Couldn't rename a worktree branch", cause)));
+
   /**
    * Names a new thread from its first message while the lead works on it, unless the user
    * renamed the thread meanwhile. The lead's live feed tells the lists at once.
    */
   const nameThread = (
     lead: Runtime,
-    naming: { readonly title: string; readonly naming: true },
+    naming: { readonly title: string; readonly naming: true; readonly worktreeBranch?: string },
     text: string,
     attachments: ReadonlyArray<Attachment>,
   ) =>
@@ -55,15 +79,19 @@ export const makeInbox = (ctx: OrchestratorContext, sessions: AgentSessions, rew
         lead: { provider, model },
       });
       if (Option.isNone(title)) return;
-      yield* inThread(threadId)(
+      const renamed = yield* inThread(threadId)(
         Effect.gen(function* () {
-          if (untitled.get(threadId) !== naming) return;
+          if (untitled.get(threadId) !== naming) return false;
           const thread = yield* store.getThread(threadId).pipe(Effect.mapError(unavailable));
-          if (Option.isNone(thread) || thread.value.title !== naming.title) return;
+          if (Option.isNone(thread) || thread.value.title !== naming.title) return false;
           yield* updateThread(threadId, { title: title.value });
           yield* emit(lead, { _tag: "ThreadRenamed", title: title.value });
+          return true;
         }),
       );
+      if (renamed && naming.worktreeBranch !== undefined) {
+        yield* renameProvisionalBranch(threadId, naming.worktreeBranch, title.value);
+      }
     }).pipe(
       Effect.catchCause((cause) => Effect.logWarning("Couldn't name a thread", cause)),
       Effect.ensuring(
@@ -114,7 +142,7 @@ export const makeInbox = (ctx: OrchestratorContext, sessions: AgentSessions, rew
         if (intent !== undefined && intent.naming !== true) {
           if (text.trim() === "") untitled.delete(rt.info.threadId);
           else {
-            const naming = { title: intent.title, naming: true } as const;
+            const naming = { ...intent, naming: true } as const;
             untitled.set(rt.info.threadId, naming);
             yield* Effect.forkIn(nameThread(rt, naming, text, attachments), layerScope);
           }

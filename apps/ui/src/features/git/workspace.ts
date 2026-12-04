@@ -37,10 +37,12 @@ export const checkoutsMatching = (
 };
 
 /**
- * What a checkout's row says under its branch: its folder, unless the branch already names it (as a
- * worktree's does), then who works there. Undefined when there's nothing to add.
+ * What a checkout's row says under its branch: who works there, and for a checkout the user made,
+ * its folder unless the branch already names it. A managed worktree's folder is an implementation
+ * detail its branch needn't echo. Undefined when there's nothing to add.
  */
-export const checkoutDetail = (checkout: Pick<CheckoutInfo, "path" | "branch" | "threads">) => {
+export const checkoutDetail = (checkout: Pick<CheckoutInfo, "path" | "branch" | "threads" | "managed">) => {
+  if (checkout.managed === true) return threadsLabel(checkout.threads);
   const folder = pathTail(checkout.path, 1);
   const named = checkout.branch === folder || checkout.branch.endsWith(`/${folder}`);
   const parts = [named ? undefined : folder, threadsLabel(checkout.threads)].filter(
@@ -112,8 +114,8 @@ export type WorktreeSource = "base" | "thread" | "pull" | "existing";
 export interface WorktreeForm {
   readonly source: WorktreeSource;
   readonly base: string;
-  /** The new branch's name; empty names it from the task. */
-  readonly branch: string;
+  /** A branch named before the form stopped asking for one, kept when the choice is confirmed again. */
+  readonly branch?: string | undefined;
   readonly thread?: { readonly id: string; readonly branch: string } | undefined;
   readonly pullUrl: string;
   readonly existing: string;
@@ -121,7 +123,7 @@ export interface WorktreeForm {
 
 /** The workspace a filled-in form asks for; undefined while it lacks what its source needs. */
 export const worktreeChoice = (form: WorktreeForm): WorkspaceChoice | undefined => {
-  const named = form.branch.trim() ? { branch: form.branch.trim() } : {};
+  const named = form.branch?.trim() ? { branch: form.branch.trim() } : {};
   switch (form.source) {
     case "base":
       return form.base.trim() ? { baseRef: form.base.trim(), ...named } : undefined;
@@ -148,7 +150,7 @@ export const worktreeForm = (choice: WorkspaceChoice | undefined, base: string):
         ? "thread"
         : "base",
   base: choice?.baseRef ?? base,
-  branch: choice?.branch ?? "",
+  ...(choice?.branch ? { branch: choice.branch } : {}),
   ...(choice?.sourceThreadId
     ? { thread: { id: choice.sourceThreadId, branch: choice.baseRef ?? base } }
     : {}),

@@ -75,6 +75,7 @@ const fakeWorktrees = () => {
         calls.push(`checkOut ${worktree.branch}`);
         return [".env", "app/.env.local"];
       }),
+    rename: (worktree) => Effect.succeed(worktree),
     changes: () => Effect.succeed(state.changes),
     remove: (threadId, worktree) =>
       Effect.sync(() => void calls.push(`remove ${threadId} ${worktree.branch}`)),

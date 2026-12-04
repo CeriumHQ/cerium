@@ -29,12 +29,15 @@ describe("workspace", () => {
     expect(pathTail("C:\\Users\\me\\.cerium\\worktrees\\cerium\\fix-it")).toBe("cerium/fix-it");
   });
 
-  it("names a checkout's folder only where its branch doesn't", () => {
+  it("names a checkout's folder only where its branch doesn't, except managed worktrees", () => {
     expect(checkoutDetail(checkout("/w/cerium/fix-it", "cerium/fix-it"))).toBeUndefined();
     expect(checkoutDetail(checkout("/p/cerium", "main"))).toBe("cerium");
     expect(
       checkoutDetail(checkout("/w/cerium/fix-it", "cerium/fix-it", [{ title: "Fix it", active: true }])),
     ).toBe("Fix it");
+    expect(
+      checkoutDetail({ ...checkout("/w/cerium/raw-first-line", "cerium/automatic-names"), managed: true }),
+    ).toBeUndefined();
     expect(
       checkoutDetail(
         checkout("/p/cerium", "main", [
@@ -80,9 +83,8 @@ describe("workspace", () => {
   it("asks of a new worktree only what its source needs", () => {
     const blank = worktreeForm(undefined, "main");
     expect(worktreeChoice(blank)).toEqual({ baseRef: "main" });
-    expect(worktreeChoice({ ...blank, branch: " fix-it " })).toEqual({ baseRef: "main", branch: "fix-it" });
     expect(worktreeChoice({ ...blank, base: " " })).toBeUndefined();
-    expect(worktreeChoice({ ...blank, source: "existing", existing: "topic", branch: "ignored" })).toEqual({
+    expect(worktreeChoice({ ...blank, source: "existing", existing: "topic" })).toEqual({
       existingBranch: "topic",
     });
     expect(worktreeChoice({ ...blank, source: "pull", pullUrl: "https://github.com/o/r/issues/1" })).toBe(
@@ -101,6 +103,7 @@ describe("workspace", () => {
     expect(worktreeForm(choice, "main")).toMatchObject({ source: "pull", branch: "review-9" });
     expect(worktreeChoice(worktreeForm(choice, "main"))).toEqual(choice);
     expect(worktreeLabel({ pullRequestUrl: "https://github.com/o/r/pull/9" })).toBe("PR #9");
+    expect(worktreeLabel({ branch: "review-9" })).toBe("review-9");
     expect(worktreeLabel(undefined)).toBe("New worktree");
   });
 });

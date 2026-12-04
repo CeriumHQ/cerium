@@ -110,6 +110,12 @@ export class Worktrees extends Context.Service<
       worktree: ThreadWorktree,
       options?: { readonly copyIgnored?: boolean },
     ): Effect.Effect<ReadonlyArray<string>, WorktreeError>;
+    /**
+     * Renames a managed worktree's branch after `name`, keeping its folder where it is, and resolves
+     * with the worktree updated. Used when a thread's generated title improves on the provisional
+     * branch its worktree was planned with.
+     */
+    rename(worktree: ThreadWorktree, name: string): Effect.Effect<ThreadWorktree, WorktreeError>;
     /** What the worktree holds that its base doesn't. */
     changes(worktree: ThreadWorktree): Effect.Effect<WorktreeChanges, WorktreeError>;
     /**
@@ -129,6 +135,7 @@ export class Worktrees extends Context.Service<
   static readonly unavailable = Layer.succeed(Worktrees, {
     plan: () => Effect.fail(new WorktreeError({ message: "Worktrees aren't available here." })),
     checkOut: () => Effect.fail(new WorktreeError({ message: "Worktrees aren't available here." })),
+    rename: () => Effect.fail(new WorktreeError({ message: "Worktrees aren't available here." })),
     changes: () => Effect.succeed({ uncommitted: 0, unmerged: 0 }),
     remove: () => Effect.void,
     restore: () => Effect.fail(new WorktreeError({ message: "Worktrees aren't available here." })),

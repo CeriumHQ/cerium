@@ -126,6 +126,13 @@ export const makeThreadCreation = (
           },
         };
     }
+    const provisionalBranch =
+      isolated?.worktree.managed === true &&
+      choice?.path === undefined &&
+      choice?.branch === undefined &&
+      choice?.existingBranch === undefined
+        ? isolated.worktree.branch
+        : undefined;
     const thread: ThreadInfo = {
       id: threadId,
       title: input.title,
@@ -171,7 +178,11 @@ export const makeThreadCreation = (
     );
     rememberThreadLocation(thread);
     // A thread that continues another keeps its title.
-    if (adopted === undefined) untitled.set(threadId, { title: input.title });
+    if (adopted === undefined)
+      untitled.set(threadId, {
+        title: input.title,
+        ...(provisionalBranch === undefined ? {} : { worktreeBranch: provisionalBranch }),
+      });
     if (adopted !== undefined) {
       threadWorktrees.set(threadId, adopted);
       yield* startRuntime(lead, directory, { prepare: ensureWorktree(threadId, adopted, directory) });
