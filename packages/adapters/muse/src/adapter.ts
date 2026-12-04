@@ -109,7 +109,12 @@ export class MuseAdapter extends Context.Service<MuseAdapter, HarnessAdapter>()(
           ),
         listModels: ready.pipe(Effect.flatMap((status) => listMuseModels(status.executablePath))),
         usage: ready.pipe(Effect.flatMap((status) => readMuseUsage(status.executablePath))),
-        complete: completeWithMuse,
+        complete: (request) =>
+          ready.pipe(
+            Effect.flatMap((status) =>
+              completeWithMuse(status.executablePath, request).pipe(Effect.provide(platform)),
+            ),
+          ),
         listSessions: ready.pipe(Effect.flatMap((status) => listMuseSessions(status.executablePath))),
         readSession: (session) =>
           ready.pipe(Effect.flatMap((status) => readMuseSession(status.executablePath, session))),

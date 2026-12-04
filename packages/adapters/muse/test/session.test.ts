@@ -4,7 +4,6 @@ import { Effect, Layer } from "effect";
 import { vi } from "vite-plus/test";
 
 import { MuseAdapter } from "../src/adapter.ts";
-import { completeWithMuse } from "../src/complete.ts";
 import { startMuseSession } from "../src/session.ts";
 
 vi.mock("../src/probe.ts", async (importOriginal) => {
@@ -49,17 +48,5 @@ describe("Muse session MCP isolation", () => {
           message: "Muse Code cannot exclude user-configured MCP servers",
         });
       }).pipe(Effect.provide(MuseAdapter.layer.pipe(Layer.provide(NodeServices.layer)))),
-    ));
-
-  it("fails private completions because they require that exclusion", () =>
-    Effect.runPromise(
-      Effect.gen(function* () {
-        const failure = yield* Effect.flip(completeWithMuse());
-        expect(failure).toMatchObject({
-          _tag: "HarnessFailure",
-          provider: "muse",
-          message: "Muse Code does not support private background completions",
-        });
-      }),
     ));
 });

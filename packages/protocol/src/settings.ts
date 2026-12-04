@@ -35,13 +35,14 @@ export type ModelChoice = typeof ModelChoice.Type;
  * Cerium's quick models, one per harness, best first: Automatic uses the first a logged-in harness
  * offers to name threads, condense handoffs, draft commits and suggest a follow-up when the thread's
  * own harness can't. Each is its harness's fastest model that answers in the exact format asked,
- * holds back when unsure and never answers as the assistant. A harness left out (Copilot, Muse) has no
+ * holds back when unsure and never answers as the assistant. A harness left out (Copilot) has no
  * such model, so its threads fall back to their own lead.
  */
 export const TITLE_MODELS: ReadonlyArray<ModelChoice> = [
   { provider: "claude", model: "haiku" },
   { provider: "codex", model: "gpt-6-luna" },
   { provider: "cursor", model: "composer-2.5" },
+  { provider: "muse", model: "muse-spark-1.3-contributor" },
   // These answer in a throwaway session of their own, which stays in the harness's history.
   { provider: "grok", model: "grok-4.7-build-fast" },
   { provider: "devin", model: "claude-haiku-5-5-medium" },
