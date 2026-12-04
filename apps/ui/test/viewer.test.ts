@@ -2,6 +2,7 @@ import type { DiffHunk } from "@cerium/rpc";
 import { describe, expect, it } from "@effect/vitest";
 import { bundledLanguages } from "shiki/langs";
 
+import { commentRuns, hunkTarget } from "../src/features/viewer/DiffView.tsx";
 import { languageOf } from "../src/features/viewer/language.ts";
 import {
   changedWords,
@@ -205,5 +206,36 @@ describe("previews", () => {
     const bare = htmlDocument("<!DOCTYPE html><p>hi</p>");
     expect(bare.startsWith("<!DOCTYPE html><head><meta")).toBe(true);
     expect(htmlDocument("<p>hi</p>").startsWith("<head><meta")).toBe(true);
+  });
+});
+
+const hunks = [
+  hunk(3, 3, [
+    { kind: "context", text: "a" },
+    { kind: "removed", text: "const x = 1;" },
+    { kind: "added", text: "const x = 2;" },
+    { kind: "added", text: "const y = 3;" },
+    { kind: "context", text: "b" },
+  ]),
+  hunk(20, 21, [{ kind: "removed", text: "gone" }]),
+];
+
+describe("hunk navigator", () => {
+  it("goes to the next hunk below the view's top, or the last one above it", () => {
+    const offsets = [0, 400, 900];
+    expect(hunkTarget(offsets, 12, "next")).toBe(1);
+    expect(hunkTarget(offsets, 400, "next")).toBe(2);
+    expect(hunkTarget(offsets, 400, "previous")).toBe(0);
+    expect(hunkTarget(offsets, 900, "next")).toBeUndefined();
+    expect(hunkTarget(offsets, 1, "previous")).toBeUndefined();
+    expect(hunkTarget(offsets, 650, "previous")).toBe(1);
+  });
+
+  it("counts each run of lines a waiting comment covers once, by the hunk it starts in", () => {
+    const numbered = numberHunks(hunks).hunks;
+    // New lines 4 and 5 run together; old line 20 is the second hunk's.
+    expect(commentRuns(numbered, new Set([4, 5]))).toEqual([0]);
+    expect(commentRuns(numbered, new Set([3, 6, 20]))).toEqual([0, 0, 1]);
+    expect(commentRuns(numbered, new Set())).toEqual([]);
   });
 });

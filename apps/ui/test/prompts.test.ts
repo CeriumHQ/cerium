@@ -2,6 +2,7 @@ import type { SavedPrompt } from "@cerium/protocol";
 import { matchPrompts, movePrompt, promptName, visiblePrompts, withPrompt } from "@cerium/protocol";
 import { describe, expect, it } from "@effect/vitest";
 
+import { sideQuestionOf } from "../src/features/composer/btw.ts";
 import { triggerAt } from "../src/features/composer/draft.ts";
 
 const prompt = (id: string, name: string, extra: Partial<SavedPrompt> = {}): SavedPrompt => ({
@@ -77,5 +78,23 @@ describe("withPrompt, withoutPrompt and movePrompt", () => {
     expect(movePrompt(movePrompt(all, "g", "down"), "g", "down")).toEqual([project, other, global]);
     expect(movePrompt(all, "o", "down")).toEqual(all);
     expect(movePrompt(all, "missing", "up")).toEqual(all);
+  });
+});
+
+describe("sideQuestionOf", () => {
+  it("reads what follows /btw as the question", () => {
+    expect(sideQuestionOf("/btw why is the build red?")).toBe("why is the build red?");
+    expect(sideQuestionOf("  /BTW   two\nlines ")).toBe("two\nlines");
+  });
+
+  it("opens an empty pop-over for a bare /btw", () => {
+    expect(sideQuestionOf("/btw")).toBe("");
+    expect(sideQuestionOf("/btw  ")).toBe("");
+  });
+
+  it("leaves other messages alone", () => {
+    expect(sideQuestionOf("/btwfoo")).toBeUndefined();
+    expect(sideQuestionOf("use /btw to ask")).toBeUndefined();
+    expect(sideQuestionOf("hello")).toBeUndefined();
   });
 });

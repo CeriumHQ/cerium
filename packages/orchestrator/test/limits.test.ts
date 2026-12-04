@@ -1,8 +1,9 @@
 import { makeFakeAdapter } from "@cerium/harness/testing";
-import type { AgentEvent, AgentId, EventPayload, LimitPolicy } from "@cerium/protocol";
+import type { AgentEvent, AgentId, EventPayload, LimitPolicy, ModelInfo } from "@cerium/protocol";
 import { Store } from "@cerium/store";
 import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect, Scope } from "effect";
+import { TestClock } from "effect/testing";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,7 +14,8 @@ import { OrchestratorError } from "../src/errors.ts";
 import type { LeadSwitching } from "../src/leadSwitching.ts";
 import { makeLimitPauses } from "../src/limitPauses.ts";
 import { makeRuntime } from "../src/runtime.ts";
-import { recordEvents, testLayer, testStore } from "./fakes.ts";
+import { failoverTarget, limitEpisode, openPause, pauseEnd } from "../src/limits.ts";
+import { recordActivity, recordEvents, testLayer, testStore } from "./fakes.ts";
 
 const codexEntry: CatalogEntry = {
   alias: "luna",
@@ -37,6 +39,14 @@ const startThread = (onLimit?: LimitPolicy) =>
 const tags = (events: ReadonlyArray<AgentEvent>, tag: EventPayload["_tag"]) =>
   events.filter((event) => event.payload._tag === tag);
 
+const idle = (agentId: AgentId) => (events: ReadonlyArray<AgentEvent>) =>
+  events.find(
+    (event) =>
+      event.agentId === agentId &&
+      event.payload._tag === "AgentStateChanged" &&
+      event.payload.state === "idle",
+  );
+
 const turnsCompleted = (count: number, agentId: AgentId) => (events: ReadonlyArray<AgentEvent>) => {
   const done = events.filter(
     (event) =>
@@ -48,15 +58,14 @@ const turnsCompleted = (count: number, agentId: AgentId) => (events: ReadonlyArr
 };
 
 describe("Orchestrator limits", () => {
-  it.live("waits for the reset and goes on in the same session, once", () => {
+  it.effect("waits for the reset and goes on in the same session, once", () => {
     const fake = makeFakeAdapter("claude", {
-      limit: (turn) =>
-        turn === 1 ? { provider: "claude", resetsAt: Date.now() + 250, message: "out" } : undefined,
+      limit: (turn) => (turn === 1 ? { provider: "claude", resetsAt: 250, message: "out" } : undefined),
     });
     return Effect.gen(function* () {
       const orchestrator = yield* Orchestrator;
       const store = yield* Store;
-      const { waitFor } = yield* recordEvents;
+      const { waitFor } = yield* recordActivity;
       const { lead } = yield* startThread("wait");
       yield* orchestrator.sendUserMessage(lead.id, "Build it");
       const paused = yield* waitFor((events) => tags(events, "LimitPaused")[0]);
@@ -68,6 +77,9 @@ describe("Orchestrator limits", () => {
       });
       assert.lengthOf(fake.sessions[0]?.sent ?? [], 1, "nothing is sent while paused");
 
+      yield* TestClock.adjust("250 millis");
+      yield* waitFor((events) => tags(events, "LimitResumed")[0]);
+      yield* TestClock.adjust("20 millis"); // Batch the reset notice into a turn.
       yield* waitFor(turnsCompleted(1, lead.id));
       const history = yield* store.listEvents(lead.id);
       assert.lengthOf(tags(history, "LimitResumed"), 1);
@@ -76,8 +88,10 @@ describe("Orchestrator limits", () => {
       assert.lengthOf(fake.sessions[0]?.sent ?? [], 2);
       assert.include(fake.sessions[0]?.sent[1] ?? "", "usage limit has reset");
       // It stays resumed: no second pause, no second resume.
-      yield* Effect.sleep("300 millis");
-      assert.lengthOf(tags(yield* store.listEvents(lead.id), "LimitResumed"), 1);
+      yield* TestClock.adjust("300 millis");
+      const settled = yield* store.listEvents(lead.id);
+      assert.lengthOf(tags(settled, "LimitPaused"), 1);
+      assert.lengthOf(tags(settled, "LimitResumed"), 1);
       assert.lengthOf(fake.sessions[0]?.sent ?? [], 2);
     }).pipe(Effect.provide(testLayer([fake.adapter])), Effect.scoped);
   });
@@ -142,45 +156,50 @@ describe("Orchestrator limits", () => {
     });
   });
 
-  it.live("resumes at once on start when the reset came while the app was closed", () => {
+  it.effect("resumes at once on start when the reset came while the app was closed", () => {
     const fake = makeFakeAdapter("claude", {
-      limit: (turn) =>
-        turn === 1 ? { provider: "claude", resetsAt: Date.now() + 80, message: "out" } : undefined,
+      limit: (turn) => (turn === 1 ? { provider: "claude", resetsAt: 80, message: "out" } : undefined),
     });
     const database = join(mkdtempSync(join(tmpdir(), "cerium-limit-")), "cerium.db");
     return Effect.gen(function* () {
       const leadId = yield* Effect.gen(function* () {
         const orchestrator = yield* Orchestrator;
-        const { waitFor } = yield* recordEvents;
+        const { waitFor } = yield* recordActivity;
         const { lead } = yield* startThread("wait");
         yield* orchestrator.sendUserMessage(lead.id, "Build it");
         yield* waitFor((events) => tags(events, "LimitPaused")[0]);
         return lead.id;
       }).pipe(Effect.provide(testLayer([fake.adapter], { database })), Effect.scoped);
-      yield* Effect.sleep("200 millis");
+      yield* TestClock.adjust("200 millis");
       yield* Effect.gen(function* () {
-        const { waitFor } = yield* recordEvents;
-        yield* waitFor(turnsCompleted(1, leadId));
         const store = yield* Store;
-        assert.lengthOf(tags(yield* store.listEvents(leadId), "LimitResumed"), 1);
+        const { waitFor } = yield* recordActivity;
+        // Startup can publish the resume before the listener subscribes. It must
+        // appear without advancing time on the new layer.
+        if (tags(yield* store.listEvents(leadId), "LimitResumed").length === 0) {
+          yield* waitFor((events) => tags(events, "LimitResumed")[0]);
+        }
+        yield* TestClock.adjust("20 millis");
+        yield* waitFor(turnsCompleted(1, leadId));
+        const history = yield* store.listEvents(leadId);
+        assert.lengthOf(tags(history, "LimitResumed"), 1);
       }).pipe(Effect.provide(testLayer([fake.adapter], { database })), Effect.scoped);
     });
   });
 
-  it.live("a stopped lead doesn't resume on its own", () => {
+  it.effect("a stopped lead doesn't resume on its own", () => {
     const fake = makeFakeAdapter("claude", {
-      limit: (turn) =>
-        turn === 1 ? { provider: "claude", resetsAt: Date.now() + 200, message: "out" } : undefined,
+      limit: (turn) => (turn === 1 ? { provider: "claude", resetsAt: 200, message: "out" } : undefined),
     });
     return Effect.gen(function* () {
       const orchestrator = yield* Orchestrator;
       const store = yield* Store;
-      const { waitFor } = yield* recordEvents;
+      const { waitFor } = yield* recordActivity;
       const { lead } = yield* startThread("wait");
       yield* orchestrator.sendUserMessage(lead.id, "Build it");
       yield* waitFor((events) => tags(events, "LimitPaused")[0]);
       yield* orchestrator.stopAgent(lead.id);
-      yield* Effect.sleep("400 millis");
+      yield* TestClock.adjust("400 millis");
       const history = yield* store.listEvents(lead.id);
       assert.deepEqual(
         tags(history, "LimitResumed").map((event) => event.payload),
@@ -401,34 +420,35 @@ describe("Orchestrator limits", () => {
     }).pipe(Effect.provide(testLayer([fake.adapter], { limitPause: { maxPauses: 2 } })), Effect.scoped);
   });
 
-  it.live("leaves the turn failed when the thread's policy is off, whatever the setting says", () => {
+  it.effect("leaves the turn failed when the thread's policy is off, whatever the setting says", () => {
     const fake = makeFakeAdapter("claude", { limit: () => ({ provider: "claude", message: "out" }) });
     return Effect.gen(function* () {
       const orchestrator = yield* Orchestrator;
       const store = yield* Store;
-      const { waitFor } = yield* recordEvents;
+      const { waitFor } = yield* recordActivity;
       const { lead } = yield* startThread("off");
       yield* orchestrator.sendUserMessage(lead.id, "Build it");
-      yield* waitFor((events) => tags(events, "TurnCompleted")[0]);
-      yield* Effect.sleep("150 millis");
+      yield* waitFor(idle(lead.id));
+      yield* TestClock.adjust("150 millis");
       const history = yield* store.listEvents(lead.id);
+      assert.deepInclude(tags(history, "TurnCompleted")[0]?.payload, { stopReason: "error" });
       assert.lengthOf(tags(history, "LimitReached"), 1);
       assert.lengthOf(tags(history, "LimitPaused"), 0);
     }).pipe(Effect.provide(testLayer([fake.adapter])), Effect.scoped);
   });
 
-  it.live("follows the setting for all threads until a thread chooses, and changes with the choice", () => {
+  it.effect("follows the setting for all threads until a thread chooses, and changes with the choice", () => {
     const fake = makeFakeAdapter("claude", { limit: () => ({ provider: "claude", message: "out" }) });
     return Effect.gen(function* () {
       const orchestrator = yield* Orchestrator;
       const settings = yield* UserSettings;
       const store = yield* Store;
-      const { waitFor } = yield* recordEvents;
+      const { waitFor } = yield* recordActivity;
       yield* settings.update({ limits: { onLimit: "off" } });
       const { lead } = yield* startThread();
       yield* orchestrator.sendUserMessage(lead.id, "one");
-      yield* waitFor((events) => tags(events, "TurnCompleted")[0]);
-      yield* Effect.sleep("100 millis");
+      yield* waitFor(idle(lead.id));
+      yield* TestClock.adjust("100 millis");
       assert.lengthOf(tags(yield* store.listEvents(lead.id), "LimitPaused"), 0);
 
       const chosen = yield* orchestrator.setThreadOnLimit(lead.threadId, "wait");
@@ -438,5 +458,118 @@ describe("Orchestrator limits", () => {
       const cleared = yield* orchestrator.setThreadOnLimit(lead.threadId, undefined);
       assert.isUndefined(cleared.onLimit);
     }).pipe(Effect.provide(testLayer([fake.adapter])), Effect.scoped);
+  });
+});
+
+let sequence = 0;
+const event = (payload: EventPayload): AgentEvent =>
+  ({
+    id: `evt_${sequence}`,
+    threadId: "thr_1",
+    agentId: "agt_1",
+    sequence: sequence++,
+    at: sequence,
+    payload,
+  }) as AgentEvent;
+
+const paused = (resumeAt = 10) =>
+  event({ _tag: "LimitPaused", provider: "claude", resumeAt, reported: true, attempt: 1 });
+
+describe("pauseEnd", () => {
+  const timing = { retry: 1_000, margin: 30 };
+
+  it("waits past a future reset and backs off when no future reset is reported", () => {
+    assert.deepEqual(pauseEnd({ resetsAt: 5_000 }, 1_000, 0, timing), { resumeAt: 5_030, reported: true });
+    assert.deepEqual(pauseEnd({}, 1_000, 0, timing), { resumeAt: 2_000, reported: false });
+    assert.deepEqual(pauseEnd({}, 1_000, 2, timing), { resumeAt: 4_000, reported: false });
+    assert.deepEqual(pauseEnd({ resetsAt: 500 }, 1_000, 0, timing), { resumeAt: 2_000, reported: false });
+  });
+});
+
+describe("limitEpisode", () => {
+  it("collects the harnesses that ran out and the pauses since a turn last completed", () => {
+    const episode = limitEpisode([
+      event({ _tag: "LimitReached", provider: "codex", message: "old" }),
+      event({ _tag: "TurnCompleted", stopReason: "completed" }),
+      event({ _tag: "LimitReached", provider: "claude", message: "out" }),
+      paused(),
+      event({ _tag: "TurnCompleted", stopReason: "error" }),
+      event({ _tag: "LimitReached", provider: "cursor", message: "out" }),
+    ]);
+    assert.deepEqual([...episode.providers].toSorted(), ["claude", "cursor"]);
+    assert.strictEqual(episode.pauses, 1);
+  });
+});
+
+describe("openPause", () => {
+  it("is the latest pause nothing has ended", () => {
+    const pause = paused(77);
+    assert.strictEqual(
+      openPause([event({ _tag: "LimitReached", provider: "claude", message: "" }), pause])?.resumeAt,
+      77,
+    );
+  });
+
+  it.each([
+    ["a resume", event({ _tag: "LimitResumed", by: "reset" })],
+    ["the user's message", event({ _tag: "MessageQueued", message: { _tag: "FromUser", text: "hi" } })],
+    ["a new turn", event({ _tag: "TurnInput", items: [{ _tag: "FromUser", text: "hi" }] })],
+    [
+      "a handoff",
+      event({
+        _tag: "LeadHandedOff",
+        from: { provider: "claude", model: "opus" },
+        provider: "codex",
+        model: "gpt-6-luna",
+      }),
+    ],
+    ["a rewind", event({ _tag: "ConversationRewound", fromSequence: 0, messageId: "m", via: "fork" })],
+  ])("ends with %s", (_name, ending) => {
+    assert.isUndefined(openPause([paused(), ending]));
+  });
+});
+
+describe("failoverTarget", () => {
+  const model = (
+    provider: ModelInfo["provider"],
+    id: string,
+    efforts: ModelInfo["efforts"] = [],
+  ): ModelInfo => ({
+    provider,
+    id,
+    label: id,
+    efforts,
+  });
+  const offered = [
+    model("claude", "opus", ["low", "high"]),
+    model("codex", "gpt-6-luna", ["low", "medium", "high"]),
+    model("cursor", "composer-2.5"),
+  ];
+  const installed = () => true;
+
+  it("takes the first harness model that hasn't run out, keeping the effort", () => {
+    const target = failoverTarget(
+      offered,
+      { provider: "claude", effort: "high" },
+      new Set(["claude"]),
+      installed,
+    );
+    assert.deepEqual(target, { provider: "codex", model: "gpt-6-luna", effort: "high" });
+  });
+
+  it("skips harnesses that ran out or aren't installed, and is none when none is left", () => {
+    const next = failoverTarget(offered, { provider: "claude" }, new Set(["claude", "codex"]), installed);
+    assert.strictEqual(next?.provider, "cursor");
+    assert.isUndefined(
+      failoverTarget(offered, { provider: "claude" }, new Set(["claude", "codex", "cursor"]), installed),
+    );
+    assert.isUndefined(
+      failoverTarget(
+        offered,
+        { provider: "claude" },
+        new Set(["claude"]),
+        (provider) => provider === "claude",
+      ),
+    );
   });
 });

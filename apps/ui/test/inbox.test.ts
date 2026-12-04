@@ -1,15 +1,24 @@
+import type { ThreadId } from "@cerium/protocol";
 import { describe, expect, it } from "@effect/vitest";
 
 import { archiveConfirmed } from "../src/features/threads/Inbox.tsx";
+import { toThreadSummary } from "../src/backend/view.ts";
+import { offersNext } from "../src/features/threads/NextWaitingPill.tsx";
+import { wordmark } from "../src/features/threads/ProjectBadge.tsx";
+import { triageThreads } from "../src/features/threads/TriageSheet.tsx";
+import { inboxFocusAfterRemoval, inboxNavigationTarget } from "../src/features/threads/inboxNavigation.ts";
 import {
+  archivedThreads,
+  canArchive,
   entryThreads,
   groupRuns,
+  isListed,
   nextWaitingThread,
+  renamedTitle,
   sameSummary,
   type ThreadSummary,
 } from "../src/features/threads/model.ts";
-import { inboxFocusAfterRemoval, inboxNavigationTarget } from "../src/features/threads/inboxNavigation.ts";
-import { wordmark } from "../src/features/threads/ProjectBadge.tsx";
+import { togglePin, withPinned } from "../src/features/threads/pins.ts";
 import { isUnread } from "../src/features/threads/readState.ts";
 import {
   chatSections,
@@ -18,6 +27,7 @@ import {
   inboxProjects,
   inboxSections,
 } from "../src/features/threads/sections.ts";
+import { whenAgo } from "../src/lib/time.ts";
 
 const now = new Date(2026, 9, 18, 15, 0).getTime();
 const HOUR = 3_600_000;
@@ -316,5 +326,178 @@ describe("archiveConfirmed", () => {
     answers.get("a")!.reject(new Error("offline"));
     answers.get("b")!.resolve(false);
     expect(await pending).toEqual([]);
+  });
+});
+
+const pinnedThread = (id: string, updatedAt: number): ThreadSummary => ({
+  id,
+  title: id,
+  mode: "chat",
+  status: "idle",
+  providers: ["claude"],
+  unread: false,
+  updatedAt,
+});
+
+describe("pins", () => {
+  it("toggles a pin, newest pin first", () => {
+    expect(togglePin(["a"], "b")).toEqual(["b", "a"]);
+    expect(togglePin(["b", "a"], "b")).toEqual(["a"]);
+  });
+
+  it("lists pinned threads in their own group first, in pinned order, and drops emptied groups", () => {
+    const sections = chatSections(
+      [pinnedThread("a", now), pinnedThread("b", now - 1), pinnedThread("c", now - 9 * 86_400_000)],
+      now,
+    );
+    const pinned = withPinned(sections, ["c", "a", "gone"]);
+    expect(pinned.map(({ label, threads }) => [label, threads.map(({ id }) => id)])).toEqual([
+      ["Pinned", ["c", "a"]],
+      ["Today", ["b"]],
+    ]);
+  });
+});
+
+const MINUTE = 60_000;
+
+const archiveThread = (id: string, overrides: Partial<ThreadSummary> = {}): ThreadSummary => ({
+  id,
+  title: id,
+  mode: "work",
+  status: "idle",
+  providers: ["claude"],
+  unread: false,
+  updatedAt: now - HOUR,
+  ...overrides,
+});
+
+describe("archiving", () => {
+  it("hides archived threads, except while they wait on the user", () => {
+    expect(isListed(archiveThread("open"))).toBe(true);
+    expect(isListed(archiveThread("archived", { archivedAt: now }))).toBe(false);
+    expect(isListed(archiveThread("asking", { archivedAt: now, status: "awaitingApproval" }))).toBe(true);
+  });
+
+  it("only archives threads whose agents aren't working or waiting on the user", () => {
+    expect(canArchive(archiveThread("idle"))).toBe(true);
+    expect(canArchive(archiveThread("failed", { status: "failed" }))).toBe(true);
+    expect(canArchive(archiveThread("running", { status: "running" }))).toBe(false);
+    expect(canArchive(archiveThread("asking", { status: "awaitingApproval" }))).toBe(false);
+  });
+
+  it("lists archived threads, the most recently archived first", () => {
+    const listed = archivedThreads([
+      archiveThread("first", { archivedAt: now - HOUR }),
+      archiveThread("kept"),
+      archiveThread("last", { archivedAt: now }),
+    ]);
+    expect(listed.map(({ id }) => id)).toEqual(["last", "first"]);
+  });
+
+  it("says when a thread was archived the way people say it", () => {
+    expect(whenAgo(now - 20_000, now)).toBe("just now");
+    expect(whenAgo(now - 5 * MINUTE, now)).toBe("5 minutes ago");
+    expect(whenAgo(now - 3 * HOUR, now)).toBe("3 hours ago");
+    expect(whenAgo(now - 20 * HOUR, now)).toBe("yesterday");
+    expect(whenAgo(new Date(2026, 9, 2).getTime(), now)).toBe("on 2 Oct");
+    expect(whenAgo(new Date(2025, 11, 24).getTime(), now)).toBe("on 24 Dec 2025");
+  });
+});
+
+describe("renamedTitle", () => {
+  it("trims the typed title and cuts it to 80 characters", () => {
+    expect(renamedTitle("Old", "  New title  ")).toBe("New title");
+    expect(renamedTitle("Old", "x".repeat(90))).toBe("x".repeat(80));
+  });
+
+  it("saves nothing for an empty or unchanged title", () => {
+    expect(renamedTitle("Old", "   ")).toBeUndefined();
+    expect(renamedTitle("Old", " Old ")).toBeUndefined();
+  });
+});
+
+const triageThread = (id: string, patch: Partial<ThreadSummary> = {}): ThreadSummary => ({
+  id,
+  title: id,
+  mode: "work",
+  project: "cerium",
+  status: "awaitingApproval",
+  providers: ["claude"],
+  unread: false,
+  updatedAt: now,
+  ...patch,
+});
+
+const threads = [
+  triageThread("a", { updatedAt: now - 1_000 }),
+  triageThread("b", {
+    updatedAt: now - 2_000,
+    machine: "studio-mac",
+    elsewhere: { machine: "dev-1", online: false },
+  }),
+  triageThread("idle", { status: "idle", updatedAt: now - 3_000 }),
+  triageThread("c", { updatedAt: now - 4_000 }),
+  triageThread("failed", { status: "failed", unread: true, updatedAt: now - 500 }),
+];
+
+describe("triageThreads", () => {
+  it("lists only threads waiting on an approval, newest first", () => {
+    expect(triageThreads(threads, undefined).map((t) => t.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("starts where nextWaitingThread goes and keeps the open thread last", () => {
+    const order = triageThreads(threads, "b");
+    expect(order.map((t) => t.id)).toEqual(["c", "a", "b"]);
+    expect(order[0]?.id).toBe(
+      nextWaitingThread(
+        threads.filter((t) => t.id !== "failed"),
+        "b",
+      )?.id,
+    );
+  });
+
+  it("keeps archived threads that still wait", () => {
+    expect(triageThreads([triageThread("x", { archivedAt: now })], undefined)).toHaveLength(1);
+  });
+});
+
+describe("offersNext", () => {
+  const next = { id: "b", status: "awaitingApproval" as const };
+  it("offers the next thread once the open one stops waiting", () => {
+    expect(offersNext("awaitingApproval", "running", next, "a")).toBe(true);
+  });
+  it("offers nothing when it didn't just stop waiting, or none other waits", () => {
+    expect(offersNext("running", "idle", next, "a")).toBe(false);
+    expect(offersNext("awaitingApproval", "awaitingApproval", next, "a")).toBe(false);
+    expect(offersNext("awaitingApproval", "running", undefined, "a")).toBe(false);
+    expect(offersNext("awaitingApproval", "running", { id: "b", status: "idle" }, "a")).toBe(false);
+    expect(offersNext("awaitingApproval", "running", { ...next, id: "a" }, "a")).toBe(false);
+  });
+});
+
+describe("a thread in a worktree", () => {
+  const worktree = { branch: "cerium/fix-login", base: "main" };
+
+  it("is listed with its project, and carries its branch", () => {
+    const summary = toThreadSummary({
+      thread: {
+        id: "thr_1" as ThreadId,
+        title: "Fix login",
+        mode: "work",
+        cwd: "C:\\Users\\me\\.cerium\\worktrees\\app\\fix-login",
+        worktree: {
+          project: "C:\\Projects\\app",
+          root: "C:\\Users\\me\\.cerium\\worktrees\\app\\fix-login",
+          ...worktree,
+        },
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      agents: [],
+      awaitingApproval: false,
+    });
+    expect(summary.project).toBe("app");
+    expect(summary.folder).toBe("C:\\Projects\\app");
+    expect(summary.worktree).toEqual(worktree);
   });
 });

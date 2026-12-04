@@ -3,6 +3,7 @@ import { AtomRegistry } from "effect/reactivity";
 
 import type { AccountState, ThreadOverview } from "@cerium/protocol";
 import { destination, drainMachine } from "../src/features/composer/OutboxDrain.tsx";
+import { isPreviewable, mediaTypeOf } from "../src/features/composer/attachments.ts";
 import type { OutgoingMessage } from "../src/features/composer/composerTypes.ts";
 import type { Draft } from "../src/features/composer/draft.ts";
 import { draftsAtom } from "../src/features/composer/drafts.ts";
@@ -285,5 +286,14 @@ describe("workspace delivery", () => {
     await drainMachine(b, "desk", "Alice", threads, () => true, send);
     expect(send).toHaveBeenCalledOnce();
     expect(b.get(outboxAtom)[0]).toMatchObject({ owner: "Alice", status: "failed" });
+  });
+});
+
+describe("mediaTypeOf", () => {
+  it("knows phones' HEIC and HEIF photos by their extension", () => {
+    expect(mediaTypeOf(new File([], "IMG_0001.HEIC"))).toBe("image/heic");
+    expect(mediaTypeOf(new File([], "photo.heif"))).toBe("image/heif");
+    expect(isPreviewable(new File([], "IMG_0001.heic"))).toBe(false);
+    expect(isPreviewable(new File([], "photo.heif"))).toBe(false);
   });
 });

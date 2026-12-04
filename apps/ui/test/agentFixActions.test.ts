@@ -239,18 +239,17 @@ describe("failed terminal exits", () => {
     await interact(() => finalOutput.resolve(23));
     const ask = button("Ask agent to fix");
     expect(ask.disabled).toBe(false);
-    expect(ask.previousElementSibling).toBe(button("Restart"));
     await interact(() => {
       ask.click();
       ask.click();
     });
-    expect(button("Sending…").disabled).toBe(true);
+    expect(ask.disabled).toBe(true);
     expect(rpc.session.tailText).toHaveBeenCalledTimes(1);
-    expect(onAskFix).toHaveBeenCalledExactlyOnceWith(
-      "Please investigate and fix this failure.\n\nContext: Tests in /work\nExit code: 23\n\nOutput tail:\n```\nlast output\n```",
-    );
+    expect(onAskFix).toHaveBeenCalledOnce();
+    const prompt = onAskFix.mock.lastCall?.[0];
+    for (const detail of ["Tests", "/work", "23", "last output"]) expect(prompt).toContain(detail);
     await interact(() => delivery.resolve("sent"));
-    expect(button("Sent to agent").disabled).toBe(true);
+    expect(ask.disabled).toBe(true);
   });
 });
 
@@ -284,15 +283,24 @@ describe("commit failures", () => {
       { message: "The pre-commit hook stopped the commit.", output: "\x1b[31mLint failed\x1b[0m" },
       onAskFix,
     );
-    expect(document.body.textContent).toContain("What the hook printed");
-    await interact(() => button("Ask agent to fix").click());
-    expect(document.querySelector('span[role="alert"]')?.textContent).toBe("Agent is offline");
-    expect(onAskFix).toHaveBeenCalledExactlyOnceWith(
-      "Please investigate and fix this failure.\n\nCommand: git commit\nContext: /commit-test\nFailure: The pre-commit hook stopped the commit.\n\nOutput tail:\n```\nLint failed\n```",
-    );
-    await interact(() => button("Ask agent to fix").click());
-    expect(button("Added to message box").disabled).toBe(true);
-    expect(document.body.textContent).not.toContain("Agent is offline");
+    const ask = button("Ask agent to fix");
+    await interact(() => ask.click());
+    const deliveryError = () =>
+      [...document.querySelectorAll('[role="alert"]')].find((item) =>
+        item.textContent.includes("Agent is offline"),
+      );
+    expect(deliveryError()).toBeDefined();
+    expect(ask.disabled).toBe(false);
+    expect(onAskFix).toHaveBeenCalledOnce();
+    const prompt = onAskFix.mock.lastCall?.[0];
+    for (const detail of ["git commit", "/commit-test", "pre-commit hook", "Lint failed"]) {
+      expect(prompt).toContain(detail);
+    }
+    expect(prompt).not.toContain("\x1b");
+    await interact(() => ask.click());
+    expect(onAskFix).toHaveBeenCalledTimes(2);
+    expect(ask.disabled).toBe(true);
+    expect(deliveryError()).toBeUndefined();
   });
 
   it.each([

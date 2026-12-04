@@ -354,12 +354,12 @@ describe("job planning", () => {
     const plan = planJobs({
       event: "pull_request",
       baseRef: "main",
-      changes: changes("apps/ui/test/launch.test.ts", "packages/protocol/test/compat.test.ts"),
+      changes: changes("apps/ui/test/connectionStatus.test.ts", "packages/protocol/test/compat.test.ts"),
     });
     expect(plan).toMatchObject({
       tests: {
         kind: "selected",
-        filters: ["apps/ui/test/launch.test.ts", "packages/protocol/test/compat.test.ts"],
+        filters: ["apps/ui/test/connectionStatus.test.ts", "packages/protocol/test/compat.test.ts"],
       },
       webJob: false,
       cli: false,

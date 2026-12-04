@@ -1,93 +1,100 @@
-import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
-import { mkdtempSync } from "node:fs";
-import { rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import type { UpdateStatus } from "@cerium/rpc";
+import { describe, expect, it } from "@effect/vitest";
 import { vi } from "vite-plus/test";
 
-const desktop = vi.hoisted(() => ({
-  dir: "",
-  working: false,
-  checkForUpdates: async () => ({ isUpdateAvailable: true, updateInfo: { version: "2.0.0" } }),
-  downloadUpdate: vi.fn<() => Promise<void>>(),
-  quitAndInstall: vi.fn<() => void>(),
-  quit: vi.fn<() => void>(),
-}));
-vi.mock("electron", () => ({
-  app: { isPackaged: true, getVersion: () => "1.0.0", getPath: () => desktop.dir, quit: desktop.quit },
-  BrowserWindow: { getAllWindows: () => [] },
-}));
-vi.mock("electron-updater", () => ({ default: { autoUpdater: { ...desktop, on: () => {} } } }));
-vi.mock("../src/crashReports.ts", () => ({ reportCrash: () => {} }));
-vi.mock("../src/linuxInstall.ts", () => ({ linuxInstall: () => ({ kind: "appimage" }) }));
-vi.mock("../src/macUpdates.ts", () => ({ macBundlePath: () => "", macUpdateMode: async () => "native" }));
+import { updateDownload } from "../src/updateDownload.ts";
 
-import { startUpdater } from "../src/updater.ts";
-
-const apply = { kind: "apply", version: "2.0.0" } as const;
-const restarts = () => desktop.quitAndInstall.mock.calls.length + desktop.quit.mock.calls.length;
-const start = () =>
-  startUpdater({ working: () => desktop.working, stopBackend: async () => {}, changed: () => {} });
+const version = "2.0.0";
+const make = () => {
+  let status: UpdateStatus = { kind: "available", version };
+  let working = false;
+  let next = Promise.withResolvers<UpdateStatus>();
+  const file = Promise.withResolvers<void>();
+  const fetch = vi.fn<(version: string) => Promise<void>>(() => file.promise);
+  const failed = vi.fn<(error: unknown) => boolean>(() => true);
+  const startInstall = vi.fn<() => void>();
+  const coordinator = updateDownload({
+    status: () => status,
+    set: (value) => {
+      status = value;
+      const published = next;
+      next = Promise.withResolvers<UpdateStatus>();
+      published.resolve(value);
+    },
+    manual: () => false,
+    working: () => working,
+    openManual: async () => {},
+    fetch,
+    failed,
+    startInstall,
+  });
+  return {
+    coordinator,
+    file,
+    fetch,
+    failed,
+    startInstall,
+    setWorking: (value: boolean) => {
+      working = value;
+    },
+    nextUpdate: () => next.promise,
+    snapshot: () => ({ status, restart: coordinator.restart() }),
+  };
+};
 
 describe("updates requested from another device", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.clearAllMocks();
-    desktop.dir = mkdtempSync(join(tmpdir(), "cerium-updater-test-"));
-    desktop.working = false;
-  });
-  afterEach(async () => {
-    vi.useRealTimers();
-    await rm(desktop.dir, { recursive: true, force: true });
-  });
-
   it("takes over a background download and restarts once without another request", async () => {
-    const file = Promise.withResolvers<void>();
-    desktop.downloadUpdate.mockReturnValue(file.promise);
-    const updater = start();
-    await updater.check();
-    expect(updater.remote({ ...apply, version: "1.5.0" }).restart).toBe("idle");
-    expect(updater.remote(apply).restart).toBe("requested");
-    updater.remote(apply);
-    expect(desktop.downloadUpdate).toHaveBeenCalledTimes(1);
+    const { coordinator, file, fetch, snapshot, startInstall } = make();
+    const pending = coordinator.download("background");
+    coordinator.apply("1.5.0");
+    expect(snapshot()).toEqual({ status: { kind: "downloading", version, percent: 0 }, restart: "idle" });
+    coordinator.apply(version);
+    expect(coordinator.restart()).toBe("requested");
+    coordinator.apply(version);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(version);
     file.resolve();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(updater.remote(null).status.kind).toBe("installing");
-    updater.remote(apply);
-    expect(restarts()).toBe(1);
+    await pending;
+    expect(snapshot()).toEqual({ status: { kind: "installing", version }, restart: "idle" });
+    coordinator.apply(version);
+    expect(startInstall).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the download ready when work starts and retries the restart without downloading again", async () => {
-    const file = Promise.withResolvers<void>();
-    desktop.downloadUpdate.mockReturnValue(file.promise);
-    const updater = start();
-    updater.setAutoDownload(false);
-    await updater.check();
-    expect(updater.remote(apply).status.kind).toBe("downloading");
-    desktop.working = true;
+    const { coordinator, file, fetch, nextUpdate, setWorking, snapshot, startInstall } = make();
+    coordinator.apply(version);
+    expect(snapshot()).toEqual({
+      status: { kind: "downloading", version, percent: 0 },
+      restart: "requested",
+    });
+    setWorking(true);
+    const ready = nextUpdate();
     file.resolve();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(updater.remote(null)).toMatchObject({ status: { kind: "ready" }, restart: "working" });
-    expect(restarts()).toBe(0);
-    desktop.working = false;
-    updater.remote(apply);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(restarts()).toBe(1);
-    expect(desktop.downloadUpdate).toHaveBeenCalledTimes(1);
+    await ready;
+    expect(snapshot()).toEqual({ status: { kind: "ready", version }, restart: "working" });
+    expect(startInstall).not.toHaveBeenCalled();
+    setWorking(false);
+    coordinator.apply(version);
+    expect(snapshot()).toEqual({ status: { kind: "installing", version }, restart: "idle" });
+    expect(startInstall).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(version);
   });
 
   it("clears restart intent on a failed download so a later automatic download only stages", async () => {
-    desktop.downloadUpdate.mockRejectedValueOnce(Object.assign(new Error("offline"), { code: "ENOTFOUND" }));
-    const updater = start();
-    updater.setAutoDownload(false);
-    await updater.check();
-    updater.remote(apply);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(updater.remote(null)).toMatchObject({ status: { kind: "failed" }, restart: "idle" });
-    desktop.downloadUpdate.mockResolvedValueOnce(undefined);
-    updater.setAutoDownload(true);
-    await updater.check();
-    expect(updater.remote(null).status.kind).toBe("ready");
-    expect(restarts()).toBe(0);
+    const { coordinator, failed, file, fetch, nextUpdate, snapshot, startInstall } = make();
+    coordinator.apply(version);
+    expect(coordinator.restart()).toBe("requested");
+    const failure = nextUpdate();
+    const error = new Error("offline");
+    file.reject(error);
+    await failure;
+    expect(snapshot()).toEqual({ status: { kind: "failed", version }, restart: "idle" });
+    expect(failed).toHaveBeenCalledExactlyOnceWith(error);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(version);
+    fetch.mockResolvedValueOnce(undefined);
+    await coordinator.download("background");
+    expect(snapshot()).toEqual({ status: { kind: "ready", version }, restart: "idle" });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(startInstall).not.toHaveBeenCalled();
   });
 });

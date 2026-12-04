@@ -10,6 +10,7 @@ import { accessPolicy, ceriumEfforts, fromCodexEffort, threadConfig, toCodexEffo
 import type { ServerNotification } from "../src/protocol/ServerNotification.ts";
 import type { ServerRequest } from "../src/protocol/ServerRequest.ts";
 import type { ThreadStartResponse } from "../src/protocol/v2/ThreadStartResponse.ts";
+import { toUserInput } from "../src/session.ts";
 import { CodexTranslator } from "../src/translate.ts";
 
 type Message = { readonly id?: number | string; readonly method?: string; readonly result?: unknown };
@@ -547,5 +548,20 @@ describe("Server requests", () => {
       _tag: "Fail",
       code: -32601,
     });
+  });
+});
+
+describe("toUserInput", () => {
+  it("adds images by path and the skills Codex reported a file for", () => {
+    expect(
+      toUserInput("Use $review on this", {
+        images: [{ path: "C:/shots/a.png", mediaType: "image/png", data: "iVBOR" }],
+        skills: [{ name: "review", path: "C:/skills/review/SKILL.md" }, { name: "unknown" }],
+      }),
+    ).toEqual([
+      { type: "text", text: "Use $review on this", text_elements: [] },
+      { type: "localImage", path: "C:/shots/a.png" },
+      { type: "skill", name: "review", path: "C:/skills/review/SKILL.md" },
+    ]);
   });
 });

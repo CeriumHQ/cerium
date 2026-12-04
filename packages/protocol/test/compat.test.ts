@@ -1,7 +1,17 @@
-import { assert, describe, it } from "@effect/vitest";
+import { assert, describe, expect, it } from "@effect/vitest";
 import { Effect, Schema } from "effect";
 
-import { AccessMode, AccountThreads, LiveUiEvent, ThreadOverviews, UiEvents } from "../src/index.ts";
+import {
+  AccessMode,
+  AccountThreads,
+  LiveUiEvent,
+  Settings,
+  SettingsPatch,
+  ThreadOverviews,
+  UiEvents,
+  defaultSettings,
+  narrowAccess,
+} from "../src/index.ts";
 
 // What a newer version wrote, read by this one.
 
@@ -98,4 +108,36 @@ describe("reading a newer version's data", () => {
       assert.strictEqual(known?.payload._tag, "MessageDelta");
     }),
   );
+});
+
+describe("SettingsPatch", () => {
+  it("decodes only the settings it names, so saving one leaves the rest alone", () => {
+    const effortRouter = { enabled: true, children: "router" } as const;
+    expect(Schema.decodeSync(SettingsPatch)({ effortRouter })).toStrictEqual({ effortRouter });
+    expect(Schema.decodeSync(SettingsPatch)({})).toStrictEqual({});
+  });
+
+  it("still reads a setting missing from the full settings as its default", () => {
+    const { advisor: _, ...rest } = defaultSettings;
+    expect(Schema.decodeSync(Settings)(rest)).toStrictEqual(defaultSettings);
+  });
+});
+
+describe("narrowAccess", () => {
+  it("keeps requests at or below the lead's access", () => {
+    expect(narrowAccess("acceptEdits", "ask")).toBe("ask");
+    expect(narrowAccess("ask", "readOnly")).toBe("readOnly");
+    expect(narrowAccess("ask", "ask")).toBe("ask");
+    expect(narrowAccess("fullAccess", "acceptEdits")).toBe("acceptEdits");
+    expect(narrowAccess("fullAccess", "auto")).toBe("auto");
+    expect(narrowAccess("auto", "acceptEdits")).toBe("acceptEdits");
+  });
+
+  it("caps requests above the lead's access", () => {
+    expect(narrowAccess("readOnly", "acceptEdits")).toBe("readOnly");
+    expect(narrowAccess("ask", "acceptEdits")).toBe("ask");
+    expect(narrowAccess("acceptEdits", "fullAccess")).toBe("acceptEdits");
+    expect(narrowAccess("acceptEdits", "auto")).toBe("acceptEdits");
+    expect(narrowAccess("auto", "fullAccess")).toBe("auto");
+  });
 });

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 
-import { desktopPort } from "./shell.ts";
+import { desktopPort, type ParentPort } from "./shell.ts";
 
 /** Listen to network configuration changes even when a VPN changes routes without changing IPs. */
 const watchNetwork = (changed: () => void, closed: () => void) => {
@@ -42,7 +42,17 @@ const watchNetwork = (changed: () => void, closed: () => void) => {
 };
 
 /** The backend owns the relay socket, including when Electron attaches to a headless host. */
-export function hostWakes(check: () => void, connected: () => boolean) {
+export function hostWakes(
+  check: () => void,
+  connected: () => boolean,
+  {
+    watch = watchNetwork,
+    port = desktopPort,
+  }: {
+    readonly watch?: typeof watchNetwork;
+    readonly port?: Pick<ParentPort, "on" | "off">;
+  } = {},
+) {
   let lastTick = Date.now();
   let lastProbe = lastTick;
   let pending: ReturnType<typeof setTimeout> | undefined;
@@ -58,7 +68,7 @@ export function hostWakes(check: () => void, connected: () => boolean) {
     pending.unref();
   };
   let native = true;
-  const stopNetwork = watchNetwork(changed, () => {
+  const stopNetwork = watch(changed, () => {
     native = false;
   });
   if (!stopNetwork) native = false;
@@ -74,10 +84,10 @@ export function hostWakes(check: () => void, connected: () => boolean) {
   const desktopWake = ({ data }: { readonly data: unknown }) => {
     if (data === "check-relay") changed();
   };
-  desktopPort?.on("message", desktopWake);
+  port?.on("message", desktopWake);
   if (process.platform !== "win32") process.on("SIGCONT", changed);
   return () => {
-    desktopPort?.off("message", desktopWake);
+    port?.off("message", desktopWake);
     if (process.platform !== "win32") process.off("SIGCONT", changed);
     clearInterval(tick);
     clearTimeout(pending);

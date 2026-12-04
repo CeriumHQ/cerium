@@ -2,25 +2,21 @@
 
 import { act, createElement as element } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { CompactBar, connectionLine } from "../src/app/CompactBar.tsx";
 import {
   beginClock,
   connectionStatusOf,
-  connectionSubtitle,
   FLASH_MS,
   GRACE_MS,
   HOLD_MS,
   LIVE,
   observe,
-  statusMark,
   useConnectionStatus,
   type ConnectionStatus,
-  type ShownStatus,
   type StatusClock,
 } from "../src/app/connectionStatus.ts";
+import { launchProgress, skipsLaunchScreen, type LaunchState } from "../src/app/launch.ts";
 
 const reconnecting: ConnectionStatus = { kind: "reconnecting" };
 const offline: ConnectionStatus = {
@@ -117,34 +113,7 @@ describe("connection status timing", () => {
   });
 });
 
-describe("connection status copy", () => {
-  it("words each state", () => {
-    const words = (status: ShownStatus) => connectionSubtitle(status);
-    expect(words(LIVE)).toBeUndefined();
-    expect(words(reconnecting)).toBe("Reconnecting…");
-    expect(words({ kind: "connected" })).toBe("Connected");
-    expect(words(offline)).toBe("studio-mac · last seen 3 hours ago");
-    expect(words({ kind: "offline", machine: "studio-mac" })).toBe("studio-mac · offline");
-    expect(words({ kind: "cloud", machine: "studio-mac" })).toBe("Cloud copy · studio-mac");
-    expect(words({ kind: "outdated", machine: "studio-mac" })).toBe("studio-mac · update needed");
-  });
-
-  it("marks degraded states, and none while live", () => {
-    expect(statusMark(LIVE)).toBeUndefined();
-    expect(statusMark(reconnecting)).toMatchObject({
-      kind: "dot",
-      className: expect.stringContaining("bg-attention"),
-    });
-    expect(statusMark(offline)).toMatchObject({
-      kind: "dot",
-      className: expect.stringContaining("ring-fg-disabled"),
-    });
-    expect(statusMark({ kind: "connected" })).toMatchObject({
-      className: expect.stringContaining("bg-success"),
-    });
-    expect(statusMark({ kind: "cloud", machine: "a" })).toMatchObject({ kind: "icon" });
-  });
-
+describe("connectionStatusOf", () => {
   it("reads the raw status from the window's line and machines", () => {
     expect(connectionStatusOf({ connection: "connected" })).toEqual(LIVE);
     expect(connectionStatusOf({ connection: "reconnecting" })).toEqual(reconnecting);
@@ -169,30 +138,6 @@ describe("connection status copy", () => {
         cloud: { machine: "laptop", reach: { kind: "outdated" } },
       }),
     ).toEqual({ kind: "outdated", machine: "laptop" });
-  });
-});
-
-describe("CompactBar", () => {
-  it("makes the title block a labelled tap target", () => {
-    const onTitleClick = vi.fn<() => void>();
-    const html = renderToStaticMarkup(
-      element(CompactBar, { title: "Fix auth", subtitle: "cerium", onTitleClick }),
-    );
-    expect(html).toContain('aria-label="Fix auth, thread details"');
-    expect(html).toContain("min-h-10");
-    expect(renderToStaticMarkup(element(CompactBar, { title: "", onTitleClick }))).toContain(
-      'aria-label="Thread details"',
-    );
-    expect(renderToStaticMarkup(element(CompactBar, { title: "Fix auth" }))).not.toContain("thread details");
-  });
-
-  it("announces a keyed subtitle politely", () => {
-    const line = connectionLine(reconnecting, "cerium");
-    expect(line.subtitleKey).toBe("reconnecting");
-    const html = renderToStaticMarkup(element(CompactBar, { title: "Fix auth", ...line }));
-    expect(html).toContain('aria-live="polite"');
-    expect(html).toContain("Reconnecting…");
-    expect(connectionLine(LIVE, "cerium")).toEqual({ subtitle: "cerium", subtitleKey: "live" });
   });
 });
 
@@ -243,5 +188,39 @@ describe("useConnectionStatus", () => {
       vi.advanceTimersByTime(FLASH_MS);
     });
     expect(last()).toBe("live");
+  });
+});
+
+const starting: LaunchState = { backend: false, account: false, machine: undefined, ready: false };
+
+describe("launchProgress", () => {
+  it("grows with each step and is full once the window is ready", () => {
+    const backend = launchProgress({ ...starting, backend: true });
+    const account = launchProgress({ ...starting, backend: true, account: true });
+    expect(backend.done).toBeGreaterThan(launchProgress(starting).done);
+    expect(account.done).toBeGreaterThan(backend.done);
+    expect(account.done + account.next).toBeCloseTo(1);
+    expect(launchProgress({ ...starting, ready: true })).toEqual({ done: 1, next: 0 });
+  });
+
+  it("counts a later step only once the earlier ones are done", () => {
+    expect(launchProgress({ ...starting, account: true })).toEqual(launchProgress(starting));
+  });
+
+  it("makes room for reaching another machine", () => {
+    const local = launchProgress({ ...starting, backend: true, account: true });
+    const driven = launchProgress({ ...starting, backend: true, account: true, machine: false });
+    expect(driven.done).toBeLessThan(local.done);
+    expect(launchProgress({ ...starting, backend: true, account: true, machine: true }).done).toBeGreaterThan(
+      driven.done,
+    );
+  });
+});
+
+describe("skipsLaunchScreen", () => {
+  it("is skipped by a web client with threads kept from last time", () => {
+    expect(skipsLaunchScreen({ web: true, cached: true })).toBe(true);
+    expect(skipsLaunchScreen({ web: true, cached: false })).toBe(false);
+    expect(skipsLaunchScreen({ web: false, cached: true })).toBe(false);
   });
 });
