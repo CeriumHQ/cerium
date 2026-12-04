@@ -202,12 +202,14 @@ it.skipIf(process.platform === "win32")(
         }
 
         expect(
-          yield* adapter.complete({
-            cwd,
-            model: "fixture/gpt-4o",
-            instructions: "Fixture helper prompt",
-            prompt: "write helper.txt",
-          }),
+          yield* (
+            adapter.complete?.({
+              cwd,
+              model: "fixture/gpt-4o",
+              instructions: "Fixture helper prompt",
+              prompt: "write helper.txt",
+            }) ?? Effect.die("Copilot completes")
+          ),
         ).toBe("fixture reply");
         expect(yield* fs.exists(join(cwd, "helper.txt"))).toBe(false);
 

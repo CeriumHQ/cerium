@@ -16,7 +16,6 @@ import {
   SIGNED_OUT,
   antigravityHarness,
   antigravityManifest,
-  failure,
 } from "./manifest.ts";
 import {
   connectAntigravity,
@@ -113,8 +112,8 @@ export const makeAntigravityAdapter = (executable?: string) =>
           Effect.scoped,
           Effect.provide(platform),
         ),
-      // ACP exposes neither a tool-free, unsaved completion nor a way to delete a helper session.
-      complete: () => Effect.fail(failure("Antigravity does not support private background completions")),
+      // No `complete`: ACP exposes neither a tool-free, unsaved completion nor a way to delete a
+      // helper session.
       startSession: (options: SessionOptions) =>
         ready.pipe(
           Effect.flatMap(({ executable }) =>

@@ -3,7 +3,7 @@ import { HelperUsage } from "./helperUsage.ts";
 import { MAX_THREAD_TITLE, TITLE_MODELS, type ModelChoice, type TitleSettings } from "@cerium/protocol";
 import { Context, Effect, FileSystem, Layer, Option, Path } from "effect";
 
-import { Adapters, Catalog, offeredModels, OrchestratorConfig } from "./services.ts";
+import { Adapters, Catalog, completer, offeredModels, OrchestratorConfig } from "./services.ts";
 import { UserSettings } from "./settings.ts";
 
 // Naming threads. A new thread shows the first line of its first
@@ -115,7 +115,7 @@ export class ThreadTitles extends Context.Service<
         models.some((model) => same(model, choice));
 
       const ask = (choice: ModelChoice, input: TitleInput) =>
-        Effect.fromNullishOr(adapters.get(choice.provider)).pipe(
+        Effect.fromNullishOr(completer(adapters, choice.provider)).pipe(
           Effect.flatMap((adapter) =>
             adapter.complete({
               model: choice.model,
@@ -143,7 +143,7 @@ export class ThreadTitles extends Context.Service<
           yield* fs.makeDirectory(cwd, { recursive: true }).pipe(Effect.ignore);
           const models = yield* offeredModels(catalog);
           for (const choice of titleModels(titles, offered(models), input.lead)) {
-            if (off.has(choice.provider)) continue;
+            if (off.has(choice.provider) || !completer(adapters, choice.provider)) continue;
             const title = yield* ask(choice, input);
             if (title !== undefined) return Option.some(title);
           }

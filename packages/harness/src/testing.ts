@@ -64,8 +64,11 @@ export const makeFakeAdapter = (
     readonly startDuration?: Duration.Input;
     /** How many of the first sessions fail to start, as a logged-out harness would. */
     readonly failedStarts?: number;
-    /** What `complete` answers; without it, `complete` fails as a logged-out harness would. */
-    readonly complete?: (request: CompletionRequest) => string;
+    /**
+     * What `complete` answers; without it, `complete` fails as a logged-out harness would. `false`
+     * leaves `complete` out, as a harness with no private completion mode does.
+     */
+    readonly complete?: ((request: CompletionRequest) => string) | false;
     /** How long each `complete` takes. */
     readonly completeDuration?: Duration.Input;
     /** What the manifest says sessions can switch (default: model, effort and speed). */
@@ -117,15 +120,23 @@ export const makeFakeAdapter = (
         speeds: ["standard", "fast"],
       },
     ]),
-    complete: (request) =>
-      Effect.gen(function* () {
-        completions.push(request);
-        yield* Effect.sleep(options.completeDuration ?? 0);
-        if (options.complete === undefined) {
-          return yield* new HarnessUnavailable({ provider, reason: "loggedOut", message: "Not logged in." });
-        }
-        return options.complete(request);
-      }),
+    ...(options.complete === false
+      ? {}
+      : {
+          complete: (request: CompletionRequest) =>
+            Effect.gen(function* () {
+              completions.push(request);
+              yield* Effect.sleep(options.completeDuration ?? 0);
+              if (options.complete === undefined || options.complete === false) {
+                return yield* new HarnessUnavailable({
+                  provider,
+                  reason: "loggedOut",
+                  message: "Not logged in.",
+                });
+              }
+              return options.complete(request);
+            }),
+        }),
     ...(options.fork === undefined || options.fork === false
       ? {}
       : {

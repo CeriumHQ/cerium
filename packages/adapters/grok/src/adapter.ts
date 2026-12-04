@@ -15,7 +15,7 @@ import { ChildProcessSpawner } from "effect/process";
 import { authenticate, connectGrok, inspectGrok } from "./catalog.ts";
 import { askGrokSideQuestion, forkGrokSession, replayMeta } from "./history.ts";
 import { makeGrokHub, readGrokMcpStatus } from "./hub.ts";
-import { PROVIDER, SIGNED_OUT, failure, grokHarness, grokManifest } from "./manifest.ts";
+import { PROVIDER, SIGNED_OUT, grokHarness, grokManifest } from "./manifest.ts";
 import { startGrokSession } from "./session.ts";
 import { grokTranslator } from "./translate.ts";
 import { readGrokUsage } from "./usage.ts";
@@ -119,6 +119,7 @@ export class GrokAdapter extends Context.Service<GrokAdapter, HarnessAdapter>()(
               : readGrokUsage(status.executablePath).pipe(Effect.provide(platform)),
           ),
         ),
+        // No `complete`: the CLI's ACP and headless paths persist sessions and load Grok's configuration.
         startSession: (options: SessionOptions) =>
           probes.kept.pipe(
             Effect.flatMap(requireLogin),
@@ -142,8 +143,6 @@ export class GrokAdapter extends Context.Service<GrokAdapter, HarnessAdapter>()(
             ),
             Effect.map((session) => probes.watchSignIn(session, SIGNED_OUT)),
           ),
-        // The CLI's ACP and headless paths persist sessions and load Grok's configuration.
-        complete: () => Effect.fail(failure("Grok Build has no isolated, unsaved helper completion mode")),
       });
     }),
   );

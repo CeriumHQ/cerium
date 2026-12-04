@@ -1,4 +1,4 @@
-import { HarnessFailure } from "@cerium/harness";
+import { HarnessFailure, type CompletionRequest } from "@cerium/harness";
 import { makeFakeAdapter } from "@cerium/harness/testing";
 import type { AgentId } from "@cerium/protocol";
 import { Store } from "@cerium/store";
@@ -153,7 +153,7 @@ describe("message requests", () => {
     const helper = makeFakeAdapter("codex");
     const adapter = {
       ...helper.adapter,
-      complete: (request: Parameters<typeof fake.adapter.complete>[0]) =>
+      complete: (request: CompletionRequest) =>
         Effect.sync(() => {
           request.onUsage?.({ inputTokens: 11, outputTokens: 2, cachedInputTokens: 3 });
           return "A short title";

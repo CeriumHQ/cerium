@@ -14,7 +14,7 @@ import { Clock, Context, Deferred, Duration, Effect, FileSystem, Layer, Path } f
 import { ChildProcessSpawner } from "effect/process";
 
 import { makeDevinHub } from "./hub.ts";
-import { PROVIDER, SIGNED_OUT, devinHarness, devinManifest, failure } from "./manifest.ts";
+import { PROVIDER, SIGNED_OUT, devinHarness, devinManifest } from "./manifest.ts";
 import { modelIds, toModelInfos, type Variant } from "./models.ts";
 import { connectDevin, discoverDevin, findDevinExecutable, sweepVariants } from "./probe.ts";
 import { startDevinSession } from "./session.ts";
@@ -162,8 +162,7 @@ export const makeDevinAdapter = (executable?: string, userConfig?: string) =>
         Effect.flatMap(usableStatus),
         Effect.flatMap(({ version }) => readDevinUsage(version).pipe(Effect.provide(platform))),
       ),
-      // Devin's ACP sessions load the user's rules and are saved; there is no private completion.
-      complete: () => Effect.fail(failure("Devin does not support private background completions")),
+      // No `complete`: Devin's ACP sessions load the user's rules and are saved.
       startSession: (options: SessionOptions) =>
         probes.kept.pipe(
           Effect.flatMap(usable),
