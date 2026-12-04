@@ -273,7 +273,7 @@ export function Notice({
           </Collapsible.Trigger>
           {waiting}
         </div>
-        <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out-soft data-ending-style:h-0 data-starting-style:h-0">
+        <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden data-ending-style:h-0 data-starting-style:h-0">
           <div className="mt-2 ml-[5.5px] border-l border-line-strong pl-[14px] select-text">
             <Markdown text={text} streaming={false} compact />
           </div>
@@ -430,7 +430,7 @@ export function Compaction({ block }: { block: Block<"compacted"> }) {
             className="shrink-0 transition-transform duration-200 group-data-panel-open:rotate-90"
           />
         </Collapsible.Trigger>
-        <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out-soft data-ending-style:h-0 data-starting-style:h-0">
+        <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden data-ending-style:h-0 data-starting-style:h-0">
           <div
             data-find={block.id}
             className="mt-2 ml-[5.5px] border-l border-line-strong pl-[14px] select-text"
@@ -489,7 +489,7 @@ export function Reasoning({ block }: { block: Block<"reasoning"> }) {
             </span>
           </span>
         </Collapsible.Trigger>
-        <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out-soft data-ending-style:h-0 data-starting-style:h-0">
+        <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden data-ending-style:h-0 data-starting-style:h-0">
           {/* Reasoning is written as markdown too: paragraphs, lists and bold run-in headings. */}
           <div className="pt-0.5 pr-1.5 pb-3 pl-2 select-text">
             <Markdown text={block.text} streaming={block.streaming} compact />

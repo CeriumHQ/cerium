@@ -2,6 +2,7 @@ import { Button } from "@base-ui/react/button";
 import { Loader2 } from "lucide-react";
 import {
   createContext,
+  startTransition,
   use,
   useEffect,
   useEffectEvent,
@@ -414,7 +415,9 @@ export function HistoryWindow<A extends { readonly id: string }>({
       if (frame === 0) {
         frame = requestAnimationFrame(() => {
           frame = 0;
-          recomputeWindow();
+          // Re-windowing is catch-up work: input and paint stay ahead of it, while the overscan
+          // keeps the rows it is about to mount covered.
+          startTransition(() => recomputeWindow());
         });
       }
     };

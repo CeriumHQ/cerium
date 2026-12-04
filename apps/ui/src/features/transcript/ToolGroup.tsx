@@ -203,7 +203,7 @@ export function ToolRun({
       ) : null}
       <Collapsible.Panel
         ref={panel}
-        className="work-fold h-(--collapsible-panel-height) overflow-hidden data-ending-style:h-0 data-starting-style:h-0"
+        className="h-(--collapsible-panel-height) overflow-hidden data-ending-style:h-0 data-starting-style:h-0"
       >
         <div data-trace className={`flex flex-col ${bare ? "" : "pt-1.5"}`}>
           {children}
@@ -324,7 +324,7 @@ const ToolRow = memo(
           ) : (
             header
           )}
-          <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out-soft data-ending-style:h-0 data-starting-style:h-0">
+          <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden data-ending-style:h-0 data-starting-style:h-0">
             <ToolBody tool={tool} />
           </Collapsible.Panel>
         </div>

@@ -166,6 +166,15 @@ const linesOf = (element: HTMLElement) => {
   return Math.round(inner / (parseFloat(style.lineHeight) || 20));
 };
 
+/** The nearest ancestor whose vertical scrolling moves `element` within the window. */
+const scrollingParent = (element: HTMLElement): HTMLElement | undefined => {
+  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+    const overflow = getComputedStyle(parent).overflowY;
+    if (overflow === "auto" || overflow === "scroll") return parent;
+  }
+  return undefined;
+};
+
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 
@@ -192,7 +201,22 @@ export function takeLaunch(bubble: HTMLElement, text: string) {
   };
   const flying = overlay(bubble);
   const copy = flying.firstElementChild as HTMLElement;
+  // The bubble's skin is a separate layer so forming it can animate opacity, a composited property,
+  // rather than repainting background, border and shadow on every frame.
+  const skin = document.createElement("div");
+  skin.style.cssText = `position:absolute;inset:0;box-sizing:border-box;pointer-events:none;background-color:${style.backgroundColor};background-image:${style.backgroundImage};border-width:${style.borderWidth};border-style:${style.borderStyle};border-color:${style.borderColor};border-radius:${style.borderRadius};box-shadow:${style.boxShadow}`;
+  flying.prepend(skin);
+  copy.style.position = "relative";
+  copy.style.background = "none";
+  copy.style.borderColor = "transparent";
+  copy.style.boxShadow = "none";
   const from = { x: sent.x - inset.x, y: sent.y - inset.y };
+  // Measure the target once, then follow it through the transcript's scroll position. Reading the
+  // bubble's rectangle every frame would force whatever layout streaming just dirtied to run inside
+  // the flight's frame.
+  const target = landing(bubble, from.y);
+  const scroller = scrollingParent(bubble);
+  const scrolled = scroller?.scrollTop ?? 0;
   // The layer stays where it was laid and moves by translation, which doesn't lay the page out again.
   const place = (x: number, y: number) => {
     flying.style.translate = `${x - start.left}px ${y - start.top}px`;
@@ -217,14 +241,11 @@ export function takeLaunch(bubble: HTMLElement, text: string) {
     fill: "both",
   });
   // The surface forms around the text as it rises: plain text in the box becomes a message.
-  const surface = copy.animate(
-    [
-      { backgroundColor: "transparent", borderColor: "transparent", boxShadow: "none" },
-      { offset: 0.25, backgroundColor: "transparent", borderColor: "transparent", boxShadow: "none" },
-      {},
-    ],
-    { duration: FLIGHT_MS, easing: "ease-out", fill: "backwards" },
-  );
+  const surface = skin.animate([{ opacity: 0 }, { offset: 0.25, opacity: 0 }, { opacity: 1 }], {
+    duration: FLIGHT_MS,
+    easing: "ease-out",
+    fill: "backwards",
+  });
 
   let frame = 0;
   // Timed from its first frame, so a slow render before it doesn't eat into the flight.
@@ -252,7 +273,8 @@ export function takeLaunch(bubble: HTMLElement, text: string) {
     }
     began ??= now;
     const t = Math.min(1, (now - began) / FLIGHT_MS);
-    const to = landing(bubble, from.y);
+    const scrollDelta = (scroller?.scrollTop ?? 0) - scrolled;
+    const to = { left: target.left, top: target.top - scrollDelta };
     // It rises sooner than it crosses, so it arcs up out of the box and over to its side.
     const x = from.x + (to.left - from.x) * easeInOut(t);
     const y = from.y + (to.top - from.y) * easeOut(t);

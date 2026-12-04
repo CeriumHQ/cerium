@@ -31,6 +31,7 @@ All notable changes to Cerium are recorded here. The format follows
 
 ### Fixed
 
+- Sending a message, opening work details, and scrolling a long transcript no longer force layout or repaint work on every animation frame.
 - Permission prompts stay open when OpenCode cannot send an answer, and background Muse completions no longer run with the user's MCP servers.
 - Task sync catches up after reconnecting, and signing out or saving desktop preferences reports what couldn't be saved.
 - Fixed transcript find and artifact jumps, mobile Back, and reduced-motion behavior in the app and website.

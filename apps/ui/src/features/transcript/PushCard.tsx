@@ -50,8 +50,7 @@ function useNow(live: boolean) {
   return now;
 }
 
-const PANEL =
-  "h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out-soft data-ending-style:h-0 data-starting-style:h-0";
+const PANEL = "h-(--collapsible-panel-height) overflow-hidden data-ending-style:h-0 data-starting-style:h-0";
 
 export function PushCard({ call, threadId }: { call: ToolBlock; threadId: ThreadId | undefined }) {
   return threadId === undefined ? (
