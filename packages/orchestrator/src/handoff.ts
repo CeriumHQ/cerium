@@ -12,7 +12,7 @@ import { Context, Effect, FileSystem, Layer, Option, Path } from "effect";
 
 import { renderTurn } from "./prompts.ts";
 import { HANDOFF_PREFACE, isBrief } from "./rewind.ts";
-import { Adapters, Catalog, completer, offeredModels, OrchestratorConfig } from "./services.ts";
+import { Adapters, Catalog, offeredModels, OrchestratorConfig } from "./services.ts";
 import { UserSettings } from "./settings.ts";
 import { titleModels } from "./titles.ts";
 
@@ -310,7 +310,7 @@ export class Condenser extends Context.Service<
       const cwd = config.titleDirectory ?? path.join(config.chatDirectory, ".titles");
 
       const ask = (choice: ModelChoice, prompt: string, agentId?: AgentId) =>
-        Effect.fromNullishOr(completer(adapters, choice.provider)).pipe(
+        Effect.fromNullishOr(adapters.get(choice.provider)).pipe(
           Effect.flatMap((adapter) =>
             adapter.complete({
               model: choice.model,
@@ -343,7 +343,6 @@ export class Condenser extends Context.Service<
             models.some((model) => model.provider === choice.provider && model.model === choice.model);
           const prompt = condensePrompt(condenseInput(older));
           for (const choice of titleModels(titles, offered, fallback)) {
-            if (!completer(adapters, choice.provider)) continue;
             const summary = yield* ask(choice, prompt, agentId);
             if (summary !== undefined) return Option.some(summary);
           }

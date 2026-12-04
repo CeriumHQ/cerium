@@ -32,8 +32,11 @@ export const ModelChoice = Schema.Struct({ provider: ProviderId, model: Schema.N
 export type ModelChoice = typeof ModelChoice.Type;
 
 /**
- * The models that name threads when the user hasn't picked one, best first: the first one a
- * logged-in harness offers is used. One per provider, so every user has one.
+ * Cerium's quick models, one per harness, best first: Automatic uses the first a logged-in harness
+ * offers to name threads, condense handoffs, draft commits and suggest a follow-up when the thread's
+ * own harness can't. Each is its harness's fastest model that answers in the exact format asked,
+ * holds back when unsure and never answers as the assistant. A harness left out (Copilot, Muse) has no
+ * such model, so its threads fall back to their own lead.
  */
 export const TITLE_MODELS: ReadonlyArray<ModelChoice> = [
   { provider: "claude", model: "haiku" },
@@ -43,9 +46,8 @@ export const TITLE_MODELS: ReadonlyArray<ModelChoice> = [
   { provider: "grok", model: "grok-4.7-build-fast" },
   { provider: "devin", model: "claude-haiku-5-5-medium" },
   { provider: "antigravity", model: "gemini-4-hydrogen" },
-  // Free on OpenCode Zen, so it names threads even without a provider signed in.
-  { provider: "opencode", model: "opencode/big-pickle" },
-  { provider: "muse", model: "muse-spark-1.3-contributor" },
+  // Free on OpenCode Zen, so it works even without a provider signed in.
+  { provider: "opencode", model: "opencode/deepseek-v4.1-flash-free" },
 ];
 
 /** How Cerium names a new thread from its first message. */

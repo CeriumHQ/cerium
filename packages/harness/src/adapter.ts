@@ -235,10 +235,10 @@ export interface HarnessAdapter {
   readonly usage?: Effect.Effect<Option.Option<SubscriptionReport>, HarnessUnavailable | HarnessFailure>;
   /**
    * Answers a `CompletionRequest` as quickly as the harness can: the model's lowest effort, no tools,
-   * no MCP servers, none of the user's configuration, and nothing saved. Resolves with the reply's text.
-   * Absent when the harness has no such mode; Cerium's small jobs then ask another harness's model.
+   * no MCP servers, none of the user's configuration, and nothing saved where the harness allows; a
+   * harness that answers only in a session uses `completeInSession`. Resolves with the reply's text.
    */
-  complete?(request: CompletionRequest): Effect.Effect<string, HarnessUnavailable | HarnessFailure>;
+  complete(request: CompletionRequest): Effect.Effect<string, HarnessUnavailable | HarnessFailure>;
   /**
    * Copies a session's history up to a turn into a new session of the harness's own, which
    * `SessionOptions.resume` then continues, and resolves with its id. Present when the manifest's

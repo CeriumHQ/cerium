@@ -5,7 +5,7 @@ import { Cache, Effect, FileSystem, Option, Path } from "effect";
 import { clipContext } from "./effort.ts";
 import { HelperUsage } from "./helperUsage.ts";
 import { liveEvents, undeliveredIds } from "./rewind.ts";
-import { Adapters, Catalog, completer, offeredModels, OrchestratorConfig } from "./services.ts";
+import { Adapters, Catalog, offeredModels, OrchestratorConfig } from "./services.ts";
 import { UserSettings } from "./settings.ts";
 import { titleModels } from "./titles.ts";
 
@@ -27,23 +27,21 @@ const same = (a: ModelChoice, b: ModelChoice) => a.provider === b.provider && a.
 
 /**
  * The models to ask, best first: the lead's own, which knows the conversation's domain, and then the
- * quick models that title threads, which every harness without a private completion mode relies on.
- * Without `otherHarnesses`, the conversation never leaves the lead's own harness.
+ * quick models that title threads, for when the lead's harness can't answer. Without
+ * `otherHarnesses`, the conversation never leaves the lead's own harness.
  */
 const followupModels = (
   lead: ModelChoice,
   fallbacks: ReadonlyArray<ModelChoice>,
-  completes: (provider: ProviderId) => boolean,
   disabled: ReadonlySet<ProviderId>,
   otherHarnesses: boolean,
 ): ReadonlyArray<ModelChoice> => [
-  ...(completes(lead.provider) ? [lead] : []),
+  lead,
   ...fallbacks.filter(
     (choice) =>
       !same(choice, lead) &&
       (otherHarnesses || choice.provider === lead.provider) &&
-      !disabled.has(choice.provider) &&
-      completes(choice.provider),
+      !disabled.has(choice.provider),
   ),
 ];
 
@@ -147,7 +145,7 @@ export const makeSuggestFollowup = Effect.gen(function* () {
 
   /** One model's reply; none when it can't answer, so the next is tried. */
   const ask = (agentId: AgentId, choice: ModelChoice, prompt: string) =>
-    Effect.fromNullishOr(completer(adapters, choice.provider)).pipe(
+    Effect.fromNullishOr(adapters.get(choice.provider)).pipe(
       Effect.flatMap((adapter) =>
         adapter.complete({
           model: choice.model,
@@ -174,14 +172,7 @@ export const makeSuggestFollowup = Effect.gen(function* () {
         const offered = yield* offeredModels(catalog);
         const lead = { provider, model };
         const fallbacks = titleModels(titles, (choice) => offered.some((each) => same(each, choice)), lead);
-        const models = followupModels(
-          lead,
-          fallbacks,
-          (each) => completer(adapters, each) !== undefined,
-          new Set(disabledProviders),
-          followups.otherHarnesses,
-        );
-        if (models.length === 0) return null;
+        const models = followupModels(lead, fallbacks, new Set(disabledProviders), followups.otherHarnesses);
         yield* fs.makeDirectory(cwd, { recursive: true });
         for (const choice of models) {
           const reply = yield* ask(agentId, choice, prompt);

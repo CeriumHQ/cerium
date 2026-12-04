@@ -1,4 +1,4 @@
-import { harnessName, type AgentId } from "@cerium/protocol";
+import type { AgentId } from "@cerium/protocol";
 import { HelperUsage } from "./helperUsage.ts";
 import type { AgentEvent, ProviderId } from "@cerium/protocol";
 import { Context, Effect, FileSystem, Layer, Path } from "effect";
@@ -174,12 +174,6 @@ export class SideQuestions extends Context.Service<
                 Effect.orElseSucceed(() => undefined),
               );
             if (answer !== undefined) return answer;
-          }
-          if (adapter.complete === undefined) {
-            return yield* new OrchestratorError({
-              reason: "unavailable",
-              message: `${harnessName[input.provider]} can't answer side questions privately.`,
-            });
           }
           yield* fs.makeDirectory(empty, { recursive: true }).pipe(Effect.ignore);
           return yield* adapter

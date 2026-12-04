@@ -109,9 +109,10 @@ describe("Composer follow-up", () => {
       assert.deepStrictEqual(fake.sessions[0]?.sent, ["Check the migration.", suggestion]);
     }).pipe(Effect.provide(testLayer([fake.adapter])));
   });
-  it.live("asks a quick model when the lead's harness has no private completion mode", () => {
+  it.live("asks another harness's quick model when the lead's harness can't answer", () => {
     const suggestion = "Run the compatibility check.";
-    const devin = makeFakeAdapter("devin", { complete: false, reply: () => "Only the check remains." });
+    // Without `complete`, the fake fails every completion as a signed-out harness does.
+    const devin = makeFakeAdapter("devin", { reply: () => "Only the check remains." });
     const codex = makeFakeAdapter("codex", {
       complete: (request) => (forFollowup(request) ? JSON.stringify(suggestion) : "Migration check"),
     });
@@ -121,6 +122,10 @@ describe("Composer follow-up", () => {
       assert.strictEqual(
         yield* orchestrator.suggestFollowup(lead.threadId, lead.id, done.sequence),
         suggestion,
+      );
+      assert.deepStrictEqual(
+        devin.completions.filter(forFollowup).map(({ model }) => model),
+        ["fake-model"],
       );
       const calls = codex.completions.filter(forFollowup);
       assert.deepStrictEqual(
@@ -133,7 +138,7 @@ describe("Composer follow-up", () => {
         started.flatMap(({ payload }) =>
           payload._tag === "HelperCallStarted" && payload.purpose === "followup" ? [payload.provider] : [],
         ),
-        ["codex"],
+        ["devin", "codex"],
       );
     }).pipe(
       Effect.provide(testLayer([devin.adapter, codex.adapter], { catalog: [entry("codex", "gpt-6-luna")] })),
@@ -141,7 +146,7 @@ describe("Composer follow-up", () => {
   });
 
   it.live("keeps the conversation on the lead's harness when other harnesses are turned off", () => {
-    const devin = makeFakeAdapter("devin", { complete: false, reply: () => "Only the check remains." });
+    const devin = makeFakeAdapter("devin", { reply: () => "Only the check remains." });
     const codex = makeFakeAdapter("codex", {
       complete: (request) => (forFollowup(request) ? JSON.stringify("Run the check.") : "Migration check"),
     });
@@ -150,6 +155,7 @@ describe("Composer follow-up", () => {
       yield* (yield* UserSettings).update({ followups: { otherHarnesses: false } });
       const { lead, done } = yield* firstTurn("devin", "fake-model");
       assert.isNull(yield* orchestrator.suggestFollowup(lead.threadId, lead.id, done.sequence));
+      assert.lengthOf(devin.completions.filter(forFollowup), 1);
       assert.lengthOf(codex.completions.filter(forFollowup), 0);
     }).pipe(
       Effect.provide(testLayer([devin.adapter, codex.adapter], { catalog: [entry("codex", "gpt-6-luna")] })),

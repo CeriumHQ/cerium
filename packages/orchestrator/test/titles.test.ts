@@ -1,4 +1,3 @@
-import type { CompletionRequest } from "@cerium/harness";
 import { makeFakeAdapter } from "@cerium/harness/testing";
 import type { ThreadId } from "@cerium/protocol";
 import { assert, describe, it } from "@effect/vitest";
@@ -118,10 +117,8 @@ describe("thread titles", () => {
     const fake = makeFakeAdapter("claude", { complete: () => "Generated", completeDuration: "50 millis" });
     const adapter = {
       ...fake.adapter,
-      complete: (request: CompletionRequest) =>
-        Effect.sync(() => started.resolve()).pipe(
-          Effect.andThen(fake.adapter.complete?.(request) ?? Effect.die("The fake completes")),
-        ),
+      complete: (request: Parameters<typeof fake.adapter.complete>[0]) =>
+        Effect.sync(() => started.resolve()).pipe(Effect.andThen(fake.adapter.complete(request))),
     };
     return Effect.gen(function* () {
       const orchestrator = yield* Orchestrator;

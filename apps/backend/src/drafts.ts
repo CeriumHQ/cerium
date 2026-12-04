@@ -1,12 +1,5 @@
 import { TITLE_MODELS, type ModelChoice, type TitleSettings } from "@cerium/protocol";
-import {
-  Adapters,
-  Catalog,
-  completer,
-  offeredModels,
-  OrchestratorConfig,
-  UserSettings,
-} from "@cerium/orchestrator";
+import { Adapters, Catalog, offeredModels, OrchestratorConfig, UserSettings } from "@cerium/orchestrator";
 import { GitHubError, MAX_ISSUE_BODY, MAX_ISSUE_TITLE } from "@cerium/rpc";
 import { Context, Effect, FileSystem, Layer, Option, Path, Stream } from "effect";
 
@@ -64,7 +57,7 @@ export class QuickWriter extends Context.Service<
       const cwd = config.titleDirectory ?? path.join(config.chatDirectory, ".titles");
 
       const ask = (choice: ModelChoice, instructions: string, prompt: string) =>
-        Effect.fromNullishOr(completer(adapters, choice.provider)).pipe(
+        Effect.fromNullishOr(adapters.get(choice.provider)).pipe(
           Effect.flatMap((adapter) => adapter.complete({ model: choice.model, instructions, prompt, cwd })),
           Effect.timeout(ATTEMPT_TIMEOUT),
           Effect.map((reply) => (reply.trim() === "" ? undefined : reply)),
@@ -83,12 +76,8 @@ export class QuickWriter extends Context.Service<
               ? { enabled: titles.enabled }
               : titles;
           yield* fs.makeDirectory(cwd, { recursive: true }).pipe(Effect.ignore);
-          // Only harnesses that can answer privately, so the fallback never lands on one that can't.
-          const models = (yield* offeredModels(catalog)).filter(
-            (model) => !off.has(model.provider) && completer(adapters, model.provider) !== undefined,
-          );
-          for (const choice of draftModels(effectiveTitles, models)) {
-            if (off.has(choice.provider) || !completer(adapters, choice.provider)) continue;
+          for (const choice of draftModels(effectiveTitles, yield* offeredModels(catalog))) {
+            if (off.has(choice.provider)) continue;
             const reply = yield* ask(choice, instructions, prompt);
             if (reply !== undefined) return Option.some(reply);
           }

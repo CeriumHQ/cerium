@@ -20,17 +20,6 @@ export class Adapters extends Context.Service<Adapters, ReadonlyMap<ProviderId, 
     Layer.succeed(Adapters, new Map(adapters.map((adapter) => [adapter.provider, adapter])));
 }
 
-/** An adapter that can answer Cerium's own small jobs privately. */
-export type Completer = HarnessAdapter & Pick<Required<HarnessAdapter>, "complete">;
-
-const completes = (adapter: HarnessAdapter): adapter is Completer => adapter.complete !== undefined;
-
-/** The provider's adapter when it has a private completion mode; undefined when it has none. */
-export const completer = (adapters: Adapters["Service"], provider: ProviderId): Completer | undefined => {
-  const adapter = adapters.get(provider);
-  return adapter !== undefined && completes(adapter) ? adapter : undefined;
-};
-
 export interface CatalogEntry {
   /** The name agents and the user refer to the model by, usually its id. */
   readonly alias: string;
