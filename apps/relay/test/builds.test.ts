@@ -59,7 +59,10 @@ const fixture = (scenario: string, ci: boolean) => {
   } else {
     const empty = join(root, "empty");
     mkdirSync(empty);
-    const tar = spawnSync("tar", ["-czf", archive, "-C", empty, "."], { encoding: "utf8" });
+    const tar = spawnSync("tar", ["-czf", "fixture.tar.gz", "-C", "empty", "."], {
+      cwd: root,
+      encoding: "utf8",
+    });
     if (tar.status !== 0) throw new Error(`Couldn't make the archive fixture: ${tar.stderr}`);
   }
 

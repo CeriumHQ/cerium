@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from "@effect/vitest";
+import { normalize } from "node:path";
+
 import { vi } from "vite-plus/test";
 
 const fake = vi.hoisted(() => ({
@@ -96,12 +98,14 @@ describe("Windows openPath classification", () => {
 
 describe("non-Windows openPath behavior", () => {
   it("still selects Unix scripts and executable files instead of running them", async () => {
-    fake.executable.add("/tmp/agent-output");
+    // openPath normalizes with the host's separators, so build the expectations the same way.
+    const [script, output, notes] = ["/tmp/script.sh", "/tmp/agent-output", "/tmp/notes.txt"].map(normalize);
+    fake.executable.add(output!);
     await openPath("/tmp/script.sh", "linux");
     await openPath("/tmp/agent-output", "linux");
     await openPath("/tmp/notes.txt", "linux");
 
-    expect(fake.selected).toEqual(["/tmp/script.sh", "/tmp/agent-output"]);
-    expect(fake.opened).toEqual(["/tmp/notes.txt"]);
+    expect(fake.selected).toEqual([script, output]);
+    expect(fake.opened).toEqual([notes]);
   });
 });
