@@ -1,5 +1,6 @@
 import { Button } from "@base-ui/react/button";
 import {
+  memo,
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
@@ -10,6 +11,7 @@ import {
 } from "react";
 
 import { Tooltip } from "../../components/ui/Tooltip.tsx";
+import { useLatestCallback } from "../../lib/useLatestCallback.ts";
 import { HISTORY_EVENT } from "./HistoryWindow.tsx";
 import type { Item } from "./layout.ts";
 import { REVEAL_EVENT } from "./useStickToBottom.ts";
@@ -61,10 +63,40 @@ const READING_LINE = 0.3;
 /** How long a jump waits for older history to come in before giving up, in milliseconds. */
 const JUMP_WAIT_MS = 1000;
 const MARK_HEIGHT = 10;
-const MOUNTED_MARKS = 128;
+const MOUNTED_MARKS = 64;
 
 const promptElement = (viewport: HTMLElement, id: string) =>
   viewport.querySelector<HTMLElement>(`[data-prompt="${CSS.escape(id)}"]`);
+
+/** One prompt's mark. Memoized because scrolling can change the current mark several times a second. */
+const PromptMark = memo(function PromptMark({
+  prompt,
+  current,
+  onSelect,
+}: {
+  readonly prompt: Prompt;
+  readonly current: boolean;
+  readonly onSelect: (id: string) => void;
+}) {
+  return (
+    <Tooltip side="right" label={<span className="line-clamp-3">{prompt.label}</span>}>
+      <Button
+        data-mark={prompt.id}
+        aria-label={prompt.label}
+        aria-current={current ? "location" : undefined}
+        onClick={() => onSelect(prompt.id)}
+        className="group/mark flex h-2.5 w-7 shrink-0 items-center px-1.5 outline-none"
+      >
+        <span
+          style={{ width: markWidth(prompt.label) }}
+          className={`h-0.5 rounded-full transition-colors duration-150 group-hover/mark:bg-fg-primary group-focus-visible/mark:bg-fg-primary ${
+            current ? "bg-fg-primary" : "bg-fg-disabled group-hover/steps:bg-fg-tertiary"
+          }`}
+        />
+      </Button>
+    </Tooltip>
+  );
+});
 
 /**
  * Brings a prompt to the viewport's top. Reading back stops the conversation following its end, and
@@ -119,6 +151,11 @@ export function PromptStepper({
   const end = Math.min(prompts.length, start + MOUNTED_MARKS);
   const readingIndex =
     reading === undefined ? prompts.length - 1 : prompts.findIndex((prompt) => prompt.id === reading);
+  const select = useLatestCallback((id: string) => {
+    keyboard.current = undefined;
+    onReveal?.();
+    if (viewport.current) bringToTop(viewport.current, id);
+  });
 
   useImperativeHandle(steps, () => ({
     step: (direction) => {
@@ -210,35 +247,9 @@ export function PromptStepper({
         className="group/steps flex max-h-[min(60vh,32rem)] flex-col overflow-y-auto [scrollbar-width:none]"
       >
         <div aria-hidden className="shrink-0" style={{ height: start * MARK_HEIGHT }} />
-        {prompts.slice(start, end).map((prompt) => {
-          const current = prompt.id === reading;
-          return (
-            <Tooltip
-              key={prompt.id}
-              side="right"
-              label={<span className="line-clamp-3">{prompt.label}</span>}
-            >
-              <Button
-                data-mark={prompt.id}
-                aria-label={prompt.label}
-                aria-current={current ? "location" : undefined}
-                onClick={() => {
-                  keyboard.current = undefined;
-                  onReveal?.();
-                  if (viewport.current) bringToTop(viewport.current, prompt.id);
-                }}
-                className="group/mark flex h-2.5 w-7 shrink-0 items-center px-1.5 outline-none"
-              >
-                <span
-                  style={{ width: markWidth(prompt.label) }}
-                  className={`h-0.5 rounded-full transition-colors duration-150 group-hover/mark:bg-fg-primary group-focus-visible/mark:bg-fg-primary ${
-                    current ? "bg-fg-primary" : "bg-fg-disabled group-hover/steps:bg-fg-tertiary"
-                  }`}
-                />
-              </Button>
-            </Tooltip>
-          );
-        })}
+        {prompts.slice(start, end).map((prompt) => (
+          <PromptMark key={prompt.id} prompt={prompt} current={prompt.id === reading} onSelect={select} />
+        ))}
         <div aria-hidden className="shrink-0" style={{ height: (prompts.length - end) * MARK_HEIGHT }} />
       </div>
     </nav>

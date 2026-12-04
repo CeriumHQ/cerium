@@ -652,10 +652,6 @@ html:active-view-transition-type(launch)::view-transition-new(root) {
     );
   }
 
-  .work-fold {
-    transition: height var(--turn-fold) var(--ease-out-soft);
-  }
-
   .work-label > span {
     transition:
       opacity var(--turn-fold) var(--ease-out-soft),

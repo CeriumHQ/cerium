@@ -44,7 +44,7 @@ export function Disclosure({
           <span className="min-w-0 truncate text-fg-tertiary group-data-panel-open:hidden">{hint}</span>
         ) : null}
       </Collapsible.Trigger>
-      <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-200 ease-out-soft data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
+      <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden data-ending-style:h-0 data-starting-style:h-0">
         {/* Room around the content for its focus rings, which the folding panel would clip. */}
         <div className="-mx-1 px-1 pt-2 pb-1">{children}</div>
       </Collapsible.Panel>

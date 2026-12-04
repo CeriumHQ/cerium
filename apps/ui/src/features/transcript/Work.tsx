@@ -143,7 +143,7 @@ export function WorkSection({
       </Collapsible.Trigger>
       <Collapsible.Panel
         ref={panel}
-        className="work-fold h-(--collapsible-panel-height) overflow-hidden data-ending-style:h-0 data-starting-style:h-0"
+        className="h-(--collapsible-panel-height) overflow-hidden data-ending-style:h-0 data-starting-style:h-0"
       >
         <div className="mt-2 ml-1.5 flex flex-col gap-3 border-l border-line-subtle pb-1 pl-4">
           {children}
