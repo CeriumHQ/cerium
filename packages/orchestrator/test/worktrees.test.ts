@@ -2,6 +2,7 @@ import { makeFakeAdapter } from "@cerium/harness/testing";
 import type { ThreadWorktree, WorktreeChanges } from "@cerium/protocol";
 import { assert, describe, it } from "@effect/vitest";
 import { Deferred, Effect, Exit, Layer, Stream } from "effect";
+import { TestClock } from "effect/testing";
 
 import {
   Orchestrator,
@@ -12,7 +13,7 @@ import {
   type ScriptStarted,
   type TeardownFailure,
 } from "../src/index.ts";
-import { testLayer } from "./fakes.ts";
+import { recordActivity, testLayer } from "./fakes.ts";
 
 /** Scripts that record what was run into `calls`, with the setup `started` says and the teardown `torn` ends with. */
 const fakeScripts = (calls: Array<string>, state: { started?: ScriptStarted; torn?: TeardownFailure } = {}) =>
@@ -168,11 +169,12 @@ describe("Orchestrator worktrees", () => {
     }).pipe(Effect.provide(testLayer([fake.adapter], { worktrees: worktrees.layer })), Effect.scoped);
   });
 
-  it.live("shows the thread before its worktree is checked out, its session waiting for it", () => {
+  it.effect("shows the thread before its worktree is checked out, its session waiting for it", () => {
     const fake = makeFakeAdapter("claude");
     const worktrees = fakeWorktrees();
     return Effect.gen(function* () {
       const orchestrator = yield* Orchestrator;
+      const { waitFor } = yield* recordActivity;
       const gate = yield* Deferred.make<void>();
       worktrees.state.gate = gate;
       const { thread, lead } = yield* start;
@@ -182,12 +184,22 @@ describe("Orchestrator worktrees", () => {
       );
       // The message is taken at once; the harness starts only once the folder is there.
       yield* orchestrator.sendUserMessage(lead.id, "hello");
-      yield* Effect.sleep("50 millis");
+      yield* waitFor((events) =>
+        events.find(
+          (event) =>
+            event.agentId === lead.id &&
+            event.payload._tag === "AgentStateChanged" &&
+            event.payload.state === "queued",
+        ),
+      );
+      yield* TestClock.adjust("50 millis");
       assert.strictEqual(fake.sessions.length, 0);
       yield* Deferred.succeed(gate, undefined);
-      while (fake.sessions[0]?.sent[0] === undefined) yield* Effect.sleep("5 millis");
+      yield* waitFor((events) =>
+        events.find((event) => event.agentId === lead.id && event.payload._tag === "TurnCompleted"),
+      );
       assert.include(worktrees.calls, "checkOut cerium/fix-it");
-      const heard = fake.sessions[0].sent.join("\n");
+      const heard = fake.sessions[0]?.sent.join("\n") ?? "";
       assert.include(heard, "hello");
       assert.include(heard, "Copied from the project into this worktree");
     }).pipe(Effect.provide(testLayer([fake.adapter], { worktrees: worktrees.layer })), Effect.scoped);

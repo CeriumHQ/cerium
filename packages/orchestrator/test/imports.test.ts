@@ -20,8 +20,8 @@ import {
   UserSettings,
   Worktrees,
 } from "../src/index.ts";
-import { fakeBus, testStore } from "./fakes.ts";
 import { ProjectScripts } from "../src/scripts.ts";
+import { fakeBus, recordActivity, testStore } from "./fakes.ts";
 
 const project = process.cwd();
 const DAY = 86_400_000;
@@ -191,11 +191,19 @@ describe("SessionImports", () => {
       assert.deepStrictEqual(yield* imports.importSessions([session!], { access: "ask" }), []);
       assert.strictEqual((yield* store.listThreads).length, 1);
 
+      const { waitFor } = yield* recordActivity;
       yield* orchestrator.sendUserMessage(lead!.id, "and one more thing");
-      yield* Effect.sleep(Duration.millis(100));
+      yield* waitFor((events) =>
+        events.find(
+          (event) =>
+            event.agentId === lead!.id &&
+            event.payload._tag === "TurnCompleted" &&
+            event.payload.stopReason === "completed",
+        ),
+      );
       assert.strictEqual(fake.sessions[0]?.options.resume, "s-new");
       assert.strictEqual(fake.sessions[0]?.options.cwd, project);
-    }).pipe(Effect.provide(importLayer([withSessions(fake.adapter, () => history)])));
+    }).pipe(Effect.provide(importLayer([withSessions(fake.adapter, () => history)])), Effect.scoped);
   });
 
   it.live("archives sessions older than asked, and says when the harness can't give history", () =>

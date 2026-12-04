@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 
 import type { Updates, UpdateStatus } from "../src/backend/shell.ts";
+import { nightlyVersion } from "../src/features/updates/NightlyTag.tsx";
 import {
   channelLocked,
   noticeVersion,
@@ -106,5 +107,24 @@ describe("the launch notice and the channel lock", () => {
     expect(channelLocked({ kind: "ready", version: "0.5.0" })).toBe(true);
     expect(channelLocked({ kind: "installing", version: "0.5.0" })).toBe(true);
     expect(channelLocked({ kind: "available", version: "0.5.0" })).toBe(false);
+  });
+});
+
+const NIGHTLY = "0.18.0-nightly.n000292";
+
+describe("nightlyVersion", () => {
+  it("is the updater's version on a nightly build", () => {
+    expect(nightlyVersion({ buildChannel: "nightly", version: NIGHTLY }, "dev")).toBe(NIGHTLY);
+  });
+
+  it("is absent on a stable build, whichever channel the UI was built for", () => {
+    expect(nightlyVersion({ buildChannel: "stable", version: "0.18.0" }, NIGHTLY)).toBeUndefined();
+    expect(nightlyVersion({ buildChannel: "stable", version: "0.18.0" }, "0.18.0")).toBeUndefined();
+  });
+
+  it("falls back to the build's own version without an updater, as on the web", () => {
+    expect(nightlyVersion(undefined, NIGHTLY)).toBe(NIGHTLY);
+    expect(nightlyVersion(undefined, "0.18.0")).toBeUndefined();
+    expect(nightlyVersion(undefined, "dev")).toBeUndefined();
   });
 });
