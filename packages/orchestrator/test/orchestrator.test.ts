@@ -1276,6 +1276,7 @@ describe("Orchestrator", () => {
             checkedOut.push(worktree.root);
             return [];
           }),
+        rename: (worktree) => Effect.succeed(worktree),
         changes: () => Effect.succeed({ uncommitted: 0, unmerged: 0 }),
         remove: (_threadId, worktree) =>
           Effect.sync(() => {

@@ -115,6 +115,35 @@ describe("Worktrees", () => {
     }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 
+  it.effect("renames a worktree's branch after its generated title without moving its folder", () =>
+    Effect.gen(function* () {
+      const { repo, worktrees } = yield* setup;
+      const made = yield* worktrees.create(repo, "I don't like how we name our worktrees");
+      const renamed = yield* worktrees.rename(made.worktree, "Automatic worktree names");
+      assert.strictEqual(renamed.branch, "cerium/automatic-worktree-names");
+      assert.strictEqual(renamed.root, made.worktree.root);
+      assert.strictEqual((yield* git(renamed.root, "branch", "--show-current")).trim(), renamed.branch);
+      assert.strictEqual((yield* git(repo, "branch", "--list", made.worktree.branch)).trim(), "");
+
+      // A branch only planned so far is taken too, so its checkout can't collide with the rename.
+      yield* worktrees.plan(repo, "Better branch names");
+      const second = yield* worktrees.create(repo, "Another raw first line");
+      const next = yield* worktrees.rename(second.worktree, "Better branch names");
+      assert.strictEqual(next.branch, "cerium/better-branch-names-2");
+
+      // A published branch keeps the name its remote and pull request know.
+      const published = yield* worktrees.create(repo, "A published branch");
+      yield* git(
+        published.worktree.root,
+        "config",
+        `branch.${published.worktree.branch}.merge`,
+        `refs/heads/${published.worktree.branch}`,
+      );
+      const kept = yield* worktrees.rename(published.worktree, "A better name");
+      assert.strictEqual(kept.branch, published.worktree.branch);
+    }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+  );
+
   it.effect("counts uncommitted and unmerged work, and keeps the branch of commits when removed", () =>
     Effect.gen(function* () {
       const { fs, path, repo, write, worktrees } = yield* setup;

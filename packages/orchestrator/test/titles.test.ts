@@ -1,10 +1,10 @@
 import { makeFakeAdapter } from "@cerium/harness/testing";
 import type { ThreadId } from "@cerium/protocol";
 import { assert, describe, it } from "@effect/vitest";
-import { Duration, Effect } from "effect";
+import { Duration, Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 
-import { cleanTitle, Orchestrator, UserSettings, type CatalogEntry } from "../src/index.ts";
+import { cleanTitle, Orchestrator, UserSettings, Worktrees, type CatalogEntry } from "../src/index.ts";
 import { recordEvents, testLayer } from "./fakes.ts";
 
 const entry = (provider: CatalogEntry["provider"], model: string): CatalogEntry => ({
@@ -37,6 +37,54 @@ const titleOf = (threadId: ThreadId) =>
     const orchestrator = yield* Orchestrator;
     const threads = yield* orchestrator.listThreads;
     return threads.find((thread) => thread.id === threadId)?.title;
+  });
+
+/** Worktrees that exist only in memory, recording what their branches are renamed after. */
+const fakeWorktrees = (renames: Array<string>) => {
+  let count = 0;
+  const slug = (name: string) =>
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+  return Layer.succeed(Worktrees, {
+    plan: (project, _name, choice) =>
+      Effect.sync(() => {
+        count++;
+        return {
+          worktree: {
+            id: `wt${count}`,
+            managed: true,
+            project,
+            root: `/worktree-${count}`,
+            branch: choice?.branch ?? `cerium/provisional-${count}`,
+            base: "main",
+          },
+          cwd: `/worktree-${count}`,
+        };
+      }),
+    checkOut: () => Effect.succeed([]),
+    rename: (worktree, name) =>
+      Effect.sync(() => {
+        renames.push(name);
+        return { ...worktree, branch: `cerium/${slug(name)}` };
+      }),
+    changes: () => Effect.succeed({ uncommitted: 0, unmerged: 0 }),
+    remove: () => Effect.void,
+    restore: () => Effect.void,
+  });
+};
+
+const worktreeBranchOf = (threadId: ThreadId) =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator;
+    for (let attempt = 0; attempt < 400; attempt++) {
+      const threads = yield* orchestrator.listThreads;
+      const branch = threads.find((thread) => thread.id === threadId)?.worktree?.branch;
+      if (branch !== undefined && !branch.startsWith("cerium/provisional-")) return branch;
+      yield* Effect.sleep(Duration.millis(5));
+    }
+    return undefined;
   });
 
 describe("cleanTitle", () => {
@@ -93,6 +141,56 @@ describe("thread titles", () => {
       );
     }).pipe(
       Effect.provide(testLayer([claude.adapter, codex.adapter], { catalog: everyHarness })),
+      Effect.scoped,
+    );
+  });
+
+  it.live("renames a provisional worktree branch after the generated title", () => {
+    const fake = makeFakeAdapter("claude", { complete: () => "Automatic worktree names" });
+    const renames: Array<string> = [];
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator;
+      const { waitFor } = yield* recordEvents;
+      const { thread, lead } = yield* orchestrator.createThread({
+        title: "I don't like how we name our worktrees",
+        mode: "work",
+        cwd: "/project",
+        worktree: true,
+        lead: { provider: "claude", model: "opus", access: "ask" },
+      });
+      assert.strictEqual(thread.worktree?.branch, "cerium/provisional-1");
+
+      yield* orchestrator.sendUserMessage(lead.id, "I don't like how we name our worktrees");
+      yield* waitFor((events) => events.find((event) => event.payload._tag === "ThreadRenamed"));
+      assert.strictEqual(yield* worktreeBranchOf(thread.id), "cerium/automatic-worktree-names");
+      assert.deepStrictEqual(renames, ["Automatic worktree names"]);
+    }).pipe(
+      Effect.provide(testLayer([fake.adapter], { catalog: everyHarness, worktrees: fakeWorktrees(renames) })),
+      Effect.scoped,
+    );
+  });
+
+  it.live("keeps a chosen worktree branch when the thread is named", () => {
+    const fake = makeFakeAdapter("claude", { complete: () => "Automatic worktree names" });
+    const renames: Array<string> = [];
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator;
+      const { waitFor } = yield* recordEvents;
+      const { thread, lead } = yield* orchestrator.createThread({
+        title: "I don't like how we name our worktrees",
+        mode: "work",
+        cwd: "/project",
+        workspace: { branch: "feature/chosen" },
+        lead: { provider: "claude", model: "opus", access: "ask" },
+      });
+      yield* orchestrator.sendUserMessage(lead.id, "I don't like how we name our worktrees");
+      yield* waitFor((events) => events.find((event) => event.payload._tag === "ThreadRenamed"));
+      yield* Effect.sleep(Duration.millis(50));
+      const threads = yield* orchestrator.listThreads;
+      assert.strictEqual(threads.find((one) => one.id === thread.id)?.worktree?.branch, "feature/chosen");
+      assert.deepStrictEqual(renames, []);
+    }).pipe(
+      Effect.provide(testLayer([fake.adapter], { catalog: everyHarness, worktrees: fakeWorktrees(renames) })),
       Effect.scoped,
     );
   });

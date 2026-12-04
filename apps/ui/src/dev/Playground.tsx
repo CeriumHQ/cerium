@@ -4,9 +4,11 @@ import { AsyncResult } from "effect/reactivity";
 import { useContext, useEffect, useState } from "react";
 
 import { followupEventAtom } from "../backend/atoms.ts";
+import { checkoutsAtom } from "../backend/projects.ts";
 import { ThreadLog } from "../backend/threadLog.ts";
 import { Inspector } from "../features/agents/Inspector.tsx";
 import { Composer } from "../features/composer/Composer.tsx";
+import { CheckoutChooser } from "../features/git/CheckoutChooser.tsx";
 import { useTheme } from "../features/settings/theme.ts";
 import { IncrementalTranscript } from "../features/transcript/model.ts";
 import { Transcript } from "../features/transcript/Transcript.tsx";
@@ -96,6 +98,7 @@ export function Playground() {
   const search = new URLSearchParams(location.search);
   if (search.has("agents")) return <AgentsFixture />;
   if (search.has("inbox")) return <InboxFixture />;
+  if (search.has("checkout")) return <CheckoutFixture />;
   if (search.has("team")) return <TeamFixture />;
   if (search.has("turn-start")) return <TurnStartFixture wait={search.has("fast") ? 100 : 950} />;
   if (search.has("turn-end")) {
@@ -103,6 +106,53 @@ export function Playground() {
     return followup === null ? <TurnEndFixture /> : <FollowupFixture delay={Number(followup)} />;
   }
   return <TranscriptFixture search={search} />;
+}
+
+/** The checkout chooser's list and new-worktree form, with a managed worktree among the checkouts. */
+function CheckoutFixture() {
+  const checkouts = [
+    {
+      id: "project",
+      path: "/project",
+      branch: "main",
+      head: "1111111",
+      detached: false,
+      threads: [],
+    },
+    {
+      id: "managed",
+      path: "/home/me/.cerium/worktrees/project/i-don-t-like-how-we-name-our",
+      branch: "cerium/automatic-worktree-names",
+      head: "2222222",
+      detached: false,
+      managed: true,
+      threads: [{ id: "thread-1", title: "Automatic worktree names", active: true }],
+    },
+    {
+      id: "plain",
+      path: "/checkouts/project-login",
+      branch: "feature/login",
+      head: "3333333",
+      detached: false,
+      threads: [],
+    },
+  ];
+  return (
+    <div className="grid h-full place-items-center bg-surface-window p-6">
+      <div className="flex max-h-[26rem] w-[22rem] flex-col overflow-hidden rounded-xl border border-line-subtle bg-surface-overlay text-fg-primary shadow-overlay backdrop-blur-lg">
+        <RegistryProvider initialValues={[[checkoutsAtom("/project"), AsyncResult.success(checkouts)]]}>
+          <CheckoutChooser
+            root="/project"
+            branch="main"
+            local={{ selected: false }}
+            except={["/project"]}
+            confirmLabel="Use this worktree"
+            onPick={() => undefined}
+          />
+        </RegistryProvider>
+      </div>
+    </div>
+  );
 }
 
 /** The agents panel on the fixture's team, the lead picked until another is. */

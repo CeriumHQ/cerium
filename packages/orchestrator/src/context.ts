@@ -154,8 +154,15 @@ export const makeOrchestratorContext = Effect.gen(function* () {
     Stream.runForEach(() => Queue.offer(overviewDirty, undefined)),
     Effect.forkScoped,
   );
-  /** Threads still waiting for their first message to name them, with the title they started with. */
-  const untitled = new Map<ThreadId, { readonly title: string; readonly naming?: true }>();
+  /**
+   * Threads still waiting for their first message to name them, with the title they started with.
+   * `worktreeBranch` is the provisional branch their worktree was planned with, to rename once the
+   * generated title is known.
+   */
+  const untitled = new Map<
+    ThreadId,
+    { readonly title: string; readonly naming?: true; readonly worktreeBranch?: string }
+  >();
   /** What a lead picked back up after a rewind keeps for the user's next message. */
   const held = new Map<
     AgentId,

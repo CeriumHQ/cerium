@@ -89,8 +89,8 @@ export const worktreesLayer = (options: { readonly directory: string }) =>
       const layerScope = yield* Scope.Scope;
       /** Names are picked one at a time: threads started together with one title get one each. */
       const picking = yield* Semaphore.make(1);
-      /** The roots of worktrees picked and not yet checked out, which no other may take. */
-      const planned = new Set<string>();
+      /** The roots and branches of worktrees picked and not yet checked out, which no other may take. */
+      const planned = new Map<string, string>();
       /** Where a removed worktree's folder goes to be deleted behind the thread that had it. */
       const removing = path.join(options.directory, ".removing");
 
@@ -483,7 +483,7 @@ export const worktreesLayer = (options: { readonly directory: string }) =>
               ["check-ref-format", "--branch", choice.branch],
               "That branch name isn't valid.",
             );
-            if (yield* hasBranch(toplevel, choice.branch))
+            if ([...planned.values()].includes(choice.branch) || (yield* hasBranch(toplevel, choice.branch)))
               return yield* new WorktreeError({
                 message: "That branch already exists. Choose its workspace or another name.",
               });
@@ -496,6 +496,7 @@ export const worktreesLayer = (options: { readonly directory: string }) =>
           while (
             planned.has(path.join(home, picked)) ||
             (yield* exists(path.join(home, picked))) ||
+            [...planned.values()].includes(`${BRANCH_PREFIX}${picked}`) ||
             (yield* hasBranch(toplevel, `${BRANCH_PREFIX}${picked}`))
           ) {
             attempt++;
@@ -513,7 +514,7 @@ export const worktreesLayer = (options: { readonly directory: string }) =>
             base,
             ...(choice?.pullRequestUrl ? { pullRequestUrl: choice.pullRequestUrl } : {}),
           };
-          planned.add(worktree.root);
+          planned.set(worktree.root, worktree.branch);
           // Git ends the prefix with a slash.
           return { worktree, cwd: prefix === "" ? worktree.root : path.resolve(worktree.root, prefix) };
         }, picking.withPermits(1)),
@@ -521,9 +522,41 @@ export const worktreesLayer = (options: { readonly directory: string }) =>
         checkOut: (worktree, checkout) =>
           toplevelOf(worktree.project).pipe(
             Effect.flatMap((toplevel) => checkOut(toplevel, worktree, checkout?.copyIgnored)),
-            // Its folder and branch keep the name from here on, or it's free again.
+            // Its folder and branch keep the name from here on, or they're free again.
             Effect.ensuring(Effect.sync(() => planned.delete(worktree.root))),
           ),
+
+        rename: Effect.fn("Worktrees.rename")(function* (worktree, name) {
+          if (worktree.managed !== true) {
+            return yield* new WorktreeError({ message: "Only a worktree Cerium manages can be renamed." });
+          }
+          const toplevel = yield* toplevelOf(worktree.project);
+          const slug = worktreeSlug(name);
+          let attempt = 1;
+          let picked = slug;
+          let branch = `${BRANCH_PREFIX}${picked}`;
+          while (
+            branch !== worktree.branch &&
+            ([...planned.values()].includes(branch) || (yield* hasBranch(toplevel, branch)))
+          ) {
+            attempt++;
+            picked = `${slug}-${attempt}`;
+            branch = `${BRANCH_PREFIX}${picked}`;
+          }
+          if (branch === worktree.branch) return worktree;
+          if (!(yield* hasBranch(toplevel, worktree.branch))) {
+            return yield* new WorktreeError({ message: "The worktree's branch doesn't exist yet." });
+          }
+          // Once published the old name is the one a remote and its pull request know; the branch stays put.
+          const upstream = yield* git(worktree.root, ["config", "--get", `branch.${worktree.branch}.merge`]);
+          if (upstream.code === 0 && upstream.stdout.trim() !== "") return worktree;
+          yield* gitOk(
+            toplevel,
+            ["branch", "-m", worktree.branch, branch],
+            "Couldn't rename the worktree's branch",
+          );
+          return { ...worktree, branch };
+        }, picking.withPermits(1)),
 
         changes,
 

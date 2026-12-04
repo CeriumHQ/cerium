@@ -253,7 +253,7 @@ const sourceLabel: Record<WorktreeSource, string> = {
 
 const toggleClass = `${toggleClassSmall} h-6 flex-1 whitespace-nowrap max-md:h-8`;
 
-/** A new worktree's form: where it starts, then its branch's name. */
+/** A new worktree's form: where it starts. Its branch is named from the thread's generated title. */
 function NewWorktree({
   initial,
   sources,
@@ -343,15 +343,6 @@ function NewWorktree({
               value={form.existing}
               placeholder="A local branch no checkout is on"
               onChange={(event) => set({ existing: event.target.value })}
-            />
-          </DialogField>
-        )}
-        {form.source === "existing" ? null : (
-          <DialogField label="New branch">
-            <DialogInput
-              value={form.branch}
-              placeholder="Named from the task"
-              onChange={(event) => set({ branch: event.target.value })}
             />
           </DialogField>
         )}
