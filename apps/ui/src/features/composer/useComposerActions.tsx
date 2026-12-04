@@ -166,7 +166,7 @@ export function useComposerActions({
   return (
     <div
       ref={actionsRow}
-      className={`relative isolate flex min-w-0 shrink-0 items-center gap-1 ${inline ? "me-1" : ""}`}
+      className={`relative isolate flex max-w-full min-w-0 shrink-0 items-center gap-1 ${inline ? "me-1" : ""}`}
     >
       <div ref={leadingActions} className="flex min-w-0 items-center gap-1 empty:hidden">
         {children}

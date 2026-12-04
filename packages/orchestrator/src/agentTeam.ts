@@ -273,18 +273,31 @@ export const makeAgentTeam = (ctx: OrchestratorContext, sessions: AgentSessions)
       );
       return { _tag: "Spawned", agentId: launched.agentId } satisfies SpawnOutcome;
     }
-    // Teams are the standing delegation approval. Any other model, even one the catalog lists,
-    // is put to the user before it starts.
+    // Teams are the standing delegation approval, and so is a lead the user let run on its own:
+    // Auto and Full Access mean nobody is at the device to approve. Any other lead putting any
+    // other model to work, even one the catalog lists, is put to the user before it starts.
     const target = resolveTarget(yield* catalog.entries, request);
-    if (target?.approved === true) {
-      const launched = yield* launchChild(lead, request, target);
+    const provider = request.provider ?? target?.provider;
+    const effort = request.effort;
+    const launchTarget: SpawnTarget | undefined =
+      target ??
+      (provider === undefined
+        ? undefined
+        : { provider, model: request.model, ...(effort ? { effort } : {}) });
+    // A harness the user turned off still asks, as it does for a team role.
+    const unattended =
+      launchTarget !== undefined &&
+      (lead.info.access === "auto" || lead.info.access === "fullAccess") &&
+      adapters.has(launchTarget.provider) &&
+      !(yield* settings.get).disabledProviders.includes(launchTarget.provider);
+    if (launchTarget !== undefined && (target?.approved === true || unattended)) {
+      const launched = yield* launchChild(lead, request, launchTarget);
       return {
         _tag: "Spawned",
         agentId: launched.agentId,
         ...(launched.worktree === undefined ? {} : { worktree: launched.worktree }),
       } satisfies SpawnOutcome;
     }
-    const provider = request.provider ?? target?.provider;
     if (provider === undefined) {
       return yield* new OrchestratorError({
         reason: "invalid",
