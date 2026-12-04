@@ -83,7 +83,8 @@ const fixture = (scenario: string, ci: boolean) => {
 
 const output = ({ stdout, stderr }: { stdout: string; stderr: string }) => `${stdout}\n${stderr}`;
 
-describe("fetching released web UI builds", () => {
+// The stand-in `gh` is a shebang script, which Windows can't run.
+describe.skipIf(process.platform === "win32")("fetching released web UI builds", () => {
   it("keeps valid archives and skips releases exactly diagnosed as having no matching asset", () => {
     const { root, result } = fixture("missing-asset", true);
     try {
