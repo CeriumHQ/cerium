@@ -273,7 +273,7 @@ export function ModelPicker({
       aria-label={
         activeTeam ? `Team: ${activeTeam.name}` : (ariaLabel ?? (shown ? `Model: ${shown.label}` : "Model"))
       }
-      className={`${variant === "select" ? triggerClass : chipClass} min-w-0`}
+      className={`${variant === "select" ? triggerClass : chipClass} min-w-0 shrink!`}
     >
       {activeTeam ? (
         <>
@@ -433,7 +433,7 @@ export function ModelsPicker({
       autoHighlight
     >
       <Tooltip label="Open model picker" shortcut={modelShortcut} side="top" disabled={browse.open}>
-        <Combobox.Trigger aria-label="Models" className={`${chipClass} min-w-0`}>
+        <Combobox.Trigger aria-label="Models" className={`${chipClass} min-w-0 shrink!`}>
           {chosen.length > 0 ? (
             // Each harness among them once.
             <span className="flex items-center gap-1">
