@@ -29,6 +29,7 @@ All notable changes to Cerium are recorded here. The format follows
 
 ### Fixed
 
+- A lead on Auto or Full Access starts the agents it delegates to without asking you to approve each model, so a thread left running on its own no longer stalls waiting for you. Leads on other access levels still ask for models outside their team.
 - Agents that finished their work read as **Done** in the transcript and the Agents panel again, instead of **Stopped**.
 - The Agents panel's message preview no longer shows a table's raw pipes and rules.
 - Nightly updates publish again after app changes land on `main`, with closely spaced pushes able to share a single build.

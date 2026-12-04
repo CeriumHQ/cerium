@@ -401,6 +401,38 @@ describe("Orchestrator", () => {
     }).pipe(Effect.provide(testLayer([fake.adapter])), Effect.scoped);
   });
 
+  it.live("starts a child without asking when the lead runs on Auto or Full Access", () => {
+    const fake = makeFakeAdapter("claude");
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator;
+      for (const access of ["auto", "fullAccess"] as const) {
+        const { lead } = yield* orchestrator.createThread({
+          title: access,
+          mode: "work",
+          cwd: ".",
+          lead: { provider: "claude", model: "opus", effort: "high", access },
+        });
+        const cataloged = yield* orchestrator.spawn(lead.id, {
+          role: "scout",
+          model: "scout",
+          prompt: "Capital of France?",
+        });
+        assert.strictEqual(cataloged._tag, "Spawned", `${access} spawns a catalog model unasked`);
+        const raw = yield* orchestrator.spawn(lead.id, {
+          role: "reviewer",
+          model: "sonnet",
+          provider: "claude",
+          prompt: "Review",
+        });
+        assert.strictEqual(raw._tag, "Spawned", `${access} spawns a raw model id unasked`);
+        assert.isFalse(orchestrator.awaitingApproval(lead.threadId));
+      }
+    }).pipe(
+      Effect.provide(testLayer([fake.adapter], { catalog: [{ ...haiku, approved: false }] })),
+      Effect.scoped,
+    );
+  });
+
   it.live("lets a lead's unanswered spawn requests lapse when its session ends", () => {
     const fake = makeFakeAdapter("claude");
     return Effect.gen(function* () {

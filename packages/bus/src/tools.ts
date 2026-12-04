@@ -67,7 +67,7 @@ const AgentSummary = Schema.Struct({
 export const ListModels = annotateTool(
   Tool.make("list_models", {
     description:
-      "List models available across the user's harnesses. Pick by description and lowest `priority` per provider. Models outside the thread's team ask the user for approval.",
+      "List models available across the user's harnesses. Pick by description and lowest `priority` per provider. Models outside the thread's team ask the user for approval, unless you run on Auto or Full Access.",
     success: Schema.Struct({ models: Schema.Array(ModelSummary) }),
     failure: OrchestratorError,
   }),
