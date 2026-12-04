@@ -8,7 +8,13 @@ import {
   requireExecutable,
   string,
 } from "@cerium/acp";
-import { shareProbe, type HarnessAdapter, type SessionOptions } from "@cerium/harness";
+import {
+  completeInSession,
+  shareProbe,
+  type CompletionRequest,
+  type HarnessAdapter,
+  type SessionOptions,
+} from "@cerium/harness";
 import type { HarnessStatus } from "@cerium/protocol";
 import { Clock, Context, Deferred, Duration, Effect, FileSystem, Layer, Path } from "effect";
 import { ChildProcessSpawner } from "effect/process";
@@ -109,6 +115,13 @@ export const makeDevinAdapter = (executable?: string, userConfig?: string) =>
       return toModelInfos(config, variants);
     });
 
+    const startSession = (options: SessionOptions) =>
+      probes.kept.pipe(
+        Effect.flatMap(usable),
+        Effect.flatMap((path) => startDevinSession(path, options, userConfig).pipe(Effect.provide(platform))),
+        Effect.map((session) => probes.watchSignIn(session, SIGNED_OUT)),
+      );
+
     return {
       provider: PROVIDER,
       hub: hub.hub,
@@ -162,15 +175,14 @@ export const makeDevinAdapter = (executable?: string, userConfig?: string) =>
         Effect.flatMap(usableStatus),
         Effect.flatMap(({ version }) => readDevinUsage(version).pipe(Effect.provide(platform))),
       ),
-      // No `complete`: Devin's ACP sessions load the user's rules and are saved.
-      startSession: (options: SessionOptions) =>
-        probes.kept.pipe(
-          Effect.flatMap(usable),
-          Effect.flatMap((path) =>
-            startDevinSession(path, options, userConfig).pipe(Effect.provide(platform)),
-          ),
-          Effect.map((session) => probes.watchSignIn(session, SIGNED_OUT)),
-        ),
+      // Devin answers only in a session, which loads the user's rules and stays in their history.
+      complete: (request: CompletionRequest) =>
+        completeInSession(PROVIDER, startSession, request, {
+          access: "readOnly",
+          includeUserMcpServers: false,
+          effort: "minimal",
+        }),
+      startSession,
     } satisfies HarnessAdapter;
   });
 

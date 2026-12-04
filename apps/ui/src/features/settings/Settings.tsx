@@ -293,7 +293,7 @@ const rawIndex: ReadonlyArray<SettingIndexEntry> = [
     name: "Suggest with another harness",
     category: "general",
     anchor: "autocomplete-other-harnesses",
-    keywords: "autocomplete suggestions devin antigravity grok privacy",
+    keywords: "autocomplete suggestions fallback privacy",
   },
   {
     name: "Attach long pastes as files",

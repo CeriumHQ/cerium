@@ -39,6 +39,10 @@ export const TITLE_MODELS: ReadonlyArray<ModelChoice> = [
   { provider: "claude", model: "haiku" },
   { provider: "codex", model: "gpt-6-luna" },
   { provider: "cursor", model: "composer-2.5" },
+  // These answer in a throwaway session of their own, which stays in the harness's history.
+  { provider: "grok", model: "grok-4.7-build-fast" },
+  { provider: "devin", model: "claude-haiku-5-5-medium" },
+  { provider: "antigravity", model: "gemini-4-hydrogen" },
   // Free on OpenCode Zen, so it names threads even without a provider signed in.
   { provider: "opencode", model: "opencode/big-pickle" },
   { provider: "muse", model: "muse-spark-1.3-contributor" },
@@ -58,9 +62,9 @@ const defaultTitles: TitleSettings = { enabled: true };
 /** How far composer autocomplete may reach; each window's own switch turns it on and off. */
 export const FollowupSettings = Schema.Struct({
   /**
-   * A thread whose harness has no private completion mode (Devin, Antigravity, Grok Build) gets its
-   * suggestions from the model that names threads, which reads the thread's last few messages. Off,
-   * suggestions only ever come from the thread's own harness, and those threads get none.
+   * When the thread's own harness can't suggest (signed out, failing or too slow), the model that
+   * names threads on another harness reads the thread's last few messages instead. Off, suggestions
+   * only ever come from the thread's own harness.
    */
   otherHarnesses: Schema.Boolean,
 });

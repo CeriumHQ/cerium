@@ -76,8 +76,9 @@ const sendKeys: Record<SendKey, { readonly send: string; readonly newLine: strin
 };
 
 /**
- * Whether a thread whose harness can't suggest privately borrows the model that names threads, which
- * then reads the thread's last few messages. Saved by the backend, so it holds for every window.
+ * Whether a thread whose own harness can't suggest borrows the model that names threads on another
+ * harness, which then reads the thread's last few messages. Saved by the backend, so it holds for
+ * every window.
  */
 function OtherHarnessesRow({ harnesses }: { harnesses: ReadonlyArray<HarnessIndicator> }) {
   const { value, saved, save, error } = useSetting("followups", { otherHarnesses: true });
@@ -92,7 +93,7 @@ function OtherHarnessesRow({ harnesses }: { harnesses: ReadonlyArray<HarnessIndi
     <SettingsRow
       id="autocomplete-other-harnesses"
       label="Suggest with another harness"
-      hint={`Devin, Antigravity and Grok Build can't suggest privately, so ${who} reads their threads' last few messages instead.`}
+      hint={`When a thread's own harness can't suggest, ${who} reads its last few messages instead.`}
       error={error}
       control={(labelledBy) => (
         <SettingsSwitch

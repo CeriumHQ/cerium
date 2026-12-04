@@ -2,6 +2,8 @@ import { listAcpSessions, probeWorkspace, readAcpSession, requireExecutable } fr
 import {
   HarnessUnavailable,
   compareVersions,
+  completeInSession,
+  type CompletionRequest,
   type HarnessAdapter,
   type SessionOptions,
 } from "@cerium/harness";
@@ -79,6 +81,36 @@ export const makeAntigravityAdapter = (executable?: string) =>
       return { executable: status.executablePath, version: status.version, models };
     });
 
+    const startSession = (options: SessionOptions) =>
+      ready.pipe(
+        Effect.flatMap(({ executable }) =>
+          startAntigravitySession(executable, options).pipe(Effect.provide(platform)),
+        ),
+        Effect.tapError((error) =>
+          error._tag === "HarnessUnavailable" && error.reason === "loggedOut" ? forget : Effect.void,
+        ),
+        Effect.map((session) => ({
+          ...session,
+          events: session.events.pipe(
+            Stream.flatMap((event) =>
+              event.payload._tag === "AuthRequired"
+                ? Stream.concat(
+                    Stream.fromEffect(forget.pipe(Effect.as(event))),
+                    Stream.make({
+                      payload: {
+                        _tag: "AgentError",
+                        kind: "unknown",
+                        message: SIGNED_OUT,
+                        retryable: false,
+                      },
+                    } as const),
+                  )
+                : Stream.make(event),
+            ),
+          ),
+        })),
+      );
+
     return {
       provider: PROVIDER,
       ...hub,
@@ -112,37 +144,15 @@ export const makeAntigravityAdapter = (executable?: string) =>
           Effect.scoped,
           Effect.provide(platform),
         ),
-      // No `complete`: ACP exposes neither a tool-free, unsaved completion nor a way to delete a
-      // helper session.
-      startSession: (options: SessionOptions) =>
-        ready.pipe(
-          Effect.flatMap(({ executable }) =>
-            startAntigravitySession(executable, options).pipe(Effect.provide(platform)),
-          ),
-          Effect.tapError((error) =>
-            error._tag === "HarnessUnavailable" && error.reason === "loggedOut" ? forget : Effect.void,
-          ),
-          Effect.map((session) => ({
-            ...session,
-            events: session.events.pipe(
-              Stream.flatMap((event) =>
-                event.payload._tag === "AuthRequired"
-                  ? Stream.concat(
-                      Stream.fromEffect(forget.pipe(Effect.as(event))),
-                      Stream.make({
-                        payload: {
-                          _tag: "AgentError",
-                          kind: "unknown",
-                          message: SIGNED_OUT,
-                          retryable: false,
-                        },
-                      } as const),
-                    )
-                  : Stream.make(event),
-              ),
-            ),
-          })),
-        ),
+      // Antigravity answers only in a session, which stays in its history. It can't enforce read-only
+      // access, so the session asks before every tool and the completion denies each request.
+      complete: (request: CompletionRequest) =>
+        completeInSession(PROVIDER, startSession, request, {
+          access: "ask",
+          includeUserMcpServers: true,
+          effort: "minimal",
+        }),
+      startSession,
     } satisfies HarnessAdapter;
   });
 

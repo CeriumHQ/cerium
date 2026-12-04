@@ -7,7 +7,13 @@ import {
   requireExecutable,
   usableStatus,
 } from "@cerium/acp";
-import { shareProbe, type HarnessAdapter, type SessionOptions } from "@cerium/harness";
+import {
+  completeInSession,
+  shareProbe,
+  type CompletionRequest,
+  type HarnessAdapter,
+  type SessionOptions,
+} from "@cerium/harness";
 import type { HarnessStatus } from "@cerium/protocol";
 import { Context, Effect, FileSystem, Layer, Path } from "effect";
 import { ChildProcessSpawner } from "effect/process";
@@ -52,6 +58,30 @@ export class GrokAdapter extends Context.Service<GrokAdapter, HarnessAdapter>()(
       const inspect = inspectGrok().pipe(Effect.provide(platform));
       const probes = yield* shareProbe(inspect.pipe(Effect.map(({ status }) => status)));
       const requireLogin = (status: HarnessStatus) => usableStatus(grokHarness, status);
+      const startSession = (options: SessionOptions) =>
+        probes.kept.pipe(
+          Effect.flatMap(requireLogin),
+          Effect.flatMap(({ executablePath }) =>
+            startGrokSession(executablePath, options, (acp, sessionId) =>
+              Effect.acquireRelease(
+                Effect.sync(() => {
+                  const entry = {
+                    cwd: path.resolve(options.cwd),
+                    status: readGrokMcpStatus(acp, sessionId),
+                  };
+                  liveMcp.add(entry);
+                  return entry;
+                }),
+                (entry) =>
+                  Effect.sync(() => {
+                    liveMcp.delete(entry);
+                  }),
+              ).pipe(Effect.asVoid),
+            ).pipe(Effect.provide(platform)),
+          ),
+          Effect.map((session) => probes.watchSignIn(session, SIGNED_OUT)),
+        );
+
       return GrokAdapter.of({
         provider: PROVIDER,
         listSkills: hub.listSkills,
@@ -119,30 +149,14 @@ export class GrokAdapter extends Context.Service<GrokAdapter, HarnessAdapter>()(
               : readGrokUsage(status.executablePath).pipe(Effect.provide(platform)),
           ),
         ),
-        // No `complete`: the CLI's ACP and headless paths persist sessions and load Grok's configuration.
-        startSession: (options: SessionOptions) =>
-          probes.kept.pipe(
-            Effect.flatMap(requireLogin),
-            Effect.flatMap(({ executablePath }) =>
-              startGrokSession(executablePath, options, (acp, sessionId) =>
-                Effect.acquireRelease(
-                  Effect.sync(() => {
-                    const entry = {
-                      cwd: path.resolve(options.cwd),
-                      status: readGrokMcpStatus(acp, sessionId),
-                    };
-                    liveMcp.add(entry);
-                    return entry;
-                  }),
-                  (entry) =>
-                    Effect.sync(() => {
-                      liveMcp.delete(entry);
-                    }),
-                ).pipe(Effect.asVoid),
-              ).pipe(Effect.provide(platform)),
-            ),
-            Effect.map((session) => probes.watchSignIn(session, SIGNED_OUT)),
-          ),
+        // Grok answers only in a session, which loads its configuration and stays in its history.
+        complete: (request: CompletionRequest) =>
+          completeInSession(PROVIDER, startSession, request, {
+            access: "readOnly",
+            includeUserMcpServers: false,
+            effort: "low",
+          }),
+        startSession,
       });
     }),
   );
