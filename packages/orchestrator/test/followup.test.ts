@@ -5,7 +5,8 @@ import { Store } from "@cerium/store";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 
-import { Orchestrator, type CatalogEntry } from "../src/index.ts";
+import { parseSuggestion } from "../src/followup.ts";
+import { Orchestrator, UserSettings, type CatalogEntry } from "../src/index.ts";
 import { recordEvents, testLayer } from "./fakes.ts";
 
 const entry = (provider: ProviderId, model: string): CatalogEntry => ({
@@ -35,6 +36,40 @@ const firstTurn = (provider: ProviderId, model: string) =>
     );
     return { lead, done };
   });
+
+describe("parseSuggestion", () => {
+  it("reads a JSON string, also fenced or wrapped in one item or field", () => {
+    for (const reply of [
+      '"Push the branch."',
+      ' "Push the branch." \n',
+      '["Push the branch."]',
+      '{"next_message": "Push the branch."}',
+      '```json\n"Push the branch."\n```',
+      '```\n["Push the branch."]\n```',
+    ]) {
+      assert.strictEqual(parseSuggestion(reply), "Push the branch.", reply);
+    }
+  });
+
+  it("reads abstentions, prose and anything ambiguous as no suggestion", () => {
+    for (const reply of [
+      "null",
+      "```json\nnull\n```",
+      "[null]",
+      '{"suggestion": null}',
+      "Push the branch.",
+      "Sure! Next you could push the branch.",
+      '["Push the branch.", "Open the PR."]',
+      '{"a": "Push.", "b": "Open."}',
+      "[]",
+      '""',
+      '"Line one\\nline two"',
+      JSON.stringify("x".repeat(241)),
+    ]) {
+      assert.isNull(parseSuggestion(reply), reply);
+    }
+  });
+});
 
 describe("Composer follow-up", () => {
   it.live("shares one suggestion for a completed reply, sends it only on request, and can abstain", () => {
@@ -100,6 +135,22 @@ describe("Composer follow-up", () => {
         ),
         ["codex"],
       );
+    }).pipe(
+      Effect.provide(testLayer([devin.adapter, codex.adapter], { catalog: [entry("codex", "gpt-6-luna")] })),
+    );
+  });
+
+  it.live("keeps the conversation on the lead's harness when other harnesses are turned off", () => {
+    const devin = makeFakeAdapter("devin", { complete: false, reply: () => "Only the check remains." });
+    const codex = makeFakeAdapter("codex", {
+      complete: (request) => (forFollowup(request) ? JSON.stringify("Run the check.") : "Migration check"),
+    });
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator;
+      yield* (yield* UserSettings).update({ followups: { otherHarnesses: false } });
+      const { lead, done } = yield* firstTurn("devin", "fake-model");
+      assert.isNull(yield* orchestrator.suggestFollowup(lead.threadId, lead.id, done.sequence));
+      assert.lengthOf(codex.completions.filter(forFollowup), 0);
     }).pipe(
       Effect.provide(testLayer([devin.adapter, codex.adapter], { catalog: [entry("codex", "gpt-6-luna")] })),
     );

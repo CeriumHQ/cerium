@@ -137,7 +137,9 @@ export const BROWSE_FOLDERS_RPC_VERSION = 63;
 export const TEAMS_RPC_VERSION = 64;
 /** `DiscordPresenceAvailable`: whether this device can offer Discord Rich Presence. */
 export const DISCORD_PRESENCE_RPC_VERSION = 65;
-export const RPC_VERSION = DISCORD_PRESENCE_RPC_VERSION;
+/** Settings' `followups`: whether composer autocomplete may ask another harness's model. */
+export const FOLLOWUP_SETTINGS_RPC_VERSION = 66;
+export const RPC_VERSION = FOLLOWUP_SETTINGS_RPC_VERSION;
 export const SCOPED_EVENTS_RPC_VERSION = 50;
 
 /** Status readers send the provider ids their schema can decode. */

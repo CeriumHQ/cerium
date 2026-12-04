@@ -290,6 +290,12 @@ const rawIndex: ReadonlyArray<SettingIndexEntry> = [
     keywords: "tab suggestions next prompt",
   },
   {
+    name: "Suggest with another harness",
+    category: "general",
+    anchor: "autocomplete-other-harnesses",
+    keywords: "autocomplete suggestions devin antigravity grok privacy",
+  },
+  {
     name: "Attach long pastes as files",
     category: "general",
     anchor: "long-paste",
@@ -789,7 +795,7 @@ function SettingsContent({
     onOpen ? { onOpen: () => onOpen(to, next) } : {};
   switch (category) {
     case "general":
-      return <GeneralSettings />;
+      return <GeneralSettings harnesses={harnesses} />;
     case "appearance":
       return <AppearanceSettings />;
     case "notifications":

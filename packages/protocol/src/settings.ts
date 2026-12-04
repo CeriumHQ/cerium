@@ -55,6 +55,19 @@ export type TitleSettings = typeof TitleSettings.Type;
 
 const defaultTitles: TitleSettings = { enabled: true };
 
+/** How far composer autocomplete may reach; each window's own switch turns it on and off. */
+export const FollowupSettings = Schema.Struct({
+  /**
+   * A thread whose harness has no private completion mode (Devin, Antigravity, Grok Build) gets its
+   * suggestions from the model that names threads, which reads the thread's last few messages. Off,
+   * suggestions only ever come from the thread's own harness, and those threads get none.
+   */
+  otherHarnesses: Schema.Boolean,
+});
+export type FollowupSettings = typeof FollowupSettings.Type;
+
+const defaultFollowups: FollowupSettings = { otherHarnesses: true };
+
 /**
  * Discord Rich Presence: the user's Discord profile says they're using Cerium, how many agents are
  * working and in which harnesses. Thread titles never leave the machine; folder names only when asked.
@@ -139,6 +152,7 @@ const SettingsFields = Schema.Struct({
   computerUse: ComputerUseSettings,
   disabledProviders: DisabledProviders,
   teams: TeamsSettings,
+  followups: FollowupSettings,
 });
 
 /**
@@ -173,6 +187,8 @@ export const Settings = Schema.Struct({
   ),
   /** Read as its default from a backend that predates it, which has none (`RPC_VERSION` 64). */
   teams: TeamsSettings.pipe(Schema.withDecodingDefaultKey(Effect.succeed(defaultTeams))),
+  /** Read as its default from a backend that predates it, which has none (`RPC_VERSION` 66). */
+  followups: FollowupSettings.pipe(Schema.withDecodingDefaultKey(Effect.succeed(defaultFollowups))),
 });
 export type Settings = typeof Settings.Type;
 
@@ -195,4 +211,5 @@ export const defaultSettings: Settings = {
   computerUse: defaultComputerUse,
   disabledProviders: defaultDisabledProviders,
   teams: defaultTeams,
+  followups: defaultFollowups,
 };

@@ -1,4 +1,5 @@
 import { SLIM_AFTER_DAYS, type SlimThreadsAfter } from "@cerium/protocol";
+import { FOLLOWUP_SETTINGS_RPC_VERSION } from "@cerium/rpc";
 import { Button } from "@base-ui/react/button";
 
 import { buttonClass } from "../../components/ui/Button.tsx";
@@ -10,7 +11,7 @@ import { useEffect, useState } from "react";
 
 import { DICTATION, WEB } from "../../backend/target.ts";
 import { RemoteUpdateSection } from "./RemoteUpdateSettings.tsx";
-import { accountAtom } from "../../backend/atoms.ts";
+import { accountAtom, drivenRpcVersionAtom } from "../../backend/atoms.ts";
 import { machineAtom } from "../../backend/machine.ts";
 import {
   onMac,
@@ -25,6 +26,7 @@ import {
 } from "../../backend/shell.ts";
 import { SelectItem, SelectPopup, SelectRoot, SelectTrigger } from "../../components/ui/Select.tsx";
 import { keyLabel } from "../../lib/keys.ts";
+import { useModels } from "../composer/models.ts";
 import { LONG_PASTE_LINES } from "../composer/pastedText.ts";
 import { useEditors } from "../editor/useEditor.ts";
 import { welcomeOpenAtom } from "../onboarding/state.ts";
@@ -52,6 +54,10 @@ import {
   SettingsSwitch,
 } from "./parts.tsx";
 import { autocompleteAtom, editorAtom, longPasteAtom, sendKeyAtom, type SendKey } from "./preferences.ts";
+import { providerName } from "../threads/model.ts";
+import type { HarnessIndicator } from "../threads/Sidebar.tsx";
+import { readyProviders } from "./ModelGroups.tsx";
+import { automaticModel } from "./Titles.tsx";
 import { RowButton, RowLink } from "./ToolRow.tsx";
 import { DEFAULT_LIMIT_POLICY, limitLabel, limitPolicies } from "./limitPolicy.ts";
 import { useSetting } from "./useSetting.ts";
@@ -70,10 +76,41 @@ const sendKeys: Record<SendKey, { readonly send: string; readonly newLine: strin
 };
 
 /**
+ * Whether a thread whose harness can't suggest privately borrows the model that names threads, which
+ * then reads the thread's last few messages. Saved by the backend, so it holds for every window.
+ */
+function OtherHarnessesRow({ harnesses }: { harnesses: ReadonlyArray<HarnessIndicator> }) {
+  const { value, saved, save, error } = useSetting("followups", { otherHarnesses: true });
+  const titles = useSetting("titles", { enabled: true }).value;
+  const models = useModels();
+  const picked = titles.model;
+  const helper = picked
+    ? models.find((model) => model.provider === picked.provider && model.id === picked.model)
+    : automaticModel(models, readyProviders(harnesses));
+  const who = helper ? `${providerName[helper.provider]}'s ${helper.label}` : "the model that names threads";
+  return (
+    <SettingsRow
+      id="autocomplete-other-harnesses"
+      label="Suggest with another harness"
+      hint={`Devin, Antigravity and Grok Build can't suggest privately, so ${who} reads their threads' last few messages instead.`}
+      error={error}
+      control={(labelledBy) => (
+        <SettingsSwitch
+          checked={value.otherHarnesses}
+          onCheckedChange={(on) => save({ otherHarnesses: on })}
+          disabled={saved === undefined}
+          labelledBy={labelledBy}
+        />
+      )}
+    />
+  );
+}
+
+/**
  * Starting at login, editor/CLI setup, composer & dictation preferences, and local storage/privacy.
  * The welcome a desktop opens with on its first run is a click away again.
  */
-export function GeneralSettings() {
+export function GeneralSettings({ harnesses }: { harnesses: ReadonlyArray<HarnessIndicator> }) {
   const openWelcome = useAtomSet(welcomeOpenAtom);
   const account = AsyncResult.getOrElse(useAtomValue(accountAtom), () => undefined);
   const machine = useAtomValue(machineAtom);
@@ -114,7 +151,7 @@ export function GeneralSettings() {
           </SettingsList>
         </SettingsSection>
       ) : null}
-      <ComposerSection />
+      <ComposerSection harnesses={harnesses} />
       {DICTATION ? (
         <SettingsSection
           id="dictation"
@@ -138,10 +175,11 @@ export function GeneralSettings() {
   );
 }
 
-function ComposerSection() {
+function ComposerSection({ harnesses }: { harnesses: ReadonlyArray<HarnessIndicator> }) {
   const [sendKey, setSendKey] = useAtom(sendKeyAtom);
   const [autocomplete, setAutocomplete] = useAtom(autocompleteAtom);
   const [longPaste, setLongPaste] = useAtom(longPasteAtom);
+  const reachable = useAtomValue(drivenRpcVersionAtom) >= FOLLOWUP_SETTINGS_RPC_VERSION;
 
   return (
     <SettingsSection id="composer" title="Composer">
@@ -182,6 +220,7 @@ function ComposerSection() {
             />
           )}
         />
+        {autocomplete === "on" && reachable ? <OtherHarnessesRow harnesses={harnesses} /> : null}
         <SettingsRow
           id="long-paste"
           label="Attach long pastes as files"

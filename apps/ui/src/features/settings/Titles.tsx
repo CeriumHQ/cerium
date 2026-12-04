@@ -9,7 +9,7 @@ import { SettingsRow, SettingsSwitch } from "./parts.tsx";
 import { useSetting } from "./useSetting.ts";
 
 /** The model Automatic names threads with here: the first default a usable harness offers. */
-const automaticModel = (models: ReadonlyArray<ModelInfo>, ready: ReadonlySet<ProviderId>) =>
+export const automaticModel = (models: ReadonlyArray<ModelInfo>, ready: ReadonlySet<ProviderId>) =>
   TITLE_MODELS.flatMap((choice) =>
     ready.has(choice.provider)
       ? models.filter((model) => model.provider === choice.provider && model.id === choice.model)
