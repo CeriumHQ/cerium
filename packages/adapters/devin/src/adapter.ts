@@ -61,27 +61,38 @@ export const makeDevinAdapter = (executable?: string, userConfig?: string) =>
     // Devin reports a model's efforts and speeds only once a session switches to it, a round trip each.
     // A background sweep reads them all and keeps them, so listings stay quick after the first.
     const variants = new Map<string, Variant>();
-    let swept = new Set<string>();
-    let sweptAt = Number.NEGATIVE_INFINITY;
+    const sweptAt = new Map<string, number>();
     let sweeping: Deferred.Deferred<void> | undefined;
     const ensureSweep = (path: string, models: ReadonlyArray<string>) =>
       Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;
         if (sweeping !== undefined) return sweeping;
-        if (now - sweptAt < SWEEP_FRESH_MS && models.every((id) => swept.has(id))) return undefined;
-        const done = yield* Deferred.make<void>();
+        const stale = models.filter(
+          (id) => now - (sweptAt.get(id) ?? Number.NEGATIVE_INFINITY) >= SWEEP_FRESH_MS,
+        );
+        if (stale.length === 0) return undefined;
+        const done = Deferred.makeUnsafe<void>();
         sweeping = done;
-        swept = new Set(models);
-        sweptAt = now;
-        yield* sweepVariants(path, models, (id, variant) => variants.set(id, variant)).pipe(
+        const found = new Set<string>();
+        yield* sweepVariants(path, stale, (id, variant) => {
+          variants.set(id, variant);
+          found.add(id);
+        }).pipe(
           Effect.provide(platform),
-          Effect.ignore,
+          Effect.tap(() =>
+            Effect.gen(function* () {
+              const finished = yield* Clock.currentTimeMillis;
+              for (const id of found) sweptAt.set(id, finished);
+            }),
+          ),
+          Effect.catch((error) => Effect.logWarning("Devin model variant sweep failed", error)),
           Effect.ensuring(
             Effect.suspend(() => {
               sweeping = undefined;
               return Deferred.succeed(done, undefined);
             }),
           ),
+          Effect.interruptible,
           Effect.forkIn(scope),
         );
         return done;

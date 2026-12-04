@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Plays `devin acp` as the real CLI does over ACP, from what Devin CLI 3000.14 sent in a live session.
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 
 const args = process.argv.slice(2);
@@ -317,6 +317,15 @@ for await (const line of createInterface({ input: process.stdin })) {
       if (params.configId === "thought_level") state.effort = params.value;
       if (params.configId === "speed") state.speed = params.value;
       if (params.configId === "model") {
+        if (scenario === "devin-retry-sweep") {
+          const marker = join(dirname(process.argv[1]), `sweep-${params.value}`);
+          const first = !existsSync(marker);
+          appendFileSync(marker, "1\n");
+          if (first) {
+            send({ id, error: { code: -32000, message: "Transient model switch failure" } });
+            break;
+          }
+        }
         const variant = variants[params.value];
         if (variant === undefined) {
           send({ id, error: { code: -32602, message: "Unknown model" } });

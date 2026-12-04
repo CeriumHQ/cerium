@@ -111,13 +111,14 @@
 
   [data-welcome] [data-stagger] :is([data-letter], [data-reveal]) {
     animation: launch-fade 300ms ease-out both;
+    --reduced-animation-duration: 300ms;
   }
 
   [data-welcome] [data-step][data-state="leave"],
   [data-welcome][data-quick] [data-step][data-state="leave"],
   [data-welcome][data-quick] [data-step][data-state="enter"] {
     transition-property: opacity;
-    transition-duration: 200ms;
+    --reduced-transition-duration: 200ms;
   }
 }
 

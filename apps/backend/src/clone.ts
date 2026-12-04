@@ -174,7 +174,7 @@ export class Repositories extends Context.Service<
             const progress = Stream.decodeText(handle.stderr).pipe(
               Stream.mapError(() => new RepositoryError({ message: "Git's output couldn't be read." })),
               Stream.tap((text) => Ref.update(complaints, (all) => all + text)),
-              Stream.flatMap((text) => Stream.fromIterable(text.split(/[\r\n]+/))),
+              Stream.splitLines,
               Stream.map((line) => line.trim()),
               Stream.filter((line) => line !== ""),
               Stream.map((text): CloneEvent => ({ _tag: "Progress", text })),

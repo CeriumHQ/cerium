@@ -1,4 +1,4 @@
-import { type McpServerSpec, type PermissionDecision } from "@cerium/harness";
+import { HarnessFailure, type McpServerSpec, type PermissionDecision } from "@cerium/harness";
 import type { AccessMode, HarnessLimit, HarnessSetup, ReasoningEffort } from "@cerium/protocol";
 import type {
   ApprovalChoice,
@@ -126,19 +126,23 @@ const HOST_SETTINGS: ReadonlyArray<readonly [string, unknown]> = [
   ["agents.execution_capacity", 1],
 ];
 
+export const userMcpIsolationFailure = () =>
+  new HarnessFailure({
+    provider: "muse",
+    message: "Muse Code cannot exclude user-configured MCP servers",
+    cause: undefined,
+  });
+
 export interface ServeOptions {
   readonly access: AccessMode;
   readonly appendSystemPrompt?: string | undefined;
   /** Test seam: `echo` drives the full protocol with no account. Cerium itself never sets it. */
   readonly provider?: "echo" | undefined;
-  /** Keeps sessions in memory only, for one-off completions. */
-  readonly ephemeral?: boolean | undefined;
 }
 
 export const serveArgs = (options: ServeOptions): ReadonlyArray<string> => [
   "serve",
   ...(options.provider ? ["--provider", options.provider] : []),
-  ...(options.ephemeral ? ["--no-session-log"] : []),
   // Muse's own question tool stays off: agents ask the user through the bus's `ask_user`.
   "--disable-request-user-input",
   // The folder the user opened a thread in is trusted, so Muse loads its AGENTS.md and skills, as

@@ -10,6 +10,7 @@ import {
   parseToken,
   readAuthorize,
   readRegistration,
+  redirectTo,
   registerClient,
   resolveClient,
 } from "../src/oauth.ts";
@@ -107,7 +108,7 @@ describe("client metadata", () => {
       client_id_metadata_document_supported: false,
     });
     const query = await authorizeQuery("https://assistant.example/oauth/client.json");
-    expect(readAuthorize(query, ISSUER)).toHaveProperty("refused");
+    expect(readAuthorize(query)).toHaveProperty("refused");
     expect(fetcher).not.toHaveBeenCalled();
   });
 
@@ -153,7 +154,7 @@ describe("PKCE", () => {
 describe("authorizing", () => {
   it("reads a good request", async () => {
     const clientId = registered(["https://grok.example/callback"]);
-    const outcome = readAuthorize(await authorizeQuery(clientId), ISSUER);
+    const outcome = readAuthorize(await authorizeQuery(clientId));
     expect("ok" in outcome && outcome.ok).toMatchObject({
       redirectUri: "https://grok.example/callback",
       state: "xyz",
@@ -165,24 +166,31 @@ describe("authorizing", () => {
     const clientId = registered(["https://grok.example/callback"]);
     const outcome = readAuthorize(
       await authorizeQuery(clientId, { redirect_uri: "https://evil.example/steal" }),
-      ISSUER,
     );
     expect(outcome).toHaveProperty("refused");
   });
 
   it("refuses an unknown client without redirecting", async () => {
-    const outcome = readAuthorize(await authorizeQuery("who-knows"), ISSUER);
+    const outcome = readAuthorize(await authorizeQuery("who-knows"));
     expect(outcome).toHaveProperty("refused");
   });
 
-  it("sends the user back with an error when PKCE is missing", async () => {
+  it("refuses a malformed request locally instead of returning to the client", async () => {
     const clientId = registered(["https://grok.example/callback"]);
-    const outcome = readAuthorize(await authorizeQuery(clientId, { code_challenge_method: "plain" }), ISSUER);
-    expect("redirect" in outcome).toBe(true);
-    if (!("redirect" in outcome)) return;
-    const back = new URL(outcome.redirect);
-    expect(back.origin + back.pathname).toBe("https://grok.example/callback");
-    expect(back.searchParams.get("error")).toBe("invalid_request");
+    for (const extra of [
+      { response_type: "token" },
+      { code_challenge_method: "plain" },
+      { code_challenge: "too-short" },
+    ]) {
+      const outcome = readAuthorize(await authorizeQuery(clientId, extra));
+      expect(outcome).toHaveProperty("refused");
+      expect(outcome).not.toHaveProperty("redirect");
+    }
+  });
+
+  it("keeps the issuer on redirects the user explicitly chose", () => {
+    const back = new URL(redirectTo("https://grok.example/callback", { code: "code", state: "xyz" }, ISSUER));
+    expect(back.searchParams.get("code")).toBe("code");
     expect(back.searchParams.get("state")).toBe("xyz");
     expect(back.searchParams.get("iss")).toBe(ISSUER);
   });
@@ -191,7 +199,7 @@ describe("authorizing", () => {
     const clientId = registered(["https://grok.example/callback"]);
     const query = await authorizeQuery(clientId);
     query.delete("redirect_uri");
-    const outcome = readAuthorize(query, ISSUER);
+    const outcome = readAuthorize(query);
     expect("ok" in outcome && outcome.ok.redirectUri).toBe("https://grok.example/callback");
   });
 });

@@ -133,10 +133,16 @@ export const sweepVariants = Effect.fn("Devin.sweepVariants")(function* (
             configId: "model",
             value: model,
           })
-          .pipe(Effect.option);
+          .pipe(
+            Effect.tapError((error) =>
+              Effect.logWarning(`Devin could not read model variants for ${model}`, error),
+            ),
+            Effect.option,
+          );
         if (result._tag === "None") continue;
         const config = readConfigOptions(record(result.value)?.["configOptions"]);
         if (configOption(config, "model")?.currentValue === model) found(model, variantOf(config));
+        else yield* Effect.logWarning(`Devin did not select ${model} during its variant sweep`);
       }
     }).pipe(Effect.ensuring(discard(acp, session.sessionId)));
   yield* Effect.forEach(

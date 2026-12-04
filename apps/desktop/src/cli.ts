@@ -1,8 +1,9 @@
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { access, chmod, mkdir, readFile, rm, rmdir, writeFile } from "node:fs/promises";
+import { access, chmod, lstat, mkdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { delimiter, join, normalize, posix } from "node:path";
+import { delimiter, dirname, join, normalize, posix } from "node:path";
 
 import { linuxInstall } from "./linuxInstall.ts";
 
@@ -76,6 +77,33 @@ const shimFolders = (platform: Platform, home: string = homedir()): ReadonlyArra
 /** What `folder`'s `cerium` holds; undefined when there is none. */
 const shimIn = (folder: string): Promise<string | undefined> =>
   readFile(join(folder, NAME), "utf8").catch(() => undefined);
+
+/**
+ * What `file` holds when it is a regular shim of Cerium's. A symlink is never owned, even if its
+ * target happens to look like one: refreshing must never write through it.
+ */
+const ownedShimText = async (platform: Platform, file: string): Promise<string | undefined> => {
+  const metadata = await lstat(file).catch(() => undefined);
+  if (metadata?.isFile() !== true) return undefined;
+  const text = await readFile(file, "utf8").catch(() => undefined);
+  return text !== undefined && isShim(platform, text) ? text : undefined;
+};
+
+/**
+ * Replaces a shim path instead of writing through it: a hard link or a last-moment symlink swap can't
+ * make the refresh modify somebody else's file. Mode is set before the atomic rename.
+ */
+const replaceShim = async (file: string, text: string): Promise<void> => {
+  const temporary = join(dirname(file), `.${NAME}.${process.pid}.${randomUUID()}.tmp`);
+  try {
+    await writeFile(temporary, text, { mode: 0o755, flag: "wx" });
+    await chmod(temporary, 0o755);
+    await rename(temporary, file);
+  } catch (error) {
+    await rm(temporary, { force: true }).catch(() => undefined);
+    throw error;
+  }
+};
 
 const writable = (folder: string): Promise<boolean> =>
   access(folder, constants.W_OK).then(
@@ -227,36 +255,43 @@ export const installCli = async (
 };
 
 /** Removes the shim, from every folder a Mac's may be in, and on Windows its folder from the user's PATH. */
-export const removeCli = async (platform: Platform = process.platform as Platform): Promise<void> => {
+export const removeCli = async (
+  platform: Platform = process.platform as Platform,
+  folders: ReadonlyArray<string> = shimFolders(platform),
+): Promise<void> => {
   const { folder, file } = shimLocation(platform);
-  if (platform === "darwin") {
-    for (const each of shimFolders(platform)) {
-      const text = await shimIn(each);
-      if (text !== undefined && isShim(platform, text)) await rm(join(each, NAME), { force: true });
+  if (platform !== "win32") {
+    for (const each of folders) {
+      // Only a regular shim of Cerium's: the folder may hold another program's command of the same name.
+      if ((await ownedShimText(platform, join(each, NAME))) !== undefined) {
+        await rm(join(each, NAME), { force: true });
+      }
     }
     return;
   }
   await rm(file, { force: true });
-  if (platform === "win32") {
-    await setWindowsPath(folder, false);
-    await rmdir(folder).catch(() => undefined);
-  }
+  await setWindowsPath(folder, false);
+  await rmdir(folder).catch(() => undefined);
 };
 
 /**
  * Points an installed shim at this install again, which an update that moved the program, or a
  * reinstall, leaves stale. Nothing happens when the user never installed the command.
  */
-export const refreshCli = async (platform: Platform = process.platform as Platform): Promise<void> => {
+export const refreshCli = async (
+  platform: Platform = process.platform as Platform,
+  folders: ReadonlyArray<string> = shimFolders(platform),
+): Promise<void> => {
   const program = programOf(platform);
   if (program === undefined) return;
-  for (const folder of shimFolders(platform)) {
+  for (const folder of folders) {
     const file = join(folder, platform === "win32" ? `${NAME}.cmd` : NAME);
-    const current = await readFile(file, "utf8").catch(() => undefined);
+    const current =
+      platform === "win32"
+        ? await readFile(file, "utf8").catch(() => undefined)
+        : await ownedShimText(platform, file);
     if (current === undefined || current === shimFor(platform, program)) continue;
-    // Only a shim of Cerium's: Homebrew's folders hold everyone's commands.
-    if (platform === "darwin" && !isShim(platform, current)) continue;
-    await writeFile(file, shimFor(platform, program));
-    if (platform !== "win32") await chmod(file, 0o755);
+    if (platform === "win32") await writeFile(file, shimFor(platform, program));
+    else await replaceShim(file, shimFor(platform, program));
   }
 };

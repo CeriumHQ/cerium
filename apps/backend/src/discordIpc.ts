@@ -27,6 +27,9 @@ export class DiscordIpcError extends Error {
   override readonly name = "DiscordIpcError";
 }
 
+/** Discord isn't there to connect to. */
+export class DiscordUnavailable extends DiscordIpcError {}
+
 export const encodeFrame = (op: number, payload: unknown): Buffer => {
   const body = Buffer.from(JSON.stringify(payload), "utf8");
   const header = Buffer.alloc(8);
@@ -114,11 +117,20 @@ export const connectDiscord = async (
   pipes: ReadonlyArray<string> = discordPipes(),
 ): Promise<DiscordConnection> => {
   let socket: Socket | undefined;
+  let unexpected: unknown;
   for (const path of pipes) {
-    socket = await open(path).catch(() => undefined);
-    if (socket !== undefined) break;
+    try {
+      socket = await open(path);
+      break;
+    } catch (error) {
+      const code =
+        typeof error === "object" && error !== null ? (error as NodeJS.ErrnoException).code : undefined;
+      if (code === "ENOENT" || code === "ECONNREFUSED") continue;
+      unexpected ??= error;
+    }
   }
-  if (socket === undefined) throw new DiscordIpcError("Discord isn't running.");
+  if (socket === undefined && unexpected !== undefined) throw unexpected;
+  if (socket === undefined) throw new DiscordUnavailable("Discord isn't running.");
   const live = socket;
 
   const reader = new FrameReader();

@@ -9,9 +9,8 @@ import { viewportWidths, type PreviewViewport as Viewport } from "@cerium/browse
 import { PreviewNotice, PreviewTools } from "./PreviewTools.tsx";
 import { previewBridge, previewStates, shortUrl, subscribePreviews } from "./model.ts";
 
-/** How far in from the pane's edges the page sits, and how long the pane watches its place after a change. */
+/** How far in from the pane's edges the page sits. */
 const INSET = 6;
-const SETTLING_MS = 600;
 /** How long a still stays under the page once it is placed again, for the page to draw over it. */
 const STILL_KEPT_MS = 400;
 
@@ -30,17 +29,11 @@ const overlaps = (a: DOMRect, b: DOMRect) =>
  * Whether something the window draws over its own page covers `area`: a menu, a dialog or the
  * palette, which Base UI portals to the body beside the app's root, or a panel floating over the
  * panes, which says so with `data-floats`. The page sits over the window in a view of its own, so it
- * steps aside for them.
+ * steps aside for them. `nodes` is the running collection the watcher keeps.
  */
-const covered = (area: DOMRect) => {
-  for (const layer of document.body.children) {
-    if (layer.id === "root" || layer.tagName === "SCRIPT") continue;
-    for (const popup of [layer, ...layer.children]) {
-      if (overlaps(popup.getBoundingClientRect(), area)) return true;
-    }
-  }
-  for (const panel of document.querySelectorAll("[data-floats]")) {
-    if (overlaps(panel.getBoundingClientRect(), area)) return true;
+const covered = (area: DOMRect, nodes: ReadonlySet<Element>) => {
+  for (const node of nodes) {
+    if (overlaps(node.getBoundingClientRect(), area)) return true;
   }
   return false;
 };
@@ -53,18 +46,56 @@ const tucked = (element: HTMLElement) =>
   element.closest("[inert]") !== null ||
   !element.checkVisibility({ visibilityProperty: true, opacityProperty: true });
 
-function placement(element: HTMLElement, rect: DOMRect, away: boolean) {
+function placement(element: HTMLElement, rect: DOMRect, away: boolean, overlays: ReadonlySet<Element>) {
   if (away || rect.width < 2 || rect.height < 2) return "away";
   // Native views cannot fade or clip with the dock. Paint a still inside it while it moves.
   if (element.closest("[data-preview-moving]")) return "moving";
   if (tucked(element)) return "away";
-  return covered(rect) ? "covered" : "shown";
+  return covered(rect, overlays) ? "covered" : "shown";
 }
+
+/** The attributes that move, hide or show the page or what covers it, watched where they matter. */
+const PLACEMENT_ATTRS = [
+  "class",
+  "style",
+  "hidden",
+  "inert",
+  "data-preview-moving",
+  "data-phase",
+  "data-open",
+  "data-closed",
+  "data-starting-style",
+  "data-ending-style",
+];
+
+/** Transition properties that can change where the page or an overlay sits, or whether it shows. */
+const PLACEMENT_PROPS = new Set([
+  "width",
+  "height",
+  "left",
+  "right",
+  "top",
+  "bottom",
+  "inset",
+  "transform",
+  "translate",
+  "scale",
+  "rotate",
+  "opacity",
+  "visibility",
+  "display",
+  "position",
+  "margin",
+  "padding",
+  "content-visibility",
+]);
 
 /**
  * Lays the thread's page over `area` while it shows and nothing covers it, following it as the
- * panes move; a still of the page stands in while something does. Watches its place a moment after
- * anything that may move it (a resize, a pane's transition, a popup), rather than every frame.
+ * panes move; a still of the page stands in while something does. Each thing that may move it — a
+ * resize, a pane's transition, a popup — asks for one coalesced frame's check, plus one per frame
+ * only while a geometry transition is actually running: the chain of the area's ancestors, the
+ * body's direct children (portal layers) and the floating panels are the only places that can.
  */
 function useLaidOver(
   bridge: PreviewBridge,
@@ -80,8 +111,74 @@ function useLaidOver(
     let position: ReturnType<typeof placement> = "away";
     let revision = 0;
     let frame = 0;
-    let until = 0;
     let release = 0;
+
+    // The chain from the area up to the body: moving or hiding any link moves or hides the page.
+    const ancestors: Array<HTMLElement> = [];
+    for (
+      let node = element.parentElement;
+      node !== null && node !== document.body;
+      node = node.parentElement
+    ) {
+      ancestors.push(node);
+    }
+    const chain = new Set<Element>([element, ...ancestors]);
+
+    /**
+     * What can cover the page: each portal layer beside the app's root and its direct popups, and
+     * every panel marked `data-floats`. Resynced only when the bounded watched topology (the body's
+     * or an ancestor's direct children, or a portal layer's) itself changes — never on scroll or resize.
+     */
+    const overlays = new Set<Element>();
+    const resized = new ResizeObserver(() => watch());
+    const structure = new MutationObserver((records) => {
+      if (records.some((record) => record.type === "childList")) syncOverlays();
+      watch();
+    });
+
+    const syncOverlays = () => {
+      overlays.clear();
+      for (const layer of document.body.children) {
+        if (layer.id === "root" || layer.tagName === "SCRIPT") continue;
+        overlays.add(layer);
+        for (const popup of layer.children) overlays.add(popup);
+      }
+      for (const panel of document.querySelectorAll("[data-floats]")) overlays.add(panel);
+      structure.disconnect();
+      resized.disconnect();
+      resized.observe(element);
+      for (const ancestor of ancestors) {
+        resized.observe(ancestor);
+        structure.observe(ancestor, { childList: true, attributes: true, attributeFilter: PLACEMENT_ATTRS });
+      }
+      // The body's direct child list and its own visibility state (inert, hidden, class, style):
+      // a portal layer coming or going, never the app's own churn inside it.
+      structure.observe(document.body, {
+        childList: true,
+        attributes: true,
+        attributeFilter: PLACEMENT_ATTRS,
+      });
+      for (const node of overlays) {
+        resized.observe(node);
+        // A layer's popups mount and unmount beneath it; their topology is worth tracking, their
+        // contents' streams are not. One call per node: a second observe() would replace the first.
+        structure.observe(node, {
+          childList: node.parentElement === document.body,
+          attributes: true,
+          attributeFilter: PLACEMENT_ATTRS,
+        });
+      }
+    };
+
+    /**
+     * Nodes mid-transition on a geometry property. While one runs, each frame checks again: a
+     * float or popup sliding over the page must cover it from the first step, not when it arrives.
+     * Opacity and visibility don't move anything, so they can't keep a node in here.
+     */
+    const moving = new Set<Element>();
+    const movingProps = new Set(
+      [...PLACEMENT_PROPS].filter((prop) => prop !== "opacity" && prop !== "visibility"),
+    );
     const unplace = () => {
       if (placed === undefined) return;
       bridge.place(threadId, null);
@@ -90,7 +187,7 @@ function useLaidOver(
     const check = () => {
       frame = 0;
       const rect = element.getBoundingClientRect();
-      const next = placement(element, rect, away);
+      const next = placement(element, rect, away, overlays);
       if (next !== position) {
         position = next;
         revision += 1;
@@ -117,36 +214,51 @@ function useLaidOver(
           bridge.place(threadId, box);
         }
       }
-      if (performance.now() < until) frame = requestAnimationFrame(check);
+      for (const node of moving) {
+        const running = node
+          .getAnimations()
+          .some(
+            (animation) =>
+              animation instanceof CSSTransition &&
+              movingProps.has(animation.transitionProperty) &&
+              (animation.pending || animation.playState === "running"),
+          );
+        if (!node.isConnected || !running) moving.delete(node);
+      }
+      // Geometry in motion needs the next frame too; everything else waits for its own cause.
+      if (moving.size > 0) watch();
     };
     const watch = () => {
-      until = performance.now() + SETTLING_MS;
       if (frame === 0) frame = requestAnimationFrame(check);
     };
+    // A transition moving or hiding the page's chain or an overlay keeps the page checked while it
+    // runs, and asks once more as it ends or is cancelled; everything else (colour, text, the inner
+    // churn of a popup's content) is none of the page's business.
+    const transitioned = (event: TransitionEvent) => {
+      if (!PLACEMENT_PROPS.has(event.propertyName)) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (!chain.has(target) && !overlays.has(target)) return;
+      if (event.type === "transitionrun" && movingProps.has(event.propertyName)) moving.add(target);
+      watch();
+    };
     watch();
-    const resized = new ResizeObserver(watch);
-    resized.observe(element);
-    const layers = new MutationObserver(watch);
-    layers.observe(document.body, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["style", "data-open", "inert", "data-preview-moving"],
-    });
+    syncOverlays();
     window.addEventListener("resize", watch);
-    document.addEventListener("transitionrun", watch, true);
     document.addEventListener("scroll", watch, true);
-    // Anything else that moves it, caught within a moment.
-    const slow = setInterval(watch, 1000);
+    document.addEventListener("transitionrun", transitioned, true);
+    document.addEventListener("transitionend", transitioned, true);
+    document.addEventListener("transitioncancel", transitioned, true);
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(release);
       resized.disconnect();
-      layers.disconnect();
+      structure.disconnect();
       window.removeEventListener("resize", watch);
-      document.removeEventListener("transitionrun", watch, true);
       document.removeEventListener("scroll", watch, true);
-      clearInterval(slow);
+      document.removeEventListener("transitionrun", transitioned, true);
+      document.removeEventListener("transitionend", transitioned, true);
+      document.removeEventListener("transitioncancel", transitioned, true);
       revision += 1;
       unplace();
     };

@@ -190,7 +190,7 @@ const relay = process.env["CERIUM_RELAY"] ?? "http://localhost:8787";
 
 export default defineConfig(async ({ command, mode }) => {
   const web = mode === "web";
-  // Vite reserves "local" for .env.local. The browser bundle still sees its target as "local".
+  // Vite reserves "local" for .env.local, so the host's browser build uses "local-ui".
   const local = mode === "local-ui";
   const optionalSpeech =
     !web && !local && command === "build" && process.env["CERIUM_OPTIONAL_DICTATION"] === "1";
@@ -202,7 +202,6 @@ export default defineConfig(async ({ command, mode }) => {
     base: web ? (command === "build" ? `/v/${version}/` : "/") : "./",
     define: {
       __CERIUM_VERSION__: JSON.stringify(version),
-      ...(local ? { "import.meta.env.MODE": JSON.stringify("local") } : {}),
     },
     // ONNX's bundled glue also references the WASM, even when the worker sets its own path.
     ...(optionalSpeech

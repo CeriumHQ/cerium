@@ -229,8 +229,10 @@ export class CloudThreads extends Context.Service<
                 ? decodeEvents(value).pipe(Effect.map((events) => ({ events, more: false })))
                 : Schema.decodeUnknownEffect(CloudHistoryPage)(value),
             ),
-            Effect.mapError(
-              () => new AccountError({ message: "Cerium's cloud sent a history page Cerium can't read." }),
+            Effect.mapError((error) =>
+              error._tag === "AccountError"
+                ? error
+                : new AccountError({ message: "Cerium's cloud sent a history page Cerium can't read." }),
             ),
           );
         },

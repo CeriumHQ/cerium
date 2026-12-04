@@ -24,6 +24,7 @@ type Platform = FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildPro
 
 const failure = (message: string) => (cause: unknown) =>
   new HarnessFailure({ provider: "muse", message, cause });
+const readConfig = (file: string) => readText(file).pipe(Effect.mapError(failure(`Could not read ${file}`)));
 const strings = (value: unknown): ReadonlyArray<string> =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
@@ -77,11 +78,11 @@ export const makeMuseHub = (
   const read = (project: string) =>
     Effect.gen(function* () {
       const byName = new Map<string, HubServer>();
-      for (const server of museServers(yield* readText(settings()), "user", settings()))
+      for (const server of museServers(yield* readConfig(settings()), "user", settings()))
         byName.set(server.name, server);
       for (const directory of yield* directories(project)) {
         const file = join(directory, ".mcp.json");
-        for (const server of museServers(yield* readText(file), "project", file))
+        for (const server of museServers(yield* readConfig(file), "project", file))
           byName.set(server.name, server);
       }
       const skills = yield* readMuseSkills(yield* executable, project);
@@ -94,7 +95,7 @@ export const makeMuseHub = (
         return yield* failure("Muse Code supports stdio and Streamable HTTP MCP servers")(undefined);
       const file =
         scope === "user" ? settings() : join((yield* directories(project))[0] ?? project, ".mcp.json");
-      const text = yield* readText(file);
+      const text = yield* readConfig(file);
       const config = parseJsonc(text);
       if (
         text.trim() !== "" &&
@@ -119,7 +120,7 @@ export const makeMuseHub = (
       const file = server.file;
       if (file === undefined)
         return yield* failure("Muse Code did not report this server's config file")(undefined);
-      const before = yield* readText(file);
+      const before = yield* readConfig(file);
       const config = entries(parseJsonc(before))[server.name];
       if (!isRecord(config)) return yield* failure(`Could not find ${server.name} in ${file}`)(undefined);
       yield* rewriteFile(file, () => edit(before, config)).pipe(

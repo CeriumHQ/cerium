@@ -69,6 +69,16 @@ describe("reconciling drafts with the cloud's", () => {
     expect(reconcileDrafts({}, { a: { at: 3, hash: "" } }, [], undefined).send).toEqual([]);
   });
 
+  it("still sends a deletion whose creation write was attempted but never landed in the cloud", () => {
+    // The write went out before it ambiguously failed: the deletion must follow, or a copy that
+    // did land would live on every other device.
+    expect(reconcileDrafts({}, { a: { at: 3, hash: "" } }, [], undefined, new Set(["a"])).send).toEqual([
+      { key: "a", updatedAt: 3 },
+    ]);
+    // Another draft's attempt doesn't count for it.
+    expect(reconcileDrafts({}, { a: { at: 3, hash: "" } }, [], undefined, new Set(["b"])).send).toEqual([]);
+  });
+
   it("counts drafts written before syncing as older than any edit", () => {
     const local: Drafts = { a: written("from before"), b: written("only here") };
     const cloud: ReadonlyArray<DraftEntry> = [{ key: "a", updatedAt: 2, draft: shared(written("newer")) }];

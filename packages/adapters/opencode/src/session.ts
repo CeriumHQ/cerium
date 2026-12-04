@@ -8,7 +8,7 @@ import {
 } from "@cerium/harness";
 import type { ModelSpeed, ReasoningEffort } from "@cerium/protocol";
 import type { OpenCodeEvent } from "@opencode/client";
-import { Cause, Deferred, Duration, Effect, Exit, Queue, Stream } from "effect";
+import { Cause, Deferred, Duration, Effect, Exit, Queue, Semaphore, Stream } from "effect";
 import { basename, resolve } from "node:path";
 
 import { watchBackgroundJobs } from "./background.ts";
@@ -16,7 +16,7 @@ import { call, openHost, type OpenCodeClient } from "./host.ts";
 import { readCatalog, toModelRef, windowOf, type CatalogRow } from "./models.ts";
 import { grantsFor, replyFor, sessionRules, toMcpServer, toolNamer, type Rule } from "./policy.ts";
 import { CERIUM_METADATA } from "./sessions.ts";
-import { OpenCodeTranslator, type OpenCodeRecord } from "./translate.ts";
+import { OpenCodeTranslator, type OpenCodeRecord, type PermissionAsk } from "./translate.ts";
 
 const failure = (message: string) => (cause: unknown) =>
   new HarnessFailure({ provider: "opencode", message, cause });
@@ -54,6 +54,13 @@ const userServers = (client: OpenCodeClient, directory: string, injected: Readon
 /** A message to send, or a compaction to ask for. */
 type Turn = { readonly text: string; readonly extras?: TurnExtras } | { readonly compact: true };
 
+interface PendingReply {
+  readonly decision: PermissionDecision;
+  readonly done: Deferred.Deferred<void, HarnessFailure>;
+  confirmation?: Extract<OpenCodeEvent, { type: "permission.replied" }>;
+  withdrawn?: boolean;
+}
+
 /**
  * Starts (or resumes) an OpenCode session on a private `opencode serve`. Cerium's MCP servers join
  * the user's configuration for this server only, and the access mode becomes the session's permission
@@ -79,10 +86,17 @@ export const startOpenCodeSession = Effect.fn("OpenCodeAdapter.startSession")(fu
   const { client } = host;
 
   const events = yield* Queue.unbounded<AdapterEvent, HarnessFailure | Cause.Done>();
+  const replies = new Map<string, PendingReply>();
   const translator = new OpenCodeTranslator({
     toolName: toolNamer(injected),
     // Read as each step ends, after the catalog and model below are set.
     window: () => windowOf(model, catalog),
+    deferPermissionWithdrawal: (requestId) => {
+      const pending = replies.get(requestId);
+      if (pending === undefined) return false;
+      pending.withdrawn = true;
+      return true;
+    },
   });
   const emit = (record: OpenCodeRecord) => Queue.offerAllUnsafe(events, translator.translate(record));
 
@@ -101,6 +115,14 @@ export const startOpenCodeSession = Effect.fn("OpenCodeAdapter.startSession")(fu
       const type: string = event.type;
       if (type === "experimental.job.updated" || type.startsWith("shell.")) background?.changed();
       if (sessionId === undefined || sessionOf(event) !== sessionId) return;
+      if (event.type === "permission.replied") {
+        const pending = replies.get(event.data.requestID);
+        if (pending !== undefined) {
+          // The event's "once" can acknowledge a session-wide allow; keep that scope on RPC success.
+          pending.confirmation ??= event;
+          return;
+        }
+      }
       emit({ type: "event", event });
       if (event.type === "session.tool.success" || TURN_ENDS.has(event.type)) background?.changed();
       if (TURN_ENDS.has(event.type) && turnEnded !== undefined) yield* Deferred.succeed(turnEnded, undefined);
@@ -313,28 +335,79 @@ export const startOpenCodeSession = Effect.fn("OpenCodeAdapter.startSession")(fu
       );
     });
 
-  const respondToPermission = (requestId: string, decision: PermissionDecision) =>
-    Effect.gen(function* () {
-      const ask = translator.ask(requestId);
-      if (ask === undefined) return;
-      // Resolved first, so the server's own `permission.replied` finds nothing left to close.
-      Queue.offerAllUnsafe(
-        events,
-        translator.resolved(requestId, { decision: decision.decision, scope: decision.scope }, decision),
-      );
-      if (decision.decision === "allow" && decision.scope === "session") {
+  // Each update replaces all the session's rules. Don't race updates or append a grant again on retry.
+  const ruleUpdates = Semaphore.makeUnsafe(1);
+  const grantedAsks = new WeakSet<PermissionAsk>();
+  const grantForSession = (ask: PermissionAsk) =>
+    ruleUpdates.withPermits(1)(
+      Effect.gen(function* () {
+        if (grantedAsks.has(ask)) return;
         const granted = [...rules, ...grantsFor(ask)];
         yield* call("allow it for the session", (signal) =>
           client.session.update({ sessionID: id, permissions: granted }, { signal }),
-        ).pipe(
-          Effect.tap(() => Effect.sync(() => (rules = granted))),
-          Effect.ignore,
         );
-      }
-      yield* call("answer the permission request", (signal) =>
-        client.permission.reply({ sessionID: id, requestID: requestId, ...replyFor(decision) }, { signal }),
-      ).pipe(Effect.ignore);
-    });
+        rules = granted;
+        grantedAsks.add(ask);
+      }),
+    );
+
+  const respondToPermission = (requestId: string, decision: PermissionDecision) =>
+    Effect.uninterruptibleMask((restore) =>
+      Effect.gen(function* () {
+        const existing = replies.get(requestId);
+        if (existing !== undefined) {
+          if (
+            existing.decision.decision !== decision.decision ||
+            existing.decision.scope !== decision.scope ||
+            existing.decision.message !== decision.message
+          ) {
+            return yield* failure("OpenCode is already sending a different answer to this request")(
+              requestId,
+            );
+          }
+          return yield* restore(Deferred.await(existing.done));
+        }
+        const ask = translator.ask(requestId);
+        if (ask === undefined) return;
+
+        const pending: PendingReply = { decision, done: Deferred.makeUnsafe() };
+        replies.set(requestId, pending);
+        const reply = Effect.gen(function* () {
+          if (decision.decision === "allow" && decision.scope === "session") yield* grantForSession(ask);
+          yield* call("answer the permission request", (signal) =>
+            client.permission.reply(
+              { sessionID: id, requestID: requestId, ...replyFor(decision) },
+              { signal },
+            ),
+          );
+        });
+        yield* restore(reply).pipe(
+          Effect.onExit((exit) =>
+            Effect.sync(() => {
+              replies.delete(requestId);
+              if (Exit.isSuccess(exit)) {
+                Queue.offerAllUnsafe(
+                  events,
+                  translator.resolved(
+                    requestId,
+                    { decision: decision.decision, scope: decision.scope },
+                    decision,
+                  ),
+                );
+              } else if (pending.confirmation !== undefined) {
+                emit({ type: "event", event: pending.confirmation });
+              } else if (pending.withdrawn === true) {
+                Queue.offerAllUnsafe(
+                  events,
+                  translator.resolved(requestId, { decision: "deny", scope: "once" }),
+                );
+              }
+              Deferred.doneUnsafe(pending.done, exit);
+            }),
+          ),
+        );
+      }),
+    );
 
   return {
     events: Stream.fromQueue(events),

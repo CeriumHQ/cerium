@@ -160,11 +160,9 @@ const mcp = async (request: Request, env: Env): Promise<Response> => {
   );
 };
 
-/** `GET /oauth/authorize`: the approval page, or straight back to the assistant with an error. */
+/** `GET /oauth/authorize`: the approval page, which validates the request before signing anyone in. */
 const authorize = async (request: Request, env: Env): Promise<Response> => {
   const url = new URL(request.url);
-  const outcome = readAuthorize(url.searchParams, env.PUBLIC_ORIGIN);
-  if ("redirect" in outcome) return Response.redirect(outcome.redirect, 302);
   // The page reads the request from its own address and asks what it's about.
   const page = await env.ASSETS.fetch(new Request(new URL("/assistant", url), { headers: request.headers }));
   const response = new Response(page.body, page);
@@ -184,9 +182,8 @@ export const assistantApproval = async (
 ): Promise<Response> => {
   const url = new URL(request.url);
   if (action === "client" && request.method === "GET") {
-    const outcome = readAuthorize(url.searchParams, env.PUBLIC_ORIGIN);
+    const outcome = readAuthorize(url.searchParams);
     if ("refused" in outcome) return refuse(400, outcome.refused);
-    if ("redirect" in outcome) return json({ next: outcome.redirect });
     const { client, redirectUri, state } = outcome.ok;
     return json({
       name: client.name,
@@ -204,9 +201,8 @@ export const assistantApproval = async (
     const body: unknown = await request.json().catch(() => undefined);
     const query = (body as { request?: unknown } | undefined)?.request;
     if (typeof query !== "string") return refuse(400, "That approval isn't one the relay understands.");
-    const outcome = readAuthorize(new URLSearchParams(query), env.PUBLIC_ORIGIN);
+    const outcome = readAuthorize(new URLSearchParams(query));
     if ("refused" in outcome) return refuse(400, outcome.refused);
-    if ("redirect" in outcome) return json({ next: outcome.redirect });
     const { client, redirectUri, codeChallenge, state } = outcome.ok;
     const code = await accountStub(env, accountId).approveAssistant(
       accountId,

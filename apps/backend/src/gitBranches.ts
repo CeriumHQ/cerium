@@ -12,7 +12,7 @@ import {
   type SwitchChanges,
   type UnmergedFile,
 } from "@cerium/rpc";
-import { Context, Effect, FileSystem, Layer, Path, Schema, Semaphore, Stream } from "effect";
+import { Context, Effect, FileSystem, Layer, Path, Schema, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { Git } from "./git.ts";
@@ -75,6 +75,8 @@ interface Repository {
   readonly prefix: string;
   /** This worktree's own git folder, where an unfinished operation leaves its files. */
   readonly gitDir: string;
+  /** The folder the worktrees share: refs, objects and config. */
+  readonly commonDir: string;
 }
 
 export class GitBranches extends Context.Service<
@@ -125,20 +127,6 @@ export class GitBranches extends Context.Service<
 
       const refuse = (message: string) => new GitBranchesError({ message });
       const fail = (message: string) => Effect.fail(refuse(message));
-
-      /** One operation at a time changes a repository: git's own lock files would turn the second one away. */
-      const locks = new Map<string, Semaphore.Semaphore>();
-      const lockOf = (root: string) => {
-        const key = path.resolve(root);
-        let lock = locks.get(key);
-        if (lock === undefined) {
-          lock = Semaphore.makeUnsafe(1);
-          locks.set(key, lock);
-        }
-        return lock;
-      };
-      const exclusive = <A, E, R>(root: string, effect: Effect.Effect<A, E, R>) =>
-        lockOf(root).withPermits(1)(effect);
 
       /** Runs git in `cwd` and says what it printed and how it exited. */
       const run = (
@@ -207,10 +195,7 @@ export class GitBranches extends Context.Service<
         // Where git lately said a repository is, as the rest of Source control remembers it, spares
         // a git for every read the panel makes.
         const known = yield* git.repository(base);
-        if (known !== undefined) {
-          const { top, prefix, gitDir } = known;
-          return { base, top, prefix, gitDir } satisfies Repository;
-        }
+        if (known !== undefined) return { base, ...known } satisfies Repository;
         // Outside one git is asked afresh, so a repository made since shows at once and a folder git
         // refuses says why.
         const result = yield* run(base, [
@@ -220,6 +205,8 @@ export class GitBranches extends Context.Service<
           "--show-prefix",
           "--absolute-git-dir",
           "--show-toplevel",
+          "--path-format=absolute",
+          "--git-common-dir",
         ]);
         if (result.code !== 0) {
           if (/dubious ownership/i.test(result.stderr)) {
@@ -227,13 +214,19 @@ export class GitBranches extends Context.Service<
           }
           return undefined;
         }
-        const [inside, prefix = "", gitDir = "", top = ""] = result.stdout
+        const [inside, prefix = "", gitDir = "", top = "", commonDir = ""] = result.stdout
           .split("\n")
           .map((line) => line.replace(/\r$/, ""));
-        if (inside !== "true" || gitDir === "" || top === "") return undefined;
+        if (inside !== "true" || gitDir === "" || top === "" || commonDir === "") return undefined;
         // A repository made since git was last asked is news to the rest of Source control too.
         yield* git.forget(base);
-        return { base, top: path.resolve(top), prefix, gitDir } satisfies Repository;
+        return {
+          base,
+          top: path.resolve(top),
+          prefix,
+          gitDir,
+          commonDir: path.resolve(base, commonDir),
+        } satisfies Repository;
       });
 
       const requireRepository = Effect.fn("GitBranches.requireRepository")(function* (root: string) {
@@ -241,6 +234,12 @@ export class GitBranches extends Context.Service<
         if (repository === undefined) return yield* fail("This folder isn't in a git repository.");
         return repository;
       });
+
+      /** One operation at a time changes the repository worktrees share: git's own lock files would turn the second away. */
+      const exclusive = <A, E, R>(root: string, work: (repository: Repository) => Effect.Effect<A, E, R>) =>
+        requireRepository(root).pipe(
+          Effect.flatMap((repository) => git.withChange(repository, work(repository))),
+        );
 
       const exists = (target: string) => fs.exists(target).pipe(Effect.orElseSucceed(() => false));
 
@@ -435,29 +434,56 @@ export class GitBranches extends Context.Service<
 
       /**
        * Runs `action` (something that changes the branch checked out) with the uncommitted changes
-       * stashed first when asked, and put back if the action fails.
+       * stashed first when asked, and put back if the action fails. A stash whose action succeeds is
+       * left for the user to apply when they're ready.
        */
       const withChanges = Effect.fn("GitBranches.withChanges")(function* (
-        cwd: string,
+        repository: Repository,
+        before: GitBranchState,
         changes: SwitchChanges,
         message: string,
         action: Effect.Effect<Run, GitBranchesError>,
       ) {
-        let stashed = false;
-        if (changes === "stash") {
-          const saved = yield* runOk(
-            cwd,
-            ["stash", "push", "--include-untracked", "--message", message],
-            "Git couldn't stash your changes.",
-          );
-          stashed = !/no local changes to save/i.test(`${saved.stdout}${saved.stderr}`);
-        }
-        const result = yield* action;
-        if (result.code !== 0 && stashed) {
-          // The switch didn't happen: the changes go back where they were.
-          yield* run(cwd, ["stash", "pop"]).pipe(Effect.ignore);
-        }
-        return result;
+        const cwd = repository.base;
+        if (changes !== "stash") return yield* action;
+        const saved = yield* runOk(
+          cwd,
+          ["stash", "push", "--include-untracked", "--message", message],
+          "Git couldn't stash your changes.",
+        );
+        if (/no local changes to save/i.test(saved.stdout + saved.stderr)) return yield* action;
+        const stash = yield* runOk(
+          cwd,
+          ["rev-parse", "--verify", "refs/stash"],
+          "Git couldn't identify the new stash; your changes may still be there.",
+        );
+        const commit = stash.stdout.trim();
+        return yield* action.pipe(
+          Effect.catch((error) =>
+            Effect.gen(function* () {
+              const restored = yield* Effect.result(
+                Effect.gen(function* () {
+                  const current = yield* stateAt(repository);
+                  if (
+                    current.branch !== before.branch ||
+                    current.detached !== before.detached ||
+                    current.commit !== before.commit
+                  ) {
+                    return yield* fail("Git changed the checked-out branch before reporting the error.");
+                  }
+                  const ref = yield* stashRef(cwd, commit);
+                  yield* runOk(cwd, ["stash", "pop", "--index", ref], "Git couldn't put your changes back.");
+                }),
+              );
+              if (restored._tag === "Failure") {
+                return yield* fail(
+                  `${error.message}\nCouldn't restore the saved changes: ${restored.failure.message}\nCheck the stash (${commit}) before trying again.`,
+                );
+              }
+              return yield* error;
+            }),
+          ),
+        );
       });
 
       const switchTo = Effect.fn("GitBranches.switchTo")(function* (
@@ -468,9 +494,8 @@ export class GitBranches extends Context.Service<
         if (!isRefName(branch)) return yield* fail("That isn't a valid branch name.");
         return yield* exclusive(
           root,
-          Effect.gen(function* () {
-            const repository = yield* requireRepository(root);
-            yield* requireIdle(repository);
+          Effect.fnUntraced(function* (repository: Repository) {
+            const before = yield* requireIdle(repository);
             const elsewhere = yield* checkedOutElsewhere(repository.base, branch);
             if (elsewhere !== undefined) {
               return yield* fail(
@@ -492,17 +517,13 @@ export class GitBranches extends Context.Service<
             // `origin/feature` becomes a local `feature` that follows it; a local name is just switched to.
             const args =
               local.code !== 0 && remote.code === 0 ? ["switch", "--track", branch] : ["switch", branch];
-            const result = yield* withChanges(
-              repository.base,
+            yield* withChanges(
+              repository,
+              before,
               changes,
               `Cerium: before switching to ${branch}`,
-              run(repository.base, args),
+              runOk(repository.base, args, `Git couldn't switch to ${branch}.`),
             );
-            if (result.code !== 0) {
-              return yield* fail(
-                explainFailure(`${result.stderr}\n${result.stdout}`, `Git couldn't switch to ${branch}.`),
-              );
-            }
             return {} as GitOutcome;
           }),
         );
@@ -518,8 +539,7 @@ export class GitBranches extends Context.Service<
           return yield* fail("Git doesn't know that branch.");
         return yield* exclusive(
           root,
-          Effect.gen(function* () {
-            const repository = yield* requireRepository(root);
+          Effect.fnUntraced(function* (repository: Repository) {
             const start = options.from === undefined ? [] : [options.from];
             // A branch made from `origin/main` follows nothing: publishing it makes it follow its own.
             if (options.switch === false) {
@@ -530,18 +550,18 @@ export class GitBranches extends Context.Service<
               );
               return {} as GitOutcome;
             }
-            yield* requireIdle(repository);
-            const result = yield* withChanges(
-              repository.base,
+            const before = yield* requireIdle(repository);
+            yield* withChanges(
+              repository,
+              before,
               options.changes ?? "carry",
               `Cerium: before switching to ${name}`,
-              run(repository.base, ["switch", "--create", name, "--no-track", ...start]),
+              runOk(
+                repository.base,
+                ["switch", "--create", name, "--no-track", ...start],
+                `Git couldn't make ${name}.`,
+              ),
             );
-            if (result.code !== 0) {
-              return yield* fail(
-                explainFailure(`${result.stderr}\n${result.stdout}`, `Git couldn't make ${name}.`),
-              );
-            }
             return {} as GitOutcome;
           }),
         );
@@ -555,8 +575,7 @@ export class GitBranches extends Context.Service<
         if (!isRefName(branch) || !isRefName(name)) return yield* fail("That isn't a valid branch name.");
         yield* exclusive(
           root,
-          Effect.gen(function* () {
-            const repository = yield* requireRepository(root);
+          Effect.fnUntraced(function* (repository: Repository) {
             yield* runOk(
               repository.base,
               ["branch", "--move", branch, name],
@@ -574,8 +593,7 @@ export class GitBranches extends Context.Service<
         if (!isRefName(branch)) return yield* fail("That isn't a valid branch name.");
         return yield* exclusive(
           root,
-          Effect.gen(function* () {
-            const repository = yield* requireRepository(root);
+          Effect.fnUntraced(function* (repository: Repository) {
             const result = yield* run(repository.base, ["branch", force ? "-D" : "-d", branch]);
             if (result.code === 0) return { _tag: "Deleted" } as GitDeleteOutcome;
             if (!force && /not fully merged/i.test(result.stderr)) {
@@ -604,8 +622,7 @@ export class GitBranches extends Context.Service<
         }
         yield* exclusive(
           root,
-          Effect.gen(function* () {
-            const repository = yield* requireRepository(root);
+          Effect.fnUntraced(function* (repository: Repository) {
             yield* runOk(
               repository.base,
               upstream === undefined
@@ -647,9 +664,9 @@ export class GitBranches extends Context.Service<
           const after = yield* remoteRefs(repository.base);
           return (before === after ? { unchanged: true } : {}) as GitOutcome;
         });
-        if (!quiet) return yield* exclusive(root, work);
+        if (!quiet) return yield* git.withChange(repository, work);
         // A background fetch steps aside for whatever the user is doing.
-        const done = yield* lockOf(root).withPermitsIfAvailable(1)(work);
+        const done = yield* git.tryWithChange(repository, work);
         return done._tag === "Some" ? done.value : ({ unchanged: true } as GitOutcome);
       });
 
@@ -668,8 +685,7 @@ export class GitBranches extends Context.Service<
       const pull = Effect.fn("GitBranches.pull")(function* (root: string) {
         return yield* exclusive(
           root,
-          Effect.gen(function* () {
-            const repository = yield* requireRepository(root);
+          Effect.fnUntraced(function* (repository: Repository) {
             const current = yield* requireIdle(repository);
             if (current.detached === true) return yield* fail("Switch to a branch before pulling.");
             if (current.upstream === undefined) {
@@ -695,8 +711,7 @@ export class GitBranches extends Context.Service<
         if (remote !== undefined && !isRefName(remote)) return yield* fail("Git doesn't know that remote.");
         return yield* exclusive(
           root,
-          Effect.gen(function* () {
-            const repository = yield* requireRepository(root);
+          Effect.fnUntraced(function* (repository: Repository) {
             const current = yield* stateAt(repository);
             if (current.detached === true) return yield* fail("Switch to a branch before pushing.");
             if (current.operation !== undefined) {
@@ -773,8 +788,7 @@ export class GitBranches extends Context.Service<
       ) {
         return yield* exclusive(
           root,
-          Effect.gen(function* () {
-            const repository = yield* requireRepository(root);
+          Effect.fnUntraced(function* (repository: Repository) {
             yield* requireIdle(repository);
             const message = options.message?.trim();
             const result = yield* runOk(
@@ -801,8 +815,7 @@ export class GitBranches extends Context.Service<
       ) {
         return yield* exclusive(
           root,
-          Effect.gen(function* () {
-            const repository = yield* requireRepository(root);
+          Effect.fnUntraced(function* (repository: Repository) {
             yield* requireIdle(repository);
             const ref = yield* stashRef(repository.base, commit);
             const result = yield* run(repository.base, ["stash", pop ? "pop" : "apply", ref]);
@@ -814,8 +827,7 @@ export class GitBranches extends Context.Service<
       const stashDrop = Effect.fn("GitBranches.stashDrop")(function* (root: string, commit: string) {
         yield* exclusive(
           root,
-          Effect.gen(function* () {
-            const repository = yield* requireRepository(root);
+          Effect.fnUntraced(function* (repository: Repository) {
             const ref = yield* stashRef(repository.base, commit);
             yield* runOk(repository.base, ["stash", "drop", ref], "Git couldn't drop the stash.");
           }),
@@ -829,8 +841,7 @@ export class GitBranches extends Context.Service<
         if (!isRefName(branch)) return yield* fail("Git doesn't know that branch.");
         return yield* exclusive(
           root,
-          Effect.gen(function* () {
-            const repository = yield* requireRepository(root);
+          Effect.fnUntraced(function* (repository: Repository) {
             const current = yield* requireIdle(repository);
             if (current.detached === true) return yield* fail("Switch to a branch before merging.");
             const result = yield* run(repository.base, ["merge", "--no-edit", branch]);
@@ -842,8 +853,7 @@ export class GitBranches extends Context.Service<
       const operation = Effect.fn("GitBranches.operation")(function* (root: string, action: OperationAction) {
         return yield* exclusive(
           root,
-          Effect.gen(function* () {
-            const repository = yield* requireRepository(root);
+          Effect.fnUntraced(function* (repository: Repository) {
             const current = yield* stateAt(repository);
             if (current.operation === undefined) return yield* fail("Nothing is waiting to be continued.");
             const kind = current.operation.kind;
@@ -870,8 +880,7 @@ export class GitBranches extends Context.Service<
         }
         yield* exclusive(
           root,
-          Effect.gen(function* () {
-            const repository = yield* requireRepository(root);
+          Effect.fnUntraced(function* (repository: Repository) {
             // The path is from the repository's top, so git runs there.
             const cwd = repository.top;
             // The path is taken as written, never as pathspec magic.

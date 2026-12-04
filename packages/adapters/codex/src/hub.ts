@@ -39,6 +39,7 @@ type Platform = ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem 
 
 const failure = (message: string) => (cause: unknown) =>
   new HarnessFailure({ provider: "codex", message, cause });
+const readConfig = (file: string) => readText(file).pipe(Effect.mapError(failure(`Could not read ${file}`)));
 
 const projectFile = (project: string) => `${project}/.codex/config.toml`;
 
@@ -230,7 +231,7 @@ export const makeCodexHub = (
           });
         }
         const file = projectFile(project);
-        const before = yield* readText(file);
+        const before = yield* readConfig(file);
         const after = yield* Effect.try({
           try: () => edit(before),
           catch: (cause) =>
@@ -308,7 +309,7 @@ export const makeCodexHub = (
           return written.filePath;
         }
         const file = projectFile(project);
-        const text = yield* readText(file);
+        const text = yield* readConfig(file);
         if (hasTable(text, ["mcp_servers", server.name])) {
           return yield* new HubConflict({ message: `${file} already has a server named ${server.name}.` });
         }

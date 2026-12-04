@@ -1,21 +1,17 @@
-import { Account, CloudThreads, Vault, VaultError, type HandedCode, type LinkHandoff } from "@cerium/account";
+import { Account, CloudThreads, Vault, type HandedCode, type LinkHandoff } from "@cerium/account";
 import { Installation, randomToken, type DeviceDraft } from "@cerium/protocol";
 import { Effect, Layer, Schema } from "effect";
 import { FetchHttpClient } from "effect/http";
 import { Socket } from "effect/socket";
 
 import { BUILD_VERSION } from "../backend/target.ts";
-import { webAccount } from "./accountStorage.ts";
+import { vaultFailure, webAccount, webAccountFailure } from "./accountStorage.ts";
 
 // The web client as a device of the account: its sign-in, its relay
 // connection and the account's threads, running in the page. Both RPC clients use this one layer,
 // which the atom runtimes' shared memo map builds once.
 
 const INSTALLATION_KEY = "cerium:installation";
-
-const blocked = new VaultError({
-  message: "This browser keeps no data for Cerium's site, so it can't stay signed in. Allow site data.",
-});
 
 /** Drops notifications already shown and the endpoint the outgoing account could still address offline. */
 const forgetNotifications = async () => {
@@ -35,16 +31,16 @@ const browserVault = Layer.succeed(
   Vault.of({
     read: Effect.try({
       try: () => {
-        if (!webAccount) throw blocked;
+        if (!webAccount) throw webAccountFailure;
         return webAccount.read();
       },
-      catch: () => blocked,
+      catch: vaultFailure,
     }),
     write: (value) =>
       Effect.tryPromise({
         try: async () => {
           const session = webAccount;
-          if (!session) throw blocked;
+          if (!session) throw webAccountFailure;
           // Serialize vault changes with other tabs, including checking the expected sign-in.
           const save = async () => {
             const stay = session.write(value);
@@ -53,7 +49,9 @@ const browserVault = Layer.succeed(
           };
           return navigator.locks ? await navigator.locks.request("cerium:device", save) : save();
         },
-        catch: () => blocked,
+        catch: vaultFailure,
+        // A successful write that navigates hands off to the next document rather than completing
+        // here. Everything else fails typed.
       }).pipe(Effect.flatMap((stay) => (stay ? Effect.void : Effect.never))),
   }),
 );

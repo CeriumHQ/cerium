@@ -69,25 +69,37 @@ const headerOf = (
   return path === undefined ? undefined : { path, array: match[1] === "[[" };
 };
 
-/** The key a `key = value` line sets, as its dotted parts. */
-const assignmentOf = (line: string): ReadonlyArray<string> | undefined => {
+/** The key a `key = value` line sets, as its dotted parts, and where its value starts. */
+const assignmentOf = (
+  line: string,
+): { readonly path: ReadonlyArray<string>; readonly valueStart: number } | undefined => {
   const match = /^\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[A-Za-z0-9_.\s-])+?)\s*=/.exec(line);
-  return match === null ? undefined : keyPath(match[1] ?? "");
+  if (match === null) return undefined;
+  const path = keyPath(match[1] ?? "");
+  return path === undefined ? undefined : { path, valueStart: match[0].length };
 };
 
 /** How many lines a value starting on `lines[start]` spans, following brackets and multi-line strings. */
-const valueSpan = (lines: ReadonlyArray<string>, start: number): number => {
+const valueSpan = (lines: ReadonlyArray<string>, start: number, valueStart: number): number => {
   let depth = 0;
   let multiline: string | undefined;
   for (let index = start; index < lines.length; index++) {
     const line = lines[index] ?? "";
-    let column = index === start ? line.indexOf("=") + 1 : 0;
+    let column = index === start ? valueStart : 0;
     while (column < line.length) {
       if (multiline !== undefined) {
-        const end = line.indexOf(multiline, column);
-        if (end === -1) break;
-        column = end + 3;
-        multiline = undefined;
+        if (multiline === '"""' && line[column] === "\\") {
+          column += 2;
+          continue;
+        }
+        if (line.startsWith(multiline, column)) {
+          column += 3;
+          const quote = multiline[0];
+          for (let extra = 0; extra < 2 && line[column] === quote; extra++) column++;
+          multiline = undefined;
+          continue;
+        }
+        column++;
         continue;
       }
       const char = line[column];
@@ -111,6 +123,27 @@ const valueSpan = (lines: ReadonlyArray<string>, start: number): number => {
   return lines.length - start;
 };
 
+/** The file's actual headers and assignments; continued value lines are part of their assignment. */
+function* statements(lines: ReadonlyArray<string>, start = 0) {
+  for (let index = start; index < lines.length;) {
+    const each = lines[index] ?? "";
+    const header = headerOf(each);
+    if (header !== undefined) {
+      yield { kind: "header" as const, index, ...header };
+      index++;
+      continue;
+    }
+    const assigned = assignmentOf(each);
+    if (assigned === undefined) {
+      index++;
+      continue;
+    }
+    const span = valueSpan(lines, index, assigned.valueStart);
+    yield { kind: "assignment" as const, index, path: assigned.path, span };
+    index += span;
+  }
+}
+
 const isBlank = (line: string) => /^\s*(#.*)?$/.test(line);
 
 /** Raised when an edit can't be placed without risking the file's meaning. */
@@ -130,17 +163,16 @@ export const setTomlKey = (
   const lines = text === "" ? [] : text.split(/\r?\n/);
   const line = value === undefined ? "" : `${tomlKey(key)} = ${tomlValue(value)}`;
 
+  const syntax = [...statements(lines)];
+
   // The table must not also be defined some other way: inline (`name = { … }`) or by dotted keys.
   let current: ReadonlyArray<string> = [];
-  for (const each of lines) {
-    const header = headerOf(each);
-    if (header !== undefined) {
-      current = header.path;
+  for (const statement of syntax) {
+    if (statement.kind === "header") {
+      current = statement.path;
       continue;
     }
-    const assigned = assignmentOf(each);
-    if (assigned === undefined) continue;
-    const full = [...current, ...assigned];
+    const full = [...current, ...statement.path];
     const prefix = full.slice(0, table.length);
     if (samePath(prefix, table) && !samePath(current.slice(0, table.length), table)) {
       throw new TomlEditError(`[${table.join(".")}] is written in a form Cerium doesn't edit`);
@@ -150,38 +182,35 @@ export const setTomlKey = (
     }
   }
 
-  const start = lines.findIndex((each) => {
-    const header = headerOf(each);
-    return header !== undefined && !header.array && samePath(header.path, table);
-  });
+  const start =
+    syntax.find(
+      (statement) => statement.kind === "header" && !statement.array && samePath(statement.path, table),
+    )?.index ?? -1;
   if (start === -1) {
     if (value === undefined) return text;
     const body = lines.length > 0 && lines.at(-1) === "" ? lines.slice(0, -1) : lines;
     const gap = body.length > 0 && !isBlank(body.at(-1) ?? "") ? [""] : [];
     return [...body, ...gap, `[${table.map(tomlKey).join(".")}]`, line, ""].join(eol);
   }
-  let end = lines.length;
-  for (let index = start + 1; index < lines.length; index++) {
-    if (headerOf(lines[index] ?? "") !== undefined) {
-      end = index;
-      break;
-    }
-  }
+  const end =
+    syntax.find((statement) => statement.kind === "header" && statement.index > start)?.index ?? lines.length;
 
   let lastKey = start;
-  for (let index = start + 1; index < end; index++) {
-    const assigned = assignmentOf(lines[index] ?? "");
-    if (assigned === undefined) continue;
-    const span = valueSpan(lines, index);
-    if (samePath(assigned, [key])) {
+  for (const statement of syntax) {
+    if (statement.kind !== "assignment" || statement.index <= start || statement.index >= end) continue;
+    if (samePath(statement.path, [key])) {
       // Keep a comment that trails the old value's line.
-      const trailing = span === 1 ? (/\s+#.*$/.exec(stripStrings(lines[index] ?? ""))?.[0] ?? "") : "";
+      const trailing =
+        statement.span === 1 ? (/\s+#.*$/.exec(stripStrings(lines[statement.index] ?? ""))?.[0] ?? "") : "";
       const replaced = value === undefined ? [] : [`${line}${trailing}`];
-      const next = [...lines.slice(0, index), ...replaced, ...lines.slice(index + span)];
+      const next = [
+        ...lines.slice(0, statement.index),
+        ...replaced,
+        ...lines.slice(statement.index + statement.span),
+      ];
       return value === undefined ? dropEmptyTable(next, start).join(eol) : next.join(eol);
     }
-    lastKey = index + span - 1;
-    index += span - 1;
+    lastKey = statement.index + statement.span - 1;
   }
   if (value === undefined) return text;
   return [...lines.slice(0, lastKey + 1), line, ...lines.slice(lastKey + 1)].join(eol);
@@ -194,9 +223,9 @@ const stripStrings = (line: string) =>
 /** Removes the table whose header is at `start` when no key is left under it. */
 const dropEmptyTable = (lines: ReadonlyArray<string>, start: number): ReadonlyArray<string> => {
   let end = lines.length;
-  for (let index = start + 1; index < lines.length; index++) {
-    if (headerOf(lines[index] ?? "") !== undefined) {
-      end = index;
+  for (const statement of statements(lines, start + 1)) {
+    if (statement.kind === "header") {
+      end = statement.index;
       break;
     }
   }
@@ -210,10 +239,9 @@ const dropEmptyTable = (lines: ReadonlyArray<string>, start: number): ReadonlyAr
 
 /** Whether the file has a `[table]` at `table`, or any table under it. */
 export const hasTable = (text: string, table: ReadonlyArray<string>) =>
-  text.split(/\r?\n/).some((line) => {
-    const header = headerOf(line);
-    return header !== undefined && samePath(header.path.slice(0, table.length), table);
-  });
+  [...statements(text.split(/\r?\n/))].some(
+    (statement) => statement.kind === "header" && samePath(statement.path.slice(0, table.length), table),
+  );
 
 /** Adds a `[table]` holding `entries` at the end of the file. */
 export const appendTomlTable = (

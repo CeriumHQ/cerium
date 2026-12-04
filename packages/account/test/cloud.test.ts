@@ -1,7 +1,20 @@
 import type { AccountThreads, DeviceId, ThreadId, ThreadOverview } from "@cerium/protocol";
-import { describe, expect, it } from "@effect/vitest";
+import { assert, describe, expect, it } from "@effect/vitest";
+import { Effect, Layer, Stream } from "effect";
 
-import { applyDraftNotice, applyNotice, applyTaskNotice } from "../src/cloud.ts";
+import { Account, AccountError } from "../src/account.ts";
+import { applyDraftNotice, applyNotice, applyTaskNotice, CloudThreads } from "../src/cloud.ts";
+
+const cloudLayer = (readThread: Account["Service"]["readThread"]) =>
+  CloudThreads.layer.pipe(
+    Layer.provide(
+      Layer.succeed(Account, {
+        changes: Stream.never,
+        relayEvents: Effect.never,
+        readThread,
+      } as unknown as Account["Service"]),
+    ),
+  );
 
 const overview = (id: string, title = id): ThreadOverview => ({
   thread: { id: id as ThreadId, title, mode: "work", createdAt: 1, updatedAt: 1 },
@@ -127,4 +140,28 @@ describe("the account's tasks", () => {
     expect(changed).toEqual({ ready: true, tasks: [{ id: "a", updatedAt: 3 }] });
     expect(applyTaskNotice(changed, { _tag: "RelayLost" }).ready).toBe(false);
   });
+});
+
+describe("cloudHistory", () => {
+  it.effect("passes the cloud's own error through", () => {
+    const denied = new AccountError({ status: 403, message: "Denied" });
+    return Effect.gen(function* () {
+      const cloud = yield* CloudThreads;
+      const error = yield* cloud.cloudHistory("desk" as DeviceId, "thread" as ThreadId).pipe(Effect.flip);
+      assert.strictEqual(error, denied);
+      assert.strictEqual(error.status, 403);
+    }).pipe(Effect.provide(cloudLayer(() => Effect.fail(denied))), Effect.scoped);
+  });
+
+  it.effect("describes a history page it can't decode", () =>
+    Effect.gen(function* () {
+      const cloud = yield* CloudThreads;
+      const error = yield* cloud.cloudHistory("desk" as DeviceId, "thread" as ThreadId).pipe(Effect.flip);
+      assert.instanceOf(error, AccountError);
+      assert.strictEqual(error.message, "Cerium's cloud sent a history page Cerium can't read.");
+    }).pipe(
+      Effect.provide(cloudLayer(() => Effect.succeed({ events: "malformed", more: false }))),
+      Effect.scoped,
+    ),
+  );
 });

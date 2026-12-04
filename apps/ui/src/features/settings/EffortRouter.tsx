@@ -2,6 +2,7 @@ import { Button } from "../../components/ui/Button.tsx";
 import { usdPrecise } from "../../lib/format.ts";
 import { defaultSettings } from "@cerium/protocol";
 import { useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
+import { Cause } from "effect";
 import { AsyncResult } from "effect/reactivity";
 import { ArrowUpRight, Route, Users } from "lucide-react";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -23,6 +24,22 @@ import { RowButton } from "./ToolRow.tsx";
 import { useSetting } from "./useSetting.ts";
 
 const childrenLabel = { router: "Auto", lead: "Lead's level" } as const;
+
+/**
+ * What an effort-router status failure should say. A machine too old for the router answers with the
+ * unknown-request defect alone, exactly as the RPC server words it; anything else is an ordinary
+ * failure worth showing as it came.
+ */
+export const effortRouterFailureNote = (cause: Cause.Cause<unknown>): string => {
+  const unsupported =
+    cause.reasons.length === 1 &&
+    cause.reasons.some(
+      (reason) => Cause.isDieReason(reason) && reason.defect === "Unknown request tag: EffortRouterStatus",
+    );
+  if (unsupported) return "Update Cerium on that computer to use the effort router.";
+  const error = Cause.squash(cause);
+  return typeof error === "string" && error !== "" ? error : messageOf(error);
+};
 
 /**
  * The effort router: a decision model, through the user's own OpenRouter key (BYOK), picks the
@@ -68,7 +85,7 @@ export function EffortRouterSection() {
   if (AsyncResult.isFailure(status)) {
     return (
       <EffortRouterWrap>
-        <SettingsNote>Update Cerium on that computer to use the effort router.</SettingsNote>
+        <SettingsNote>{effortRouterFailureNote(status.cause)}</SettingsNote>
       </EffortRouterWrap>
     );
   }

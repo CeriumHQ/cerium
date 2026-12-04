@@ -47,6 +47,8 @@ export interface TranslatorOptions {
   readonly toolName?: (name: string) => string;
   /** The context window of the model the session runs now, when its catalog lists one. */
   readonly window?: () => number | undefined;
+  /** A live reply already in flight owns the decision, even if the turn ends before its RPC returns. */
+  readonly deferPermissionWithdrawal?: (requestId: string) => boolean;
 }
 
 /**
@@ -64,6 +66,7 @@ export class OpenCodeTranslator {
   readonly #tools = new Map<string, ToolCall>();
   /** Permission requests asked and not yet answered, by request id. */
   readonly #asks = new Map<string, PermissionAsk>();
+  readonly #deferPermissionWithdrawal: (requestId: string) => boolean;
   #usage: Usage | undefined;
   readonly #window: () => number | undefined;
   /** The context as the latest step measured it. */
@@ -74,6 +77,7 @@ export class OpenCodeTranslator {
   constructor(options: TranslatorOptions = {}) {
     this.#toolName = options.toolName ?? ((name) => name);
     this.#window = options.window ?? (() => undefined);
+    this.#deferPermissionWithdrawal = options.deferPermissionWithdrawal ?? (() => false);
   }
 
   translate(record: OpenCodeRecord): ReadonlyArray<AdapterEvent> {
@@ -325,9 +329,10 @@ export class OpenCodeTranslator {
     }
     this.#tools.clear();
     for (const requestId of this.#asks.keys()) {
+      if (this.#deferPermissionWithdrawal(requestId)) continue;
+      this.#asks.delete(requestId);
       payloads.push({ _tag: "PermissionResolved", requestId, decision: "deny", scope: "once" });
     }
-    this.#asks.clear();
     const usage = this.#usage;
     this.#usage = undefined;
     if (usage !== undefined) payloads.push(usagePayload(usage));

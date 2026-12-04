@@ -1,5 +1,5 @@
 import type { AgentId, AgentInfo, LimitReached, ModelInfo, ProviderId } from "@cerium/protocol";
-import { Clock, Deferred, Duration, Effect, Option, Queue } from "effect";
+import { Cause, Clock, Deferred, Duration, Effect, Option, Queue } from "effect";
 
 import type { AgentSessions } from "./agentSessions.ts";
 import type { OrchestratorContext } from "./context.ts";
@@ -34,8 +34,10 @@ export const makeLimitPauses = (ctx: OrchestratorContext, sessions: AgentSession
     settings,
     layerScope,
     pauseTimers,
+    runtimes,
     forAgent,
     emit,
+    emitTo,
     cancelPauseTimer,
     threadInfo,
   } = ctx;
@@ -126,6 +128,21 @@ export const makeLimitPauses = (ctx: OrchestratorContext, sessions: AgentSession
       yield* schedulePause(rt.info.id, resumeAt);
     });
 
+  /** The lead waits for its harness's limit to reset, unless it has already paused too often. */
+  const waitAtLimit = (rt: Runtime, hit: LimitReached, pauses: number) =>
+    Effect.gen(function* () {
+      if (pauses >= config.limitPause.maxPauses) {
+        yield* emit(rt, {
+          _tag: "AgentError",
+          kind: "rateLimit",
+          message: `Still at its limit after ${pauses} pauses; send a message to try again.`,
+          retryable: false,
+        });
+        return;
+      }
+      yield* pauseLead(rt, hit, pauses);
+    });
+
   /** The next offered model from a harness that hasn't run out, to carry a lead on. */
   const nextHarness = (info: AgentInfo, tried: ReadonlySet<ProviderId>) =>
     Effect.gen(function* () {
@@ -169,14 +186,47 @@ export const makeLimitPauses = (ctx: OrchestratorContext, sessions: AgentSession
       if (policy === "failover") {
         const target = yield* nextHarness(rt.info, episode.providers);
         if (target !== undefined) {
-          // Handed off from outside this fiber, which handing off ends.
+          // Handed off from outside this fiber, which handing off ends. When that fails before the
+          // handoff replaces the runtime, the lead still waits out the limit it hit.
           yield* Effect.forkIn(
-            handOff(rt.info.id, target, {
-              cause: "limit",
-              notice: failoverNotice(`${rt.info.model} (${rt.info.provider})`),
-            }).pipe(
+            forAgent(rt.info.id)(
+              Effect.gen(function* () {
+                if (runtimes.get(rt.info.id) !== rt || rt.ended) return;
+                yield* handOff(rt.info.id, target, {
+                  cause: "limit",
+                  notice: failoverNotice(`${rt.info.model} (${rt.info.provider})`),
+                }).pipe(
+                  Effect.catchCause((cause) => {
+                    if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;
+                    return Effect.gen(function* () {
+                      yield* Effect.logWarning(
+                        `Couldn't move ${rt.info.id} to ${target.provider} at its limit`,
+                        cause,
+                      );
+                      if (runtimes.get(rt.info.id) === rt && !rt.ended) {
+                        return yield* waitAtLimit(rt, hit, episode.pauses);
+                      }
+                      const issue = Cause.squash(cause);
+                      yield* emitTo(rt.info, runtimes.get(rt.info.id), {
+                        _tag: "AgentError",
+                        kind: "unknown",
+                        retryable: true,
+                        message: `Couldn't move to ${target.provider} after reaching the limit: ${
+                          issue instanceof Error ? issue.message : String(issue)
+                        }`,
+                      });
+                    });
+                  }),
+                );
+              }),
+            ).pipe(
               Effect.catchCause((cause) =>
-                Effect.logWarning(`Couldn't move ${rt.info.id} to ${target.provider} at its limit`, cause),
+                Cause.hasInterruptsOnly(cause)
+                  ? Effect.interrupt
+                  : Effect.logWarning(
+                      `Couldn't move ${rt.info.id} to ${target.provider} at its limit`,
+                      cause,
+                    ),
               ),
             ),
             layerScope,
@@ -184,16 +234,7 @@ export const makeLimitPauses = (ctx: OrchestratorContext, sessions: AgentSession
           return;
         }
       }
-      if (episode.pauses >= config.limitPause.maxPauses) {
-        yield* emit(rt, {
-          _tag: "AgentError",
-          kind: "rateLimit",
-          message: `Still at its limit after ${episode.pauses} pauses; send a message to try again.`,
-          retryable: false,
-        });
-        return;
-      }
-      yield* pauseLead(rt, hit, episode.pauses);
+      yield* waitAtLimit(rt, hit, episode.pauses);
     }).pipe(Effect.catchCause((cause) => Effect.logWarning(`Couldn't handle ${rt.info.id}'s limit`, cause)));
 
   /**

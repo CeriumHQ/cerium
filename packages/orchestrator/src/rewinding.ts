@@ -311,19 +311,17 @@ export const makeRewinding = (ctx: OrchestratorContext, sessions: AgentSessions)
     yield* Effect.forEach(liveChildren(thread.id), stopRuntime, { discard: true });
     const message = yield* rewind(agentId, messageId, events);
     const plan = yield* filePlan(thread, since, snapshot);
-    if (snapshot === undefined || plan === undefined || !("restored" in plan) || plan.restored.length === 0) {
-      return message;
-    }
+    const failed = (message: string) =>
+      new OrchestratorError({
+        reason: "unavailable",
+        message: `The conversation went back, but the files couldn't: ${message}`,
+      });
+    if (plan !== undefined && "unavailable" in plan) return yield* failed(plan.unavailable);
+    if (snapshot === undefined || plan === undefined || plan.restored.length === 0) return message;
     const paths = plan.restored.map((file) => file.path);
-    yield* checkpoints.restore(threadDirectory(thread), snapshot, paths).pipe(
-      Effect.mapError(
-        (error) =>
-          new OrchestratorError({
-            reason: "unavailable",
-            message: `The conversation went back, but the files couldn't: ${error.message}`,
-          }),
-      ),
-    );
+    yield* checkpoints
+      .restore(threadDirectory(thread), snapshot, paths)
+      .pipe(Effect.mapError((error) => failed(error.message)));
     const payload: EventPayload = { _tag: "FilesRestored", messageId, paths };
     const rt = runtimes.get(agentId);
     if (rt === undefined) {

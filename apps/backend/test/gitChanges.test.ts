@@ -1,5 +1,6 @@
 import { NodeServices } from "@effect/platform-node";
 import { assert, describe, expect, it } from "@effect/vitest";
+import { vi } from "vite-plus/test";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
@@ -8,6 +9,29 @@ import type { PickedHunk } from "@cerium/rpc";
 import { Git } from "../src/git.ts";
 import { GitChanges, leadingFields, linePatch, parseStatusV2, rawHunks } from "../src/gitChanges.ts";
 import { madeOnce, sameFolder } from "./repositories.ts";
+
+const emptyFolderRace = vi.hoisted(() => ({ target: "", mode: "file" as "file" | "denied" }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  const nodePath = await import("node:path");
+  return {
+    ...actual,
+    rmdir: async (
+      target: Parameters<typeof actual.rmdir>[0],
+      options?: Parameters<typeof actual.rmdir>[1],
+    ) => {
+      const requested = String(target).replace(/^\/private(?=\/var\/)/, "");
+      if (requested === emptyFolderRace.target) {
+        if (emptyFolderRace.mode === "file") {
+          await actual.writeFile(nodePath.join(String(target), "ignored.log"), "written just in time\n");
+        } else {
+          throw Object.assign(new Error("denied"), { code: "EACCES" });
+        }
+      }
+      return actual.rmdir(target, options);
+    },
+  };
+});
 
 describe("git status", () => {
   it("splits each file into what's staged, what isn't and what's conflicted", () => {
@@ -273,6 +297,37 @@ describe("GitChanges", () => {
       yield* changes.discard(root, ["src/new/deep/only.ts"]);
       assert.isFalse(yield* fs.exists(path.join(root, "src/new")));
       assert.isTrue(yield* fs.exists(path.join(root, "src")));
+    }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+  );
+
+  it.effect("leaves an empty folder that gains an ignored file as it is removed", () =>
+    Effect.gen(function* () {
+      const changes = yield* GitChanges;
+      const { root, write, fs, path } = yield* repository;
+      yield* write("src/new/deep/only.ts", "only\n");
+      emptyFolderRace.target = path.join(root, "src/new");
+      emptyFolderRace.mode = "file";
+      try {
+        yield* changes.discard(root, ["src/new/deep/only.ts"]);
+      } finally {
+        emptyFolderRace.target = "";
+      }
+      assert.isTrue(yield* fs.exists(path.join(root, "src/new/ignored.log")));
+      assert.isFalse(yield* fs.exists(path.join(root, "src/new/deep")));
+    }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+  );
+
+  it.effect("says when removing an empty folder is refused", () =>
+    Effect.gen(function* () {
+      const changes = yield* GitChanges;
+      const { root, write, path } = yield* repository;
+      yield* write("src/new/deep/only.ts", "only\n");
+      emptyFolderRace.target = path.join(root, "src/new");
+      emptyFolderRace.mode = "denied";
+      const error = yield* changes
+        .discard(root, ["src/new/deep/only.ts"])
+        .pipe(Effect.flip, Effect.ensuring(Effect.sync(() => (emptyFolderRace.target = ""))));
+      assert.strictEqual(error.message, "Couldn't remove the empty folder src/new.");
     }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 

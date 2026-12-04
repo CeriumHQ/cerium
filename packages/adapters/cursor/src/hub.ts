@@ -27,6 +27,7 @@ type Platform = FileSystem.FileSystem | Path.Path;
 
 const failure = (message: string) => (cause: unknown) =>
   new HarnessFailure({ provider: "cursor", message, cause });
+const readConfig = (file: string) => readText(file).pipe(Effect.mapError(failure(`Could not read ${file}`)));
 
 const projectRoot = Effect.fn("CursorHub.projectRoot")(function* (project: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -78,14 +79,14 @@ export const makeCursorHub = (
   const read = (project: string) =>
     Effect.gen(function* () {
       const root = yield* projectRoot(project);
-      const disabled = new Set(disabledNames(yield* readText(disabledConfig(root, data))));
+      const disabled = new Set(disabledNames(yield* readConfig(disabledConfig(root, data))));
       const files = [
         [join(userFolder, "mcp.json"), "user"],
         [join(root, ".cursor", "mcp.json"), "project"],
       ] as const;
       const byName = new Map<string, HubServer>();
       for (const [file, scope] of files) {
-        for (const server of cursorServers(yield* readText(file), scope, file))
+        for (const server of cursorServers(yield* readConfig(file), scope, file))
           byName.set(server.name, { ...server, enabled: !disabled.has(server.name) });
       }
       return { servers: [...byName.values()], skills: yield* readCursorSkills(project, home) };
@@ -95,7 +96,7 @@ export const makeCursorHub = (
     Effect.gen(function* () {
       const folder = yield* folderFor(project, scope);
       const file = join(folder, "mcp.json");
-      const text = yield* readText(file);
+      const text = yield* readConfig(file);
       const parsed = parseJsonc(text);
       if (text.trim() !== "" && !isRecord(parsed)) {
         return yield* new HarnessFailure({
@@ -119,7 +120,7 @@ export const makeCursorHub = (
     setServer: (project, server, enabled) =>
       Effect.gen(function* () {
         const file = disabledConfig(yield* projectRoot(project), data);
-        const before = yield* readText(file);
+        const before = yield* readConfig(file);
         const names = disabledNames(before);
         if (names === undefined)
           return yield* failure(`Invalid disabled server configuration in ${file}`)(undefined);

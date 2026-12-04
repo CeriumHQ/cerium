@@ -42,6 +42,7 @@ const STATUS_WAIT_MS = 12_000;
 
 const failure = (message: string) => (cause: unknown) =>
   new HarnessFailure({ provider: "opencode", message, cause });
+const readConfig = (file: string) => readText(file).pipe(Effect.mapError(failure(`Could not read ${file}`)));
 
 /** A config document as `config.get` reports it. */
 export interface ConfigDocument {
@@ -306,7 +307,7 @@ export const makeOpenCodeHub = (
       const wider = policiesOf(
         documents.filter((document) => document.path !== undefined && !inside(document.path, project)),
       );
-      const text = yield* readText(file);
+      const text = yield* readConfig(file);
       const parsed = parseJsonc(text);
       if (text.trim() !== "" && !isRecord(parsed)) {
         return yield* new HarnessFailure({
@@ -335,7 +336,7 @@ export const makeOpenCodeHub = (
         return yield* new HubConflict({ message: `OpenCode already has a server named ${server.name}.` });
       }
       const file = scope === "project" ? projectFile(documents, project) : userFile(documents);
-      const text = yield* readText(file);
+      const text = yield* readConfig(file);
       if (text.trim() !== "" && !isRecord(parseJsonc(text))) {
         return yield* new HarnessFailure({
           provider: "opencode",

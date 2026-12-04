@@ -131,6 +131,8 @@ Every desktop build and CLI archive is compiled in public GitHub Actions with a 
 gh attestation verify <downloaded-file> -R CeriumHQ/cerium
 ```
 
+Discord Rich Presence is available when `CERIUM_DISCORD_CLIENT_ID` holds the public Discord application's ID. A `cerium` Rich Presence asset on that application supplies the logo. Without the variable, the Discord option stays hidden.
+
 ### Run 24/7 on a server & control from your phone
 
 Turn any workstation, Mac mini, or VPS into an always-on agent host (`systemd` on Linux, `launchd` on macOS, scheduled task on Windows):

@@ -5,6 +5,7 @@ import { Cause, Clock, Deferred, Duration, Effect, Exit, Option, Queue, Scope } 
 import type { OrchestratorContext } from "./context.ts";
 import { noAdapter, notAllowed, notFound, OrchestratorError, unavailable } from "./errors.ts";
 import { pendingHandoff } from "./handoff.ts";
+import { decodeHeldNotice, heldItemId, runNoticeGeneration, supersededRunNotice } from "./heldNotices.ts";
 import { PROMPT_VERSION, systemPrompt, type Neighbour } from "./prompts.ts";
 import { answerNotice } from "./questions.ts";
 import { liveEvents, replayNotice, startsAnew } from "./rewind.ts";
@@ -395,16 +396,23 @@ export const makeAgentSessions = (ctx: OrchestratorContext, turns: Turns, worksp
         undelivered.set(payload.message.id, payload.message);
       }
       if (payload._tag === "MessageWithdrawn") undelivered.delete(payload.messageId);
-      if (payload._tag === "NoticeHeld")
-        heldMessages.set(payload.id, { _tag: "SystemNotice", id: payload.id, text: payload.text });
+      if (payload._tag === "NoticeHeld") {
+        const superseded = supersededRunNotice(payload.id);
+        if (superseded !== undefined) {
+          for (const key of [...heldMessages.keys()]) {
+            if (runNoticeGeneration(key) === superseded) heldMessages.delete(key);
+          }
+        }
+        heldMessages.set(payload.id, decodeHeldNotice(payload.id, payload.text));
+      }
       if (payload._tag === "MessageHeld" && payload.message.id !== undefined) {
         heldMessages.set(payload.message.id, payload.message);
       }
       if (payload._tag === "TurnInput") {
         for (const item of payload.items) {
           if (item._tag === "FromUser" && item.id) undelivered.delete(item.id);
-          if ((item._tag === "FromAgent" || item._tag === "SystemNotice") && item.id)
-            heldMessages.delete(item.id);
+          const heldId = heldItemId(item);
+          if (heldId !== undefined) heldMessages.delete(heldId);
         }
       }
       // Every message queued before a rewind went with the turns it replaced.

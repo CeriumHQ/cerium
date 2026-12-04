@@ -455,6 +455,12 @@
   animation: turn 8s linear infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .facet {
+    animation: none;
+  }
+}
+
 @property --turn {
   syntax: "<angle>";
   inherits: false;

@@ -19,7 +19,7 @@ import { QuestionCard } from "../questions/QuestionCard.tsx";
 import { PermissionCard } from "../transcript/Blocks.tsx";
 import { effortLabel } from "../composer/models.ts";
 import { ApprovalActions, ApprovalText, approvalShell, RequestHeadline } from "./ApprovalParts.tsx";
-import { allowsSession, explainRequest } from "./explain.ts";
+import { allowsSession } from "./explain.ts";
 import {
   accessLabel,
   requestQueue,
@@ -319,12 +319,9 @@ export function ApprovalTray({
     if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const chord = chordOf(event);
     if (chord === undefined) return;
-    // Only where the card offers it: never to start an agent, nor for what can't be undone.
-    if (
-      chord[1] === "session" &&
-      (front.kind === "spawn" || !allowsSession(explainRequest(front.request).risk))
-    )
-      return;
+    // Only where the card offers it: never to start an agent, nor for what can't be undone, nor for
+    // a shell command — those stay once-only however innocent they read.
+    if (chord[1] === "session" && (front.kind === "spawn" || !allowsSession(front.request))) return;
     // Only a request in view is answered: settings or another pane may cover the tray.
     const card = tray.current?.querySelector("[data-approval-front]");
     if (card === undefined || card === null || card.closest("[inert]") !== null) return;

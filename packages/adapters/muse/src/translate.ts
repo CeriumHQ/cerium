@@ -315,8 +315,7 @@ export class MuseTranslator {
       case "compaction":
         return finishing ? this.#compaction(item) : [];
       default:
-        // Subagent, reminder, hook and other items have no canonical event yet; `raw` in the store still
-        // has them.
+        // Unsupported items emit no canonical event, so these notifications have no raw-event carrier.
         return [];
     }
   }

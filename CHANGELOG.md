@@ -29,6 +29,9 @@ All notable changes to Cerium are recorded here. The format follows
 
 ### Fixed
 
+- Permission prompts stay open when OpenCode cannot send an answer, and background Muse completions no longer run with the user's MCP servers.
+- Task sync catches up after reconnecting, and signing out or saving desktop preferences reports what couldn't be saved.
+- Fixed transcript find and artifact jumps, mobile Back, and reduced-motion behavior in the app and website.
 - A lead on Auto or Full Access starts the agents it delegates to without asking you to approve each model, so a thread left running on its own no longer stalls waiting for you. Leads on other access levels still ask for models outside their team.
 - Agents that finished their work read as **Done** in the transcript and the Agents panel again, instead of **Stopped**.
 - The Agents panel's message preview no longer shows a table's raw pipes and rules.

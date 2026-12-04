@@ -171,7 +171,7 @@ export const makeThreadCreation = (
     );
     rememberThreadLocation(thread);
     // A thread that continues another keeps its title.
-    if (adopted === undefined) untitled.set(threadId, input.title);
+    if (adopted === undefined) untitled.set(threadId, { title: input.title });
     if (adopted !== undefined) {
       threadWorktrees.set(threadId, adopted);
       yield* startRuntime(lead, directory, { prepare: ensureWorktree(threadId, adopted, directory) });

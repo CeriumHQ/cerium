@@ -655,6 +655,60 @@ describe("attached backend lifecycle", () => {
     }
   });
 
+  it("surfaces unexpected syncHost exceptions immediately, rejects waiters, and recovers", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cerium-attach-sync-error-"));
+    const server = await startMockRpcServer("token");
+    let lock: ReturnType<typeof acquireDaemonLock> | undefined;
+    try {
+      writeFileSync(join(dir, "daemon.lock"), "not a sqlite database");
+      const connection = {
+        url: "ws://127.0.0.1:1/rpc",
+        token: "token",
+        pid: 1,
+        rpcVersion: RPC_VERSION,
+        version: "1.0.0",
+        channel: "stable" as const,
+        dataDirectory: dir,
+      };
+      const seen: Array<BackendFailure | undefined> = [];
+      const attached = createAttachedBackend({
+        initial: { kind: "ready", connection, serviceInstalled: true },
+        service: makeService(dir, true),
+        getEnv: () => process.env,
+        connectedPollMs: 20,
+        waitingPollMs: 10,
+        onFailure: (next) => seen.push(next),
+      });
+      try {
+        await expect(attached.connection()).rejects.toThrow(/couldn't synchronize with Cerium Host/i);
+        expect(attached.failure()?.kind).toBe("hostUnreachable");
+        expect(attached.failure()?.message).toContain("file is not a database");
+
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, 45));
+        expect(seen.filter((item) => item !== undefined)).toHaveLength(1);
+
+        rmSync(join(dir, "daemon.lock"), { force: true });
+        lock = acquireDaemonLock(dir, { name: "Workstation", version: "1.0.0" });
+        lock.publishConnection({
+          url: server.url,
+          token: "token",
+          rpcVersion: RPC_VERSION,
+          channel: "stable",
+        });
+        attached.restart();
+        expect(await attached.connection()).toEqual({ url: server.url, token: "token" });
+        expect(attached.failure()).toBeUndefined();
+        expect(seen.at(-1)).toBeUndefined();
+      } finally {
+        await attached.stop();
+      }
+    } finally {
+      lock?.release();
+      await server.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("rejects connection() promptly when settled in hostUnreachable without spamming failure events", async () => {
     const dir = mkdtempSync(join(tmpdir(), "cerium-attach-unreachable-"));
     const server = await startMockRpcServer("expected-token");

@@ -49,7 +49,6 @@ const main = async () => {
   if (asked.status === 400)
     return showOutcome("This app can't connect", asked.body.message ?? "Connect Cerium again from the app.");
   if (!asked.ok || !config.ok || typeof config.body.publishableKey !== "string") return unavailable();
-  if (typeof asked.body.next === "string") return location.replace(asked.body.next);
   const assistant = asked.body;
 
   const clerk = await loadClerk(config.body.publishableKey);

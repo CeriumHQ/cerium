@@ -1,15 +1,59 @@
-import { describe, expect, it } from "@effect/vitest";
+import { assert, describe, expect, it } from "@effect/vitest";
+import { Effect, FileSystem, Path, PlatformError } from "effect";
 
 import {
   editJsonc,
   editJsoncPruned,
   fromMcpJson,
   portable,
+  rewriteFile,
   secretsOf,
   skillFrontMatter,
   toMcpJson,
   unfilled,
 } from "../src/hub.ts";
+
+const platformError = (tag: "NotFound" | "PermissionDenied", method: string, file: string) =>
+  PlatformError.systemError({ _tag: tag, module: "FileSystem", method, pathOrDescriptor: file });
+
+const memoryFiles = (readFileString?: FileSystem.FileSystem["readFileString"]) => {
+  const files = new Map<string, string>();
+  const mutations: Array<string> = [];
+  const fs = FileSystem.makeNoop({
+    readFileString:
+      readFileString ??
+      ((file) =>
+        files.has(file)
+          ? Effect.succeed(files.get(file)!)
+          : Effect.fail(platformError("NotFound", "readFileString", file))),
+    makeDirectory: (directory) =>
+      Effect.sync(() => {
+        mutations.push(`makeDirectory:${directory}`);
+      }),
+    makeTempFileScoped: (options) =>
+      Effect.acquireRelease(
+        Effect.sync(() => {
+          const scratch = `${options?.directory ?? ""}/${options?.prefix ?? ""}scratch${options?.suffix ?? ""}`;
+          mutations.push(`makeTempFileScoped:${scratch}`);
+          files.set(scratch, "");
+          return scratch;
+        }),
+        (scratch) => Effect.sync(() => void files.delete(scratch)),
+      ),
+    writeFileString: (file, text) =>
+      Effect.sync(() => {
+        mutations.push(`writeFileString:${file}`);
+        files.set(file, text);
+      }),
+    rename: (from, to) =>
+      Effect.sync(() => {
+        mutations.push(`rename:${from}:${to}`);
+        files.set(to, files.get(from)!);
+        files.delete(from);
+      }),
+  });
+  return { files, fs, mutations };
+};
 
 describe("secretsOf", () => {
   it("treats a harness's redacted names as set secrets", () => {
@@ -98,5 +142,34 @@ describe("skillFrontMatter", () => {
     expect(skillFrontMatter("---\n- list\n---\n")).toEqual({});
     expect(skillFrontMatter("---\nname: 42\ndescription: false\n---\n")).toEqual({});
     expect(skillFrontMatter("---\nname: a\nname: b\n---\n")).toEqual({});
+  });
+});
+
+describe("rewriteFile", () => {
+  it.effect("writes a config that was missing, cleaning its scratch file up", () => {
+    const memory = memoryFiles();
+    return Effect.gen(function* () {
+      yield* rewriteFile("/config.json", (before) => {
+        assert.strictEqual(before, "");
+        return '{"a":1}\n';
+      });
+      assert.deepEqual([...memory.files.keys()], ["/config.json"]);
+      assert.strictEqual(memory.files.get("/config.json"), '{"a":1}\n');
+    }).pipe(Effect.provideService(FileSystem.FileSystem, memory.fs), Effect.provide(Path.layer));
+  });
+
+  it.effect("does not edit or write when the file cannot be read", () => {
+    const failure = platformError("PermissionDenied", "readFileString", "/config.json");
+    const memory = memoryFiles(() => Effect.fail(failure));
+    let edited = false;
+    return Effect.gen(function* () {
+      const error = yield* rewriteFile("/config.json", () => {
+        edited = true;
+        return "after";
+      }).pipe(Effect.flip);
+      assert.strictEqual(error, failure);
+      assert.strictEqual(edited, false);
+      assert.deepEqual(memory.mutations, []);
+    }).pipe(Effect.provideService(FileSystem.FileSystem, memory.fs), Effect.provide(Path.layer));
   });
 });

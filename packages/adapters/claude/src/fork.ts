@@ -2,19 +2,24 @@ import type { SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import { HarnessFailure, type ForkRequest, type TurnRef } from "@cerium/harness";
 import { Effect } from "effect";
 
+import { contentOf } from "./transcript.ts";
+
 /** What Claude Code writes as a user message when a turn is interrupted; no turn of Cerium's. */
 const INTERRUPTED = /^\[Request interrupted by user/;
 
 /** Whether a transcript message is a turn's prompt: the user's text or images, not a tool's result. */
 export const isPrompt = (message: SessionMessage): boolean => {
   if (message.type !== "user" || message.parent_tool_use_id !== null) return false;
-  const content = (message.message as { readonly content?: unknown } | null)?.content;
+  const content = contentOf(message.message);
   if (typeof content === "string") return !INTERRUPTED.test(content);
-  if (!Array.isArray(content)) return false;
-  const blocks = content as ReadonlyArray<{ readonly type?: unknown; readonly text?: unknown }>;
-  if (blocks.some((block) => block.type === "tool_result")) return false;
-  const text = blocks.find((block) => block.type === "text")?.text;
-  return typeof text === "string" ? !INTERRUPTED.test(text) : blocks.some((block) => block.type === "image");
+  if (content === undefined) return false;
+  if (content.some((block) => block["type"] === "tool_result")) return false;
+  const text = content.find((block) => block["type"] === "text" && typeof block["text"] === "string")?.[
+    "text"
+  ];
+  return typeof text === "string"
+    ? !INTERRUPTED.test(text)
+    : content.some((block) => block["type"] === "image");
 };
 
 /**

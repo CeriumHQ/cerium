@@ -132,6 +132,18 @@ describe("Orchestrator worktrees", () => {
       );
       const events = yield* orchestrator.threadEvents(thread.id);
       assert.isTrue(events.some((event) => event.payload._tag === "WorkspaceMoved"));
+
+      yield* orchestrator.stopAgent(lead.id);
+      yield* orchestrator.sendUserMessage(lead.id, "carry on");
+      while (!fake.sessions.some((session) => session.sent.length > 0)) yield* Effect.sleep("5 millis");
+      const first = fake.sessions.flatMap((session) => session.sent)[0] ?? "";
+      assert.include(first, "The thread now works in `/worktrees/proj/review/app`");
+      assert.include(first, "Copied from the project into this worktree");
+      while (!fake.sessions.some((session) => session.sent.length > 0)) yield* Effect.sleep("5 millis");
+      yield* orchestrator.sendUserMessage(lead.id, "next");
+      while (!fake.sessions.some((session) => session.sent.length > 1)) yield* Effect.sleep("5 millis");
+      const second = fake.sessions.flatMap((session) => session.sent)[1] ?? "";
+      assert.notInclude(second, "The thread now works in `/worktrees/proj/review/app`");
     }).pipe(Effect.provide(testLayer([fake.adapter], { worktrees: worktrees.layer })), Effect.scoped);
   });
   it.live("starts a thread's agents in a worktree of its own and tells them its branch", () => {

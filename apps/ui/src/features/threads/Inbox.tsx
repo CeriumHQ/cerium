@@ -378,14 +378,25 @@ export function Inbox({
     onOpenWindow,
   });
   // A swipe's action leaves a pill to undo it, one at a time: a newer swipe takes its place.
+  // Numbered, so an older swipe finishing late can't replace a newer one's pill, while a newer
+  // swipe that fails leaves the pill a successful earlier one earned.
   const [swipeUndo, setSwipeUndo] = useState<{ readonly message: string; readonly undo: () => void }>();
-  const [onSwipe] = useState(() => (commit: SwipeCommit) => {
-    void commit.act().then(
-      (done) => {
-        if (done) setSwipeUndo({ message: commit.message, undo: commit.undo });
-      },
-      () => undefined,
-    );
+  const swipeSeq = useRef(0);
+  const shownSeq = useRef(0);
+  const [onSwipe] = useState(() => (commit: SwipeCommit): Promise<boolean> => {
+    const seq = (swipeSeq.current += 1);
+    return Promise.resolve()
+      .then(commit.act)
+      .then(
+        (done) => {
+          if (done && seq >= shownSeq.current) {
+            shownSeq.current = seq;
+            setSwipeUndo({ message: commit.message, undo: commit.undo });
+          }
+          return done;
+        },
+        () => false,
+      );
   });
   useEffect(() => {
     if (swipeUndo === undefined) return;
@@ -998,8 +1009,29 @@ function useNowPast(times: ReadonlyArray<number | undefined>): number {
 }
 
 /**
+ * Archives threads, answering the ones the archive confirmed. One that answers false or rejects
+ * counts as still there: only what really went is offered to undo.
+ */
+export const archiveConfirmed = async (
+  gone: ReadonlyArray<ThreadSummary>,
+  onArchive: (threadId: string) => Promise<boolean>,
+): Promise<Array<ThreadSummary>> => {
+  const results = await Promise.all(
+    gone.map(async (thread) => {
+      try {
+        return (await onArchive(thread.id)) ? thread : undefined;
+      } catch {
+        return undefined;
+      }
+    }),
+  );
+  return results.filter((thread) => thread !== undefined);
+};
+
+/**
  * Keeps the inbox to its configured cap: as a new thread arrives, the oldest quiet ones beyond it are
- * archived, and a note offers to bring them back. The same note follows a single row archive.
+ * archived, and a note offers to bring back what the archive confirmed. The same note follows a
+ * single row archive.
  */
 function useArchiveNote(
   inbox: ReadonlyArray<ThreadSummary>,
@@ -1008,7 +1040,15 @@ function useArchiveNote(
   { selectedId, onArchive }: Pick<InboxProps, "selectedId" | "onArchive">,
 ) {
   const [note, setNote] = useState<UndoNote>();
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const offerUndo = (archived: ReadonlyArray<Pick<ThreadSummary, "id" | "title">>) => {
+    if (!mounted.current) return;
     setNote({
       label:
         archived.length === 1
@@ -1024,6 +1064,8 @@ function useArchiveNote(
   };
   /** Threads already looked at, so only a new one sets the cap working, and only once. */
   const seen = useRef(new Set<string>());
+  /** Threads an automatic archive already went out for: re-renders can't send it for them again. */
+  const autoAttempted = useRef(new Set<string>());
   const settle = useEffectEvent(() => {
     const at = Date.now();
     const fresh = inbox.some(
@@ -1032,14 +1074,20 @@ function useArchiveNote(
     );
     for (const thread of inbox) seen.current.add(thread.id);
     if (!fresh) return;
-    const gone = overflow(inbox, (thread) => thread.id === selectedId || keep(thread), at, cap);
+    const gone = overflow(
+      inbox,
+      (thread) => thread.id === selectedId || autoAttempted.current.has(thread.id) || keep(thread),
+      at,
+      cap,
+    );
     if (gone.length === 0) return;
-    for (const thread of gone) void onArchive(thread.id);
-    // The note shows once this effect is done, rather than rendering again inside it.
-    queueMicrotask(() => offerUndo(gone));
+    // Claimed before the request, so neither Strict Mode nor fresh arrivals archive one twice.
+    for (const thread of gone) autoAttempted.current.add(thread.id);
+    void archiveConfirmed(gone, onArchive).then((confirmed) => {
+      if (confirmed.length > 0 && mounted.current) offerUndo(confirmed);
+    });
   });
-  const ids = inbox.map((thread) => thread.id).join(" ");
-  useEffect(() => settle(), [ids]);
+  useEffect(() => settle(), [inbox, cap, selectedId]);
   useEffect(() => {
     if (note === undefined) return;
     const timer = setTimeout(() => setNote(undefined), NOTE_FOR);
@@ -1054,7 +1102,7 @@ type RowProps = Omit<
 > & {
   readonly onArchive: (threadId: string, undoTitle?: string) => Promise<boolean>;
   /** Runs an action a swipe committed, and offers to undo it once it worked. */
-  readonly onSwipe: (commit: SwipeCommit) => void;
+  readonly onSwipe: (commit: SwipeCommit) => Promise<boolean>;
   /** The folder the lists are scoped to, if any. */
   readonly scope: string | undefined;
   readonly onScope: (folder: string) => void;
@@ -1105,6 +1153,23 @@ function useSteadyActions(actions: RowActions): RowActions {
   const onContinue = actions.onContinue === undefined ? undefined : steady.onContinue;
   const onOpenWindow = actions.onOpenWindow === undefined ? undefined : steady.onOpenWindow;
   return { ...steady, onLater, onContinue, onOpenWindow };
+}
+
+/**
+ * A row's reveal that resets the row itself when it comes back. `Reveal` holds onto the leaving
+ * children while they go, so a row returning before its leaving ends would otherwise revive with
+ * whatever action state it slid away in — a committed swipe or a running quick action stuck
+ * mid-flight. Keying the content by how often it arrived makes each return a fresh row, while
+ * rows that simply stay are never remounted.
+ */
+function InboxEntryReveal({
+  present,
+  children,
+  ...reveal
+}: Omit<ComponentProps<typeof Reveal>, "children"> & { present: boolean; children: ReactNode }) {
+  const [arrival, setArrival] = useState({ present, serial: 0 });
+  if (present !== arrival.present) setArrival({ present, serial: arrival.serial + (present ? 1 : 0) });
+  return <Reveal {...reveal}>{present ? <Fragment key={arrival.serial}>{children}</Fragment> : null}</Reveal>;
 }
 
 /** A list's threads, each multi-agent run's in one card. */
@@ -1257,8 +1322,8 @@ function ThreadPanel({
               </li>
             ) : null}
             <li ref={glide(key)} data-inbox-entry={key}>
-              <Reveal appear={arrived(key)} onGone={() => release(key)}>
-                {!present ? null : entry.kind === "thread" ? (
+              <InboxEntryReveal present={present} appear={arrived(key)} onGone={() => release(key)}>
+                {entry.kind === "thread" ? (
                   <InboxRow
                     thread={entry.thread}
                     box={box}
@@ -1284,7 +1349,7 @@ function ThreadPanel({
                     {...rowProps}
                   />
                 )}
-              </Reveal>
+              </InboxEntryReveal>
             </li>
           </Fragment>
         );
@@ -1341,14 +1406,17 @@ function InboxRun({
   const { folder, project } = run;
   const here = threads.every((thread) => thread.elsewhere === undefined);
   const archivable = threads.every(canArchive);
-  const each = (act: (threadId: string) => unknown) => () => {
-    for (const thread of threads) void act(thread.id);
-  };
+  const each = (act: (threadId: string) => Promise<boolean>) => () =>
+    Promise.all(
+      threads.map((thread) =>
+        Promise.resolve()
+          .then(() => act(thread.id))
+          .catch(() => false),
+      ),
+    ).then((done) => done.every(Boolean));
   const putOff =
     onLater && box === "inbox" && here && archivable
-      ? (until: number) => {
-          for (const thread of threads) void onLater(thread.id, until);
-        }
+      ? (until: number) => each((threadId) => onLater(threadId, until))()
       : undefined;
   const back =
     box === "later" && onLater && here
@@ -1381,7 +1449,12 @@ function InboxRun({
             Mark as read
           </MenuItem>
         ) : (
-          <MenuItem icon={Mail} onClick={each(onMarkUnread)}>
+          <MenuItem
+            icon={Mail}
+            onClick={() => {
+              for (const thread of threads) onMarkUnread(thread.id);
+            }}
+          >
             Mark as unread
           </MenuItem>
         )
@@ -1534,7 +1607,7 @@ function InboxRowCard({
   const here = thread.elsewhere === undefined;
   const putOff =
     onLater && box === "inbox" && here && canArchive(thread)
-      ? (until: number) => void onLater(thread.id, until)
+      ? (until: number) => onLater(thread.id, until)
       : undefined;
   const back =
     box === "later" && onLater && here

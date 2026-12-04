@@ -24,6 +24,14 @@ describe("pathReference", () => {
     expect(pathReference("apps\\ui\\")).toEqual({ path: "apps\\ui", folder: true });
   });
 
+  it("rejects the bare prose `and/` but keeps rooted or nested ones", () => {
+    expect(pathReference("and/")).toBeUndefined();
+    expect(pathReference("and\\")).toBeUndefined();
+    expect(pathReference("docs/")).toEqual({ path: "docs", folder: true });
+    expect(pathReference("src/and/")).toEqual({ path: "src/and", folder: true });
+    expect(pathReference("./and/")).toEqual({ path: "./and", folder: true });
+  });
+
   it("keeps a line number apart from the path", () => {
     expect(pathReference("apps/ui/src/App.tsx:42")).toEqual({
       path: "apps/ui/src/App.tsx",

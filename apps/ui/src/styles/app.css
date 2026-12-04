@@ -14,6 +14,20 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
+/* The reduced-motion sweep below sizes every animation and transition off these two, which
+   scoped rules can widen to keep a designed fade that the sweep would otherwise crush. */
+@property --reduced-animation-duration {
+  syntax: "<time>";
+  inherits: false;
+  initial-value: 0s;
+}
+
+@property --reduced-transition-duration {
+  syntax: "<time>";
+  inherits: false;
+  initial-value: 0s;
+}
+
 /* The backdrop and controls fade around the moving image. */
 @property --image-viewer-opacity {
   syntax: "<number>";
@@ -488,11 +502,11 @@ html:active-view-transition-type(launch)::view-transition-new(root) {
    * A message box whose sent text is held over it until the transcript takes it: the text seems to
    * stay in the box, so neither the placeholder nor the caret shows beneath it.
    */
-  [data-launching] > :not([contenteditable]) {
+  .prompt-editor[data-launching] > :not([contenteditable]) {
     visibility: hidden;
   }
 
-  [data-launching] > [contenteditable] {
+  .prompt-editor[data-launching] > [contenteditable] {
     caret-color: transparent;
   }
 
@@ -803,8 +817,8 @@ html:active-view-transition-type(launch)::view-transition-new(root) {
   :not(.animate-spin, [class*="motion-reduce:"]),
   :not(.animate-spin, [class*="motion-reduce:"])::before,
   :not(.animate-spin, [class*="motion-reduce:"])::after {
-    transition-duration: 0s !important;
-    animation-duration: 0s !important;
+    transition-duration: var(--reduced-transition-duration, 0s) !important;
+    animation-duration: var(--reduced-animation-duration, 0s) !important;
     animation-iteration-count: 1 !important;
   }
 
@@ -816,7 +830,7 @@ html:active-view-transition-type(launch)::view-transition-new(root) {
   }
 
   /* Resize handles keep their hover-intent delay. */
-  :not(.delay-150),
+  :not(.resize-grip),
   ::before,
   ::after {
     transition-delay: 0s !important;
@@ -921,6 +935,12 @@ html:active-view-transition-type(launch)::view-transition-new(root) {
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .phone-sheet-popup,
+    .phone-sheet-scrim {
+      transition-property: opacity;
+      --reduced-transition-duration: 150ms;
+    }
+
     .phone-sheet-popup[data-starting-style],
     .phone-sheet-popup[data-ending-style] {
       translate: none;

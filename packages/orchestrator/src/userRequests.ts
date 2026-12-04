@@ -10,7 +10,7 @@ import type {
 import { Deferred, Effect, Option } from "effect";
 
 import type { OrchestratorContext } from "./context.ts";
-import { notAllowed, notFound, OrchestratorError } from "./errors.ts";
+import { notAllowed, notFound, OrchestratorError, unavailable } from "./errors.ts";
 import { permissionNotice } from "./prompts.ts";
 import { answerNotice, answerProblem, questionProblem, tidyResponse } from "./questions.ts";
 import { isAdvisor, sessionOf, type OpenQuestion, type Runtime } from "./runtime.ts";
@@ -87,7 +87,9 @@ export const makeUserRequests = (ctx: OrchestratorContext) => {
     Effect.gen(function* () {
       const own = ownRequests.get(requestId);
       if (own === undefined) {
-        return yield* (yield* sessionOf(rt)).respondToPermission(requestId, decision);
+        return yield* (yield* sessionOf(rt))
+          .respondToPermission(requestId, decision)
+          .pipe(Effect.mapError(unavailable));
       }
       ownRequests.delete(requestId);
       closeLeadRequest(own.agentId, requestId);
@@ -110,7 +112,9 @@ export const makeUserRequests = (ctx: OrchestratorContext) => {
     Effect.forEach(
       [...ownRequests].filter(([, own]) => own.agentId === rt.info.id),
       ([requestId]) =>
-        answerRequest(rt, requestId, { decision: "deny", scope: "once", message }).pipe(Effect.ignore),
+        answerRequest(rt, requestId, { decision: "deny", scope: "once", message }).pipe(
+          Effect.catch((error) => Effect.logWarning(error.message)),
+        ),
       { discard: true },
     );
 
@@ -145,25 +149,26 @@ export const makeUserRequests = (ctx: OrchestratorContext) => {
       });
     });
 
+  /** Denies what a child waits on its lead to answer, once that lead can no longer answer. */
+  const releaseChildRequests = (child: Runtime, message: string) =>
+    Effect.forEach(
+      [...(leadRequests.get(child.info.id) ?? [])],
+      (requestId) =>
+        Effect.gen(function* () {
+          yield* answerRequest(child, requestId, { decision: "deny", scope: "once", message }).pipe(
+            Effect.catch((error) => Effect.logWarning(error.message)),
+          );
+          closeLeadRequest(child.info.id, requestId);
+        }),
+      { discard: true },
+    );
+
   /** Denies what a lead's children wait on it to answer, once the lead can no longer answer. */
   const releaseLeadRequests = (leadId: AgentId) =>
     Effect.forEach(
       childrenOf(leadId),
-      (child) => {
-        const waiting = [...(leadRequests.get(child.info.id) ?? [])];
-        for (const requestId of waiting) leadRequestTools.delete(requestId);
-        leadRequests.delete(child.info.id);
-        return Effect.forEach(
-          waiting,
-          (requestId) =>
-            answerRequest(child, requestId, {
-              decision: "deny",
-              scope: "once",
-              message: "Your lead stopped before it answered this request, so it was denied.",
-            }).pipe(Effect.ignore),
-          { discard: true },
-        );
-      },
+      (child) =>
+        releaseChildRequests(child, "Your lead stopped before it answered this request, so it was denied."),
       { discard: true },
     );
 
@@ -241,15 +246,16 @@ export const makeUserRequests = (ctx: OrchestratorContext) => {
       return yield* notAllowed(`Agent ${childId} is not your child.`);
     }
     const toolName = leadRequestTools.get(requestId);
-    if (!closeLeadRequest(childId, requestId)) {
+    if (leadRequests.get(childId)?.has(requestId) !== true) {
       return yield* notFound(
         `Agent ${childId} isn't waiting on request ${requestId}: it was answered, or the agent's turn ended.`,
       );
     }
+    yield* answerRequest(child, requestId, decision);
+    closeLeadRequest(childId, requestId);
     if (decision.decision === "allow" && decision.scope === "session" && toolName !== undefined) {
       allowedTools.set(childId, (allowedTools.get(childId) ?? new Set()).add(toolName));
     }
-    yield* answerRequest(child, requestId, decision);
   });
 
   /** Asks before one of Cerium's own tools acts; see the service's `requestApproval`. */
@@ -331,6 +337,7 @@ export const makeUserRequests = (ctx: OrchestratorContext) => {
     closeLeadRequest,
     answerRequest,
     releaseOwnRequests,
+    releaseChildRequests,
     releaseLeadRequests,
     respondToPermission,
     answerQuestion,

@@ -10,7 +10,7 @@ import {
   Pin,
   type LucideIcon,
 } from "lucide-react";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import {
   ContextMenuArea,
@@ -42,7 +42,8 @@ export interface CardAction {
   readonly label: string;
   /** A letter that runs it while the card has focus. */
   readonly key?: string;
-  readonly run: () => void;
+  /** Resolves whether the card's thread really went to the other list; the card comes back if not. */
+  readonly run: () => Promise<boolean>;
 }
 
 /**
@@ -50,8 +51,8 @@ export interface CardAction {
  * reveals Later and More. Every one of them is in the card's menu too.
  */
 export interface CardSwipe {
-  readonly primary?: { readonly kind: "done" | "inbox"; readonly run: () => void };
-  readonly later?: () => void;
+  readonly primary?: { readonly kind: "done" | "inbox"; readonly run: () => Promise<boolean> };
+  readonly later?: () => Promise<boolean>;
 }
 
 export interface InboxCardProps {
@@ -66,7 +67,7 @@ export interface InboxCardProps {
   readonly onRename: RenameThread;
   /** The menu's items; none when the thread has no actions here. */
   readonly menu?: (controls: RowControls) => ReactNode;
-  readonly onLater?: (until: number) => void;
+  readonly onLater?: (until: number) => Promise<boolean>;
   readonly onDelete?: (threadId: string) => void;
   /** Touch swipes on the card; none leaves it to the menu alone. */
   readonly swipe?: CardSwipe;
@@ -148,11 +149,31 @@ export function InboxCard({
         {menu({ rename: start, remove: () => setDeleting(true) })}
       </>
     );
-  // The card fades out as an action takes it to another list, and back if the action fails.
-  const run = (action: Pick<CardAction, "run">) => {
+  // The card fades out as an action takes it to another list. It comes back only if the action
+  // says it didn't go (or can't say); a successful one keeps it hidden until the list removes it.
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const running = useRef(false);
+  const run = async (action: Pick<CardAction, "run">) => {
+    if (running.current) return;
+    running.current = true;
     setLeaving(true);
-    action.run();
-    setTimeout(() => setLeaving(false), 1500);
+    let done = false;
+    try {
+      done = await action.run();
+    } catch {
+      done = false;
+    }
+    if (!mounted.current) return;
+    if (!done) {
+      running.current = false;
+      setLeaving(false);
+    }
   };
   const primary = swipe?.primary;
   const later = swipe?.later;
@@ -160,8 +181,8 @@ export function InboxCard({
     primary === undefined
       ? undefined
       : primary.kind === "done"
-        ? { label: "Done", icon: Check, tone: "success", leaves: true, run: () => run(primary) }
-        : { label: "Inbox", icon: Inbox, tone: "accent", leaves: true, run: () => run(primary) };
+        ? { label: "Done", icon: Check, tone: "success", leaves: true, run: primary.run }
+        : { label: "Inbox", icon: Inbox, tone: "accent", leaves: true, run: primary.run };
   const trailingSwipe: Array<SwipeAction> = [];
   if (later)
     trailingSwipe.push({
@@ -169,7 +190,7 @@ export function InboxCard({
       icon: Clock,
       tone: "accent",
       leaves: true,
-      run: () => run({ run: later }),
+      run: later,
       // A tap offers Later's choices; a full swipe takes the default.
       ...(onLater ? { tap: () => setLaterSheet(true) } : {}),
     });
@@ -293,7 +314,7 @@ export function InboxCard({
         const action = actions.find((candidate) => candidate.key === event.key.toLowerCase());
         if (action === undefined) return;
         event.preventDefault();
-        run(action);
+        void run(action);
       }}
       data-thread={thread.id}
       aria-current={selected ? "page" : undefined}
@@ -327,7 +348,7 @@ export function InboxCard({
         <LaterSheet
           open={laterSheet}
           onOpenChange={setLaterSheet}
-          onPick={(until) => run({ run: () => onLater(until) })}
+          onPick={(until) => void run({ run: () => onLater(until) })}
           onCustom={() => setCustomLater(true)}
         />
       ) : null}
@@ -379,7 +400,7 @@ export function InboxCard({
               >
                 <Button
                   aria-label={`${action.label}: “${title}”`}
-                  onClick={() => run(action)}
+                  onClick={() => void run(action)}
                   className="grid size-5.5 place-items-center rounded-md text-fg-tertiary transition-colors hover:bg-surface-active hover:text-fg-primary pointer-coarse:hidden"
                 >
                   <action.icon size={13} strokeWidth={1.75} />

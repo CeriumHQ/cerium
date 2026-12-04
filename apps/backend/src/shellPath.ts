@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { userInfo } from "node:os";
+import { basename } from "node:path";
 
 // The environment the packaged app's backend, and every harness and terminal it starts, runs with.
 // Started from a desktop launcher, a Linux app gets the session's environment, which lacks what the
@@ -58,11 +59,12 @@ export const loginShellPath = (env: NodeJS.ProcessEnv): Promise<string | undefin
       shell = "/bin/sh";
     }
   }
+  const pathExpression = basename(shell) === "fish" ? "(string join : -- $PATH)" : '"$PATH"';
   return new Promise((resolve) => {
     execFile(
       shell,
-      // The quotes end the variable's name before the mark, in POSIX shells and fish alike.
-      ["-ilc", `printf '%s' ${MARK}"$PATH"${MARK}`],
+      // The Fish join preserves spaces in its list entries while ensuring colon separators.
+      ["-ilc", `printf '%s' ${MARK}${pathExpression}${MARK}`],
       { env, encoding: "utf8", timeout: SHELL_TIMEOUT_MS, killSignal: "SIGKILL" },
       (_error, stdout) => resolve(pathBetweenMarks(stdout ?? "")),
     ).stdin?.end();

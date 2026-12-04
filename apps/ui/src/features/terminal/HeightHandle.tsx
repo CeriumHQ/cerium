@@ -79,7 +79,7 @@ export function HeightHandle({
       onKeyDown={onKeyDown}
       className="group absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize touch-none outline-none"
     >
-      <span className="absolute inset-x-6 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-fg-tertiary opacity-0 transition-opacity delay-150 duration-150 group-hover:opacity-60 group-focus-visible:opacity-80 group-data-dragging:opacity-80 group-data-dragging:delay-0" />
+      <span className="absolute inset-x-6 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-fg-tertiary opacity-0 resize-grip transition-opacity delay-150 duration-150 group-hover:opacity-60 group-focus-visible:opacity-80 group-data-dragging:opacity-80 group-data-dragging:delay-0" />
     </div>
   );
 }

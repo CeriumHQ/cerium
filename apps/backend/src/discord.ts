@@ -3,15 +3,26 @@ import { harnessName, type EventPayload, type ProviderId, type ThreadOverview } 
 import { type Duration, Effect, Layer, Queue, Stream } from "effect";
 import { basename } from "node:path";
 
-import { connectDiscord, discordPipes, type DiscordActivity, type DiscordConnection } from "./discordIpc.ts";
+import {
+  connectDiscord,
+  DiscordUnavailable,
+  discordPipes,
+  type DiscordActivity,
+  type DiscordConnection,
+} from "./discordIpc.ts";
 
 // Discord Rich Presence, when the user turns it on: their profile shows "Playing Cerium", how many
 // agents are working and in which harnesses, and, if they ask for it, the folder they work in.
 // Thread titles and messages never go to Discord. Discord not running is no error: Cerium looks for
 // it again every little while, so starting Discord later picks the activity up.
 
-/** Cerium's Discord application, whose name and art the profile shows. */
-export const DISCORD_CLIENT_ID = "0000000000000000000";
+/** The configured Discord application's id, when it is one Discord accepts. */
+export const configuredDiscordClientId = (
+  value = process.env["CERIUM_DISCORD_CLIENT_ID"],
+): string | undefined => {
+  const id = value?.trim();
+  return id !== undefined && /^[1-9]\d{16,19}$/.test(id) ? id : undefined;
+};
 
 /** The application's Rich Presence art the activity shows beside it. */
 const LOGO_ASSET = "cerium";
@@ -100,9 +111,10 @@ export const discordPresence = (
 ) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
+      const clientId = options.clientId ?? configuredDiscordClientId();
+      if (clientId === undefined) return;
       const settings = yield* UserSettings;
       const orchestrator = yield* Orchestrator;
-      const clientId = options.clientId ?? DISCORD_CLIENT_ID;
       const pipes = options.pipes ?? discordPipes();
       const updateGap = options.updateGap ?? UPDATE_GAP;
       const kick = yield* Queue.sliding<void>(1);
@@ -154,8 +166,17 @@ export const discordPresence = (
         shown = json;
         return true;
       }).pipe(
-        // Discord isn't running, or went away: nothing to show it on until a later sweep finds it.
-        Effect.catch(() => disconnect.pipe(Effect.as(false))),
+        // Discord being away is quiet; a protocol failure is worth a warning before retrying later.
+        Effect.catch((error) =>
+          disconnect.pipe(
+            Effect.andThen(
+              error.cause instanceof DiscordUnavailable
+                ? Effect.void
+                : Effect.logWarning("Couldn't update Discord Rich Presence", error.cause),
+            ),
+            Effect.as(false),
+          ),
+        ),
       );
 
       yield* Effect.addFinalizer(() => disconnect);

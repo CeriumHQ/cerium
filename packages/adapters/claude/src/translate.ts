@@ -1,9 +1,15 @@
-import type { SDKMessage, SDKRateLimitInfo, SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
+import type {
+  SDKMessage,
+  SDKRateLimitInfo,
+  SDKResultMessage,
+  SessionMessage,
+} from "@anthropic-ai/claude-agent-sdk";
 import type { AdapterEvent } from "@cerium/harness";
 import type { BackgroundTask, ContextCompacted, EventPayload } from "@cerium/protocol";
 
 import { LOGIN_COMMAND } from "./manifest.ts";
 import { ClaudeTodos } from "./todos.ts";
+import { contentOf, record } from "./transcript.ts";
 
 /** Built-in tools whose successful result means a file in the workspace changed. */
 const FILE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
@@ -71,6 +77,24 @@ export class ClaudeTranslator {
 
   translate(message: SDKMessage): ReadonlyArray<AdapterEvent> {
     return this.#payloads(message).map((payload) => ({ payload, raw: message }));
+  }
+
+  /**
+   * Serialized history has API content but lacks the live SDK's assistant errors and structured tool
+   * results, so no FileChanged is fabricated; the output the transcript kept is still conveyed.
+   */
+  translateHistory(message: SessionMessage): ReadonlyArray<AdapterEvent> {
+    if (message.parent_tool_use_id !== null || message.type === "system") return [];
+    const content = contentOf(message.message);
+    if (content === undefined || typeof content === "string") return [];
+    const id = record(message.message)?.["id"];
+    const payloads =
+      message.type === "assistant"
+        ? typeof id === "string" && id !== ""
+          ? this.#assistantBlocks(id, content)
+          : []
+        : this.#toolResults(content, undefined);
+    return payloads.map((payload) => ({ payload, raw: message }));
   }
 
   /**
@@ -153,7 +177,9 @@ export class ClaudeTranslator {
       case "assistant":
         return message.parent_tool_use_id === null ? this.#assistant(message) : [];
       case "user":
-        return message.parent_tool_use_id === null ? this.#toolResults(message) : [];
+        return message.parent_tool_use_id === null
+          ? this.#toolResults(message.message.content, message.tool_use_result)
+          : [];
       case "result":
         return this.#result(message);
       case "rate_limit_event":
@@ -240,29 +266,40 @@ export class ClaudeTranslator {
       ];
     }
 
-    const apiMessageId = message.message.id;
-    return message.message.content.flatMap((block): ReadonlyArray<EventPayload> => {
-      switch (block.type) {
-        case "text":
-          return [
-            { _tag: "MessageCompleted", messageId: this.#blockId(apiMessageId, "text"), text: block.text },
-          ];
+    return this.#assistantBlocks(message.message.id, message.message.content);
+  }
+
+  #assistantBlocks(apiMessageId: string, blocks: ReadonlyArray<unknown>): ReadonlyArray<EventPayload> {
+    return blocks.flatMap((value): ReadonlyArray<EventPayload> => {
+      const block = record(value);
+      switch (block?.["type"]) {
+        case "text": {
+          const text = block["text"];
+          return typeof text === "string"
+            ? [{ _tag: "MessageCompleted", messageId: this.#blockId(apiMessageId, "text"), text }]
+            : [];
+        }
         case "thinking": {
+          const thinking = block["thinking"];
+          if (typeof thinking !== "string") return [];
           const messageId = this.#blockId(apiMessageId, "thinking");
-          return block.thinking === ""
-            ? []
-            : [{ _tag: "ReasoningCompleted", messageId, text: block.thinking }];
+          return thinking === "" ? [] : [{ _tag: "ReasoningCompleted", messageId, text: thinking }];
         }
         case "tool_use":
         case "server_tool_use":
-        case "mcp_tool_use":
-          if (block.type === "tool_use" && this.#todos.call(block.id, block.name, block.input)) return [];
-          this.#toolNames.set(block.id, block.name);
-          if (block.type === "tool_use" && COMMAND_TOOLS.has(block.name)) {
-            const command = (block.input as { readonly command?: unknown } | null)?.command;
-            if (typeof command === "string" && command !== "") this.#commands.set(block.id, command);
+        case "mcp_tool_use": {
+          const id = block["id"];
+          const name = block["name"];
+          if (typeof id !== "string" || id === "" || typeof name !== "string" || name === "") return [];
+          const input = block["input"];
+          if (block["type"] === "tool_use" && this.#todos.call(id, name, input)) return [];
+          this.#toolNames.set(id, name);
+          if (block["type"] === "tool_use" && COMMAND_TOOLS.has(name)) {
+            const command = record(input)?.["command"];
+            if (typeof command === "string" && command !== "") this.#commands.set(id, command);
           }
-          return [{ _tag: "ToolCallStarted", callId: block.id, toolName: block.name, input: block.input }];
+          return [{ _tag: "ToolCallStarted", callId: id, toolName: name, input }];
+        }
         default:
           return [];
       }
@@ -281,30 +318,31 @@ export class ClaudeTranslator {
     return `${apiMessageId}:${type === "text" ? "t" : "r"}${completed}`;
   }
 
-  #toolResults(message: Extract<SDKMessage, { type: "user" }>): ReadonlyArray<EventPayload> {
-    const content = message.message.content;
+  #toolResults(content: string | ReadonlyArray<unknown>, structured: unknown): ReadonlyArray<EventPayload> {
     if (typeof content === "string") return [];
 
-    return content.flatMap((block): ReadonlyArray<EventPayload> => {
-      if (block.type !== "tool_result") return [];
-      const todos = this.#todos.result(block.tool_use_id, block, message.tool_use_result);
+    return content.flatMap((value): ReadonlyArray<EventPayload> => {
+      const block = record(value);
+      if (block?.["type"] !== "tool_result") return [];
+      const callId = block["tool_use_id"];
+      if (typeof callId !== "string" || callId === "") return [];
+      const output = block["content"];
+      const isError = block["is_error"] === true;
+      const todos = this.#todos.result(callId, { content: output, is_error: isError }, structured);
       if (todos !== undefined) return todos;
-      const isError = block.is_error === true;
       const completed: EventPayload = {
         _tag: "ToolCallCompleted",
-        callId: block.tool_use_id,
-        output: block.content,
+        callId,
+        output,
         isError,
       };
-      const toolName = this.#toolNames.get(block.tool_use_id);
-      this.#toolNames.delete(block.tool_use_id);
+      const toolName = this.#toolNames.get(callId);
+      this.#toolNames.delete(callId);
       // A command that went on in the background keeps its line for the task's row.
-      if (![...this.#taskFacts.values()].some((facts) => facts.callId === block.tool_use_id))
-        this.#commands.delete(block.tool_use_id);
+      if (![...this.#taskFacts.values()].some((facts) => facts.callId === callId))
+        this.#commands.delete(callId);
       const changed =
-        !isError && toolName !== undefined && FILE_TOOLS.has(toolName)
-          ? fileChange(message.tool_use_result)
-          : undefined;
+        !isError && toolName !== undefined && FILE_TOOLS.has(toolName) ? fileChange(structured) : undefined;
       return changed === undefined ? [completed] : [completed, changed];
     });
   }

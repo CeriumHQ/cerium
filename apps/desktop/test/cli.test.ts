@@ -1,7 +1,24 @@
 import { describe, expect, it } from "@effect/vitest";
+import {
+  existsSync,
+  linkSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { vi } from "vite-plus/test";
 
-import { isShim, macShimFolder, pathHas, shellQuote, shimFor } from "../src/cli.ts";
+import { isShim, macShimFolder, pathHas, refreshCli, removeCli, shellQuote, shimFor } from "../src/cli.ts";
+
+vi.mock("../src/linuxInstall.ts", () => ({
+  linuxInstall: () => ({ kind: "appimage", program: "/opt/Cerium.AppImage" }),
+}));
 
 describe("shimFor", () => {
   it("starts the program detached from a Windows terminal, with the arguments it was given", () => {
@@ -95,4 +112,96 @@ describe("macShimFolder", () => {
   it("falls back to ~/.local/bin when no folder on PATH will do", async () => {
     expect(await macShimFolder("/usr/local/bin:/usr/bin:/bin", home, brew, probe({}, []))).toBe(local);
   });
+});
+
+describe("shim ownership when refreshing and removing", () => {
+  const fixture = (platform: "linux" | "darwin", text: string) => {
+    const root = mkdtempSync(join(tmpdir(), "cerium-cli-"));
+    const folder = join(root, "bin");
+    mkdirSync(folder, { recursive: true });
+    const file = join(folder, "cerium");
+    writeFileSync(file, text);
+    return { root, folder, file };
+  };
+
+  it.each(["linux", "darwin"] as const)("refresh leaves a foreign %s cerium untouched", async (platform) => {
+    const foreign = "#!/bin/sh\necho foreign\n";
+    const { root, folder, file } = fixture(platform, foreign);
+    try {
+      await refreshCli(platform, [folder]);
+      expect(readFileSync(file, "utf8")).toBe(foreign);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["linux", "darwin"] as const)("remove leaves a foreign %s cerium untouched", async (platform) => {
+    const foreign = "#!/bin/sh\necho foreign\n";
+    const { root, folder, file } = fixture(platform, foreign);
+    try {
+      await removeCli(platform, [folder]);
+      expect(readFileSync(file, "utf8")).toBe(foreign);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.each(["linux", "darwin"] as const)(
+    "refresh and remove still own up Cerium's %s shim",
+    async (platform) => {
+      const program = platform === "linux" ? "/opt/Cerium.AppImage" : process.execPath;
+      const { root, folder, file } = fixture(platform, shimFor(platform, "/old/Cerium"));
+      try {
+        await refreshCli(platform, [folder]);
+        expect(readFileSync(file, "utf8")).toBe(shimFor(platform, program));
+        await removeCli(platform, [folder]);
+        expect(existsSync(file)).toBe(false);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+  it.each(["linux", "darwin"] as const)(
+    "neither refreshes nor removes a foreign %s symlink whose target looks like a shim",
+    async (platform) => {
+      const root = mkdtempSync(join(tmpdir(), "cerium-cli-"));
+      const folder = join(root, "bin");
+      mkdirSync(folder, { recursive: true });
+      const target = join(root, "target");
+      const file = join(folder, "cerium");
+      const text = shimFor(platform, "/old/Cerium");
+      writeFileSync(target, text);
+      symlinkSync(target, file);
+      try {
+        await refreshCli(platform, [folder]);
+        await removeCli(platform, [folder]);
+        expect(lstatSync(file).isSymbolicLink()).toBe(true);
+        expect(readFileSync(target, "utf8")).toBe(text);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.each(["linux", "darwin"] as const)(
+    "refresh replaces a hard-linked %s shim path without rewriting the linked file",
+    async (platform) => {
+      const root = mkdtempSync(join(tmpdir(), "cerium-cli-"));
+      const folder = join(root, "bin");
+      mkdirSync(folder, { recursive: true });
+      const target = join(root, "target");
+      const file = join(folder, "cerium");
+      const stale = shimFor(platform, "/old/Cerium");
+      writeFileSync(target, stale);
+      linkSync(target, file);
+      const program = platform === "linux" ? "/opt/Cerium.AppImage" : process.execPath;
+      try {
+        await refreshCli(platform, [folder]);
+        expect(readFileSync(file, "utf8")).toBe(shimFor(platform, program));
+        expect(readFileSync(target, "utf8")).toBe(stale);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
 });

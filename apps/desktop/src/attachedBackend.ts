@@ -138,6 +138,17 @@ const hostUnreachableFailure = (serviceInstalled: boolean, dataDirectory: string
   host: { serviceInstalled, canFallback: true },
 });
 
+const hostSyncFailure = (serviceInstalled: boolean, detail: string): BackendFailure => ({
+  kind: "hostUnreachable",
+  message: `Cerium couldn't synchronize with Cerium Host: ${detail}`,
+  log: "",
+  at: Date.now(),
+  host: { serviceInstalled, canFallback: true },
+});
+
+const errorDetail = (error: unknown): string =>
+  error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+
 const initialDirectory = (
   initial: Exclude<HostDiscoveryResult, { readonly kind: "absent" }>,
   service: HostServiceInfo,
@@ -384,8 +395,12 @@ export const createAttachedBackend = (options: AttachedBackendOptions) => {
         lastIncompatible = undefined;
         if (failure !== undefined) setFailure(undefined);
         resolveWaiters({ url: record.url, token: record.token });
-      } catch {
-        // Retry on the next poll if the host directory is mid-transition.
+      } catch (error) {
+        // ENOENT and SQLITE_BUSY transitions are already benign results inside the runtime readers;
+        // anything thrown here is unexpected rather than a reason to keep retrying quietly.
+        const next = hostSyncFailure(serviceInstalled, errorDetail(error));
+        if (failure?.message !== next.message) setFailure(next);
+        else rejectWaiters(next.message);
       }
     })().finally(() => {
       syncing = undefined;
@@ -412,7 +427,14 @@ export const createAttachedBackend = (options: AttachedBackendOptions) => {
 
   const connectionOf = (): Promise<AttachedConnection> => {
     if (stopping) return Promise.reject(new Error("Cerium is closing."));
-    const current = readRuntimeConnection(dataDirectory);
+    let current: RuntimeConnection | undefined;
+    try {
+      current = readRuntimeConnection(dataDirectory);
+    } catch {
+      // One unreadable moment can be the directory mid-transition; syncHost decides whether it persists.
+      void syncHost({ forceProbe: true });
+      return waitForReady(connectTimeoutMs);
+    }
     if (sameRecord(current, active) && active !== undefined && failure === undefined) {
       return Promise.resolve({ url: active.url, token: active.token });
     }

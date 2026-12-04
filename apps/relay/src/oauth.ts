@@ -288,10 +288,8 @@ export interface AuthorizeRequest {
 
 export type AuthorizeOutcome =
   | { readonly ok: AuthorizeRequest }
-  /** The client or its redirect URI isn't good: the user is told, and sent nowhere. */
-  | { readonly refused: string }
-  /** Anything else: the user goes back to the client with the error, as OAuth has it. */
-  | { readonly redirect: string };
+  /** Anything wrong with the request: the user is told here, and sent nowhere automatically. */
+  | { readonly refused: string };
 
 /** Sends the user back to the client with `params`, and the issuer (RFC 9207). */
 export const redirectTo = (
@@ -306,7 +304,7 @@ export const redirectTo = (
 };
 
 /** Reads an authorization request: the approval page's query, or what it posts back. */
-export const readAuthorize = (params: URLSearchParams, issuer: string): AuthorizeOutcome => {
+export const readAuthorize = (params: URLSearchParams): AuthorizeOutcome => {
   const clientId = params.get("client_id");
   if (clientId === null || clientId === "") return { refused: "The app didn't say who it is." };
   const client = resolveClient(clientId);
@@ -317,13 +315,14 @@ export const readAuthorize = (params: URLSearchParams, issuer: string): Authoriz
   if (redirectUri === undefined || !allowsRedirect(client, redirectUri))
     return { refused: "This app asked to be sent somewhere it didn't register." };
   const state = params.get("state") ?? undefined;
-  const fail = (error: string, description: string) => ({
-    redirect: redirectTo(redirectUri, { error, error_description: description, state }, issuer),
-  });
   if (params.get("response_type") !== "code")
-    return fail("unsupported_response_type", "Only `code` is supported.");
+    return {
+      refused: "This app's sign-in request isn't one Cerium understands. Connect Cerium again from the app.",
+    };
   const codeChallenge = params.get("code_challenge") ?? "";
   if (params.get("code_challenge_method") !== "S256" || !CHALLENGE.test(codeChallenge))
-    return fail("invalid_request", "PKCE with S256 is required.");
+    return {
+      refused: "This app's sign-in request is missing its proof key. Connect Cerium again from the app.",
+    };
   return { ok: { client, redirectUri, codeChallenge, ...(state === undefined ? {} : { state }) } };
 };

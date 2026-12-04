@@ -1,4 +1,7 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { Account } from "@cerium/account";
 import { LINK_CALLBACK_PATH, randomToken, type AccountState, type DeviceId } from "@cerium/protocol";
@@ -12,6 +15,7 @@ import {
   headlessHandoff,
   manualHandoff,
   pastedCode,
+  readSavedSignIn,
   savedStatus,
   watchAccount,
 } from "../src/headless.ts";
@@ -229,6 +233,26 @@ describe("watchAccount", () => {
       assert.strictEqual(asked, 0);
     }).pipe(Effect.scoped),
   );
+});
+
+describe("readSavedSignIn", () => {
+  it("reads absent files as absent, surfaces other read failures, and keeps malformed contents", () => {
+    const folder = mkdtempSync(join(tmpdir(), "cerium-headless-"));
+    try {
+      assert.isUndefined(readSavedSignIn(join(folder, "missing")));
+      assert.throws(() => readSavedSignIn(folder), /EISDIR/);
+
+      writeFileSync(join(folder, "saved"), "{");
+      const contents = readSavedSignIn(join(folder, "saved"));
+      assert.strictEqual(contents, "{");
+      assert.include(
+        savedStatus(contents, { relayUrl: "https://relay.example", deviceName: "mini" }).text,
+        "couldn't be read",
+      );
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("savedStatus", () => {

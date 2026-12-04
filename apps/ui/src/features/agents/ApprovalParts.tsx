@@ -281,7 +281,7 @@ export function PermissionPrompt({
       <ExactDetail input={request.input} />
       <ApprovalActions
         onAnswer={onAnswer}
-        session={allowsSession(risk)}
+        session={allowsSession(request, risk)}
         risky={risk === "high"}
         keys={keys}
       />
@@ -339,6 +339,7 @@ export function ApprovalActions({
   keys = false,
 }: {
   onAnswer?: PermissionAnswer | undefined;
+  /** Whether "for this chat" is offered at all; shell commands are once-only, however they read. */
   session?: boolean;
   /** What's allowed can't be undone, so allowing it doesn't look like the usual answer. */
   risky?: boolean;

@@ -1,5 +1,12 @@
 import { makeFakeAdapter } from "@cerium/harness/testing";
 import type { AgentEvent, AgentId, InputItem, ThreadId } from "@cerium/protocol";
+import {
+  childPrefix,
+  decodeHeldNotice,
+  heldItemId,
+  runNoticeGeneration,
+  supersededRunNotice,
+} from "../src/heldNotices.ts";
 import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect, Layer, PubSub, Stream } from "effect";
 
@@ -257,6 +264,56 @@ describe("Orchestrator script notices", () => {
     }).pipe(Effect.provide(testLayer([fake.adapter], { scripts: puppet.layer })), Effect.scoped);
   });
 
+  it.live("replays held run news after the lead stops, latest first and only once", () => {
+    const fake = makeFakeAdapter("claude");
+    const puppet = puppetScripts(confirmed);
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator;
+      const { seen, waitFor } = yield* recordEvents;
+      const { thread, lead } = yield* startThread();
+      yield* Effect.sleep(Duration.millis(30));
+      const threadId = thread.id as ThreadId;
+
+      PubSub.publishUnsafe(puppet.served, address(threadId));
+      PubSub.publishUnsafe(puppet.ended, { threadId, kind: "run", script: "bun run dev", code: 3 });
+      yield* waitFor((events) =>
+        events.filter((event) => event.agentId === lead.id && event.payload._tag === "NoticeHeld").length >= 2
+          ? true
+          : undefined,
+      );
+
+      yield* orchestrator.stopAgent(lead.id);
+      yield* orchestrator.sendUserMessage(lead.id, "carry on");
+      yield* waitFor((events) => (turnsOf(events, lead.id) > 0 ? true : undefined));
+      const [first] = seen.flatMap((event) =>
+        event.agentId === lead.id && event.payload._tag === "TurnInput" ? [event.payload.items] : [],
+      );
+      assert.deepStrictEqual(
+        first?.map((item) => item._tag),
+        ["SystemNotice", "FromUser"],
+      );
+      const notices = first?.filter((item) => item._tag === "SystemNotice") ?? [];
+      assert.lengthOf(notices, 1, "the failure replaces the serving notice after replay too");
+      assert.include(notices[0]?.text, "exit code 3");
+      assert.notInclude(notices[0]?.text ?? "", "serving at");
+
+      yield* waitFor((events) =>
+        events.some((event) => event.agentId === lead.id && event.payload._tag === "TurnCompleted")
+          ? true
+          : undefined,
+      );
+      yield* orchestrator.sendUserMessage(lead.id, "next");
+      yield* waitFor((events) => (turnsOf(events, lead.id) >= 2 ? true : undefined));
+      const inputs = seen.flatMap((event) =>
+        event.agentId === lead.id && event.payload._tag === "TurnInput" ? [event.payload.items] : [],
+      );
+      assert.deepStrictEqual(
+        inputs[1]?.map((item) => item._tag),
+        ["FromUser"],
+      );
+    }).pipe(Effect.provide(testLayer([fake.adapter], { scripts: puppet.layer })), Effect.scoped);
+  });
+
   it.live("tells an idle lead at once when its setup ends, with why it failed", () => {
     const fake = makeFakeAdapter("claude");
     const puppet = puppetScripts(confirmed);
@@ -305,6 +362,32 @@ describe("Orchestrator script notices", () => {
       assert.include(serving, "serving at http://localhost:5173/");
       assert.include(serving, "browser_open");
     }).pipe(Effect.provide(testLayer([fake.adapter], { scripts: puppet.layer })), Effect.scoped);
+  });
+});
+
+describe("held notice ids", () => {
+  it("preserve a grouped child result's shape and encode the run notice each one replaces", () => {
+    const result: InputItem = {
+      _tag: "ChildFinishedTurn",
+      requestId: "req-1",
+      agentId: "agt_child" as AgentId,
+      role: "tester",
+      text: "done",
+    };
+    const id = heldItemId(result) ?? "";
+    assert.isTrue(id.startsWith(childPrefix));
+    assert.deepStrictEqual(decodeHeldNotice(id, "done"), result);
+    assert.deepStrictEqual(decodeHeldNotice("notice_plain", "plain"), {
+      _tag: "SystemNotice",
+      id: "notice_plain",
+      text: "plain",
+    });
+
+    assert.strictEqual(runNoticeGeneration("run-notice:new|previous"), "new");
+    assert.strictEqual(supersededRunNotice("run-notice:new|previous"), "previous");
+    assert.strictEqual(runNoticeGeneration("run-notice:only"), "only");
+    assert.isUndefined(supersededRunNotice("run-notice:only"));
+    assert.isUndefined(runNoticeGeneration("notice_plain"));
   });
 });
 
