@@ -60,6 +60,7 @@ export const reconcileDrafts = (
   stamps: DraftStamps,
   cloud: ReadonlyArray<DraftEntry>,
   here: string | undefined,
+  attempted: ReadonlySet<string> = new Set(),
 ): DraftSync => {
   const stampOf = (key: string): DraftStamp | undefined => {
     const stamp = stamps[key];
@@ -87,9 +88,10 @@ export const reconcileDrafts = (
   for (const key of new Set([...Object.keys(stamps), ...Object.keys(local)])) {
     const own = stampOf(key);
     if (own === undefined || own.at <= (inCloud.get(key) ?? 0)) continue;
-    // A draft never shared that's gone already has nothing to tell.
+    // A draft never shared that's gone already has nothing to tell — unless a write of it was
+    // attempted and may have landed: then its deletion still has to reach the cloud.
     const kept = keptDraft(local[key]);
-    if (kept === undefined && !inCloud.has(key) && own.hash === "") continue;
+    if (kept === undefined && !inCloud.has(key) && !attempted.has(key) && own.hash === "") continue;
     if (kept === undefined) {
       send.push({ key, updatedAt: own.at });
       continue;

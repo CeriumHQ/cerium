@@ -393,6 +393,47 @@ describe("Orchestrator restore", () => {
     }).pipe(Effect.provide(testLayer([fake.adapter], { checkpoints: folder.layer })), Effect.scoped);
   });
 
+  it.live("fails after the conversation goes back when the files can't be planned", () => {
+    const fake = makeFakeAdapter("claude");
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator;
+      const { seen, waitFor } = yield* recordEvents;
+      const { lead } = yield* orchestrator.createThread({
+        title: "Work",
+        mode: "work",
+        cwd: ".",
+        lead: { provider: "claude", model: "opus", access: "acceptEdits" },
+      });
+      yield* orchestrator.sendUserMessage(lead.id, "hello");
+      yield* waitFor((events) => events.find((event) => event.payload._tag === "TurnInput"));
+      yield* waitFor((events) => events.find((event) => event.payload._tag === "TurnCompleted"));
+      const hello = seen.flatMap((event) =>
+        event.agentId === lead.id && event.payload._tag === "MessageQueued"
+          ? [event.payload.message.id ?? ""]
+          : [],
+      )[0];
+      assert.isDefined(hello);
+
+      const unavailable =
+        "No snapshot of the folder was taken before this message, so its files stay as they are.";
+      const preview = yield* orchestrator.previewRestore(lead.id, hello ?? "");
+      assert.deepStrictEqual(preview.files, { unavailable });
+      const restored = yield* orchestrator.restoreBefore(lead.id, hello ?? "").pipe(Effect.result);
+      assert.isTrue(restored._tag === "Failure");
+      if (restored._tag === "Failure") {
+        assert.strictEqual(
+          restored.failure.message,
+          `The conversation went back, but the files couldn't: ${unavailable}`,
+        );
+      }
+      const events = yield* orchestrator.threadEvents(lead.threadId);
+      assert.include(
+        events.map((event) => event.payload._tag),
+        "ConversationRewound",
+      );
+    }).pipe(Effect.provide(testLayer([fake.adapter])), Effect.scoped);
+  });
+
   it.live("goes back in a chat without touching files, and says so in the preview", () => {
     const folder = fakeFolder();
     const fake = makeFakeAdapter("claude");

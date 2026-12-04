@@ -31,6 +31,7 @@ const readBuild = (folder: string): WebBuild | undefined => {
 };
 
 const currentBuild = readBuild(current);
+const ci = process.env["GITHUB_ACTIONS"] === "true";
 if (!existsSync(join(website, "index.html")))
   console.warn("The website isn't built, so / has nothing to serve: run `bun run --cwd apps/site build`.");
 const earlier = existsSync(fetched)
@@ -39,11 +40,11 @@ const earlier = existsSync(fetched)
 // A site/relay-only deploy has no freshly built web UI. Serve the newest released one scripts/builds.ts
 // fetched instead; its version was published, unlike the version such a deploy only plans.
 const root = currentBuild ?? latestBuild(earlier);
-if (root === undefined)
-  console.warn(
-    `The web UI isn't built and no released build was fetched, so ${APP_PATH} has nothing to serve: run \`bun run --cwd apps/ui build:web\`.`,
-  );
-else if (currentBuild === undefined)
+if (root === undefined) {
+  const missing = `The web UI isn't built and no released build was fetched, so ${APP_PATH} has nothing to serve`;
+  if (ci) throw new Error(`${missing}.`);
+  console.warn(`${missing}: run \`bun run --cwd apps/ui build:web\`.`);
+} else if (currentBuild === undefined)
   console.log(`No web UI build here; serving released ${root.version} at ${APP_PATH}.`);
 const pageRules = join(pages, "_headers");
 const { builds, headers } = layOut(

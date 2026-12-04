@@ -233,4 +233,13 @@ describe("syncing the user's tasks", () => {
       { id: "a", updatedAt: 2 },
     ]);
   });
+
+  it("still tells of a deletion whose creation write was attempted but never landed in the cloud", () => {
+    const local = deleteTask(addTask({}, "task", 1, "a"), "a", 2);
+    // The creation write was attempted before it ambiguously failed: the deletion must go,
+    // or a copy that did land would live on every other device.
+    expect(reconcileTasks(local, [], new Set(["a"])).send).toEqual([{ id: "a", updatedAt: 2 }]);
+    // Another task's attempt doesn't count for it.
+    expect(reconcileTasks(local, [], new Set(["b"])).send).toEqual([]);
+  });
 });

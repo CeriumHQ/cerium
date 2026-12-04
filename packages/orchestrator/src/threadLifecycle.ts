@@ -2,7 +2,6 @@ import {
   LEAD_ROLE,
   MAX_THREAD_TITLE,
   type AgentInfo,
-  type InputItem,
   type LimitPolicy,
   type ThreadId,
   type ThreadInfo,
@@ -49,10 +48,12 @@ export const makeThreadLifecycle = (
     pendingPermissions,
     openQuestions,
     held,
+    untitled,
     inThread,
     now,
     emitStored,
     holdNotice,
+    recordNotice,
     waitsOnUser,
     working,
     updateThread,
@@ -117,14 +118,13 @@ export const makeThreadLifecycle = (
           choice.path === undefined
             ? setupNote(Option.getOrUndefined(yield* setUp(threadId, planned.worktree, planned.cwd)))
             : "";
-        const moved: InputItem = {
-          _tag: "SystemNotice",
-          text:
-            `The thread now works in \`${planned.cwd}\`, on branch \`${planned.worktree.branch}\`.` +
+        const moved = yield* recordNotice(
+          rt,
+          `The thread now works in \`${planned.cwd}\`, on branch \`${planned.worktree.branch}\`.` +
             (options.carryOn === true ? " Carry on with your task there. " : " ") +
             setup +
             portsNote(yield* scripts.ports(threadId)),
-        };
+        );
         if (options.carryOn === true) {
           rt.userWaiting = undelivered.length > 0;
           yield* Queue.offerAll(rt.inbox, [...undelivered, ...notices, moved]);
@@ -229,14 +229,13 @@ export const makeThreadLifecycle = (
             ? setupNote(Option.getOrUndefined(yield* setUp(threadId, planned.worktree, directory)))
             : "";
         const branchNote = planned ? `, on branch \`${planned.worktree.branch}\`` : "";
-        const movedNotice: InputItem = {
-          _tag: "SystemNotice",
-          text:
-            `This chat was moved to Work in \`${directory}\`${branchNote} (access: ${input.lead.access}). ` +
+        const movedNotice = yield* recordNotice(
+          rt,
+          `This chat was moved to Work in \`${directory}\`${branchNote} (access: ${input.lead.access}). ` +
             "You now have full Work workspace tools and folder access. " +
             setup +
             portsNote(yield* scripts.ports(threadId)),
-        };
+        );
 
         held.set(lead.id, { undelivered, notices });
         holdNotice(lead.id, movedNotice);
@@ -275,7 +274,11 @@ export const makeThreadLifecycle = (
         }),
       );
     }
-    return updateThread(threadId, { title: trimmed });
+    return inThread(threadId)(
+      updateThread(threadId, { title: trimmed }).pipe(
+        Effect.tap(() => Effect.sync(() => untitled.delete(threadId))),
+      ),
+    );
   };
 
   const setThreadArchived = Effect.fn("Orchestrator.setThreadArchived")(function* (

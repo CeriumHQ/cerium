@@ -10,6 +10,7 @@ import { AccountSettings } from "./Account.tsx";
 import { ThreadSettings } from "./Agents.tsx";
 import { AppearanceSettings } from "./Appearance.tsx";
 import { CapabilitiesSettings } from "./Capabilities.tsx";
+import { useDiscordPresenceAvailable } from "./discord.ts";
 import { AboutSettings, GeneralSettings } from "./General.tsx";
 import { settingsGlyphs, type GlyphProps } from "./glyphs.tsx";
 import { HarnessSettings } from "./Harnesses.tsx";
@@ -108,12 +109,7 @@ const groups: ReadonlyArray<{ readonly label: string; readonly pages: ReadonlyAr
       ...page("harnesses", "Harnesses", "Installed CLIs and sign-ins", settingsGlyphs.harnesses),
       ...page("projects", "Projects", "Scripts, instructions, MCP and skills", settingsGlyphs.projects),
       ...page("usage", "Usage", "Limits, tokens and cost", settingsGlyphs.usage),
-      ...page(
-        "integrations",
-        "Integrations",
-        desktop ? "GitHub, Discord and external MCP" : "GitHub and external MCP",
-        settingsGlyphs.integrations,
-      ),
+      ...page("integrations", "Integrations", "GitHub and external MCP", settingsGlyphs.integrations),
     ],
   },
   {
@@ -134,6 +130,7 @@ export interface SettingIndexEntry {
   readonly anchor?: string | undefined;
   readonly keywords?: string | undefined;
   readonly desktopOnly?: boolean | undefined;
+  readonly discordOnly?: boolean | undefined;
   readonly dictationOnly?: boolean | undefined;
 }
 
@@ -459,6 +456,7 @@ const rawIndex: ReadonlyArray<SettingIndexEntry> = [
     anchor: "discord",
     keywords: "discord rich presence status",
     desktopOnly: true,
+    discordOnly: true,
   },
   {
     name: "Name the project on Discord",
@@ -466,6 +464,7 @@ const rawIndex: ReadonlyArray<SettingIndexEntry> = [
     anchor: "discord-project",
     keywords: "discord folder",
     desktopOnly: true,
+    discordOnly: true,
   },
   {
     name: "External MCP",
@@ -525,10 +524,11 @@ interface SettingsNavProps {
   readonly compact?: boolean;
 }
 
-const searchHits = (needle: string): ReadonlyArray<SettingIndexEntry> => {
+const searchHits = (needle: string, discordAvailable: boolean): ReadonlyArray<SettingIndexEntry> => {
   if (needle === "") return [];
   const words = needle.split(/\s+/).filter((word) => word !== "");
   return settingsIndex.filter((entry) => {
+    if (entry.discordOnly && !discordAvailable) return false;
     const haystack = `${entry.name} ${settingsLabel(entry.category)} ${entry.keywords ?? ""}`.toLowerCase();
     return words.every((word) => haystack.includes(word));
   });
@@ -560,8 +560,9 @@ export function SettingsNav({ category, onSelect, active, compact = false }: Set
     End: pages.length - 1,
   };
 
+  const discordAvailable = useDiscordPresenceAvailable();
   const needle = query.trim().toLowerCase();
-  const hits = searchHits(needle);
+  const hits = searchHits(needle, discordAvailable);
 
   if (compact) {
     return (

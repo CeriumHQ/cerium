@@ -49,7 +49,9 @@ export const writeSessionConfig = Effect.fn("Devin.writeSessionConfig")(function
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const source = userConfig ?? userConfigPath(path);
-  const text = yield* readText(source);
+  const text = yield* readText(source).pipe(
+    Effect.mapError((cause) => failure(`Could not read ${source}`, cause)),
+  );
   const user = text.trim() === "" ? {} : parseJsonc(text);
   // Running without the user's deny rules would quietly widen what the agent may do.
   if (user === undefined) return yield* failure(`Cerium could not read your Devin settings in ${source}`);

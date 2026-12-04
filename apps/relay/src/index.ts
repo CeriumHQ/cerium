@@ -99,7 +99,8 @@ const route = async (request: Request, env: Env): Promise<Response> => {
     }
     if (claiming && secret !== undefined) {
       // Without a code it only asks whether the machine joined already.
-      const body = (await readBody(request, ClaimLinkRequest)) ?? {};
+      const body = await readBody(request, ClaimLinkRequest);
+      if (body === undefined) return refuse(400, "That claim isn't one the relay understands.");
       const outcome = await link.claim(secret, body.code, linkId);
       if (outcome === "expired") return refuse(410, "The sign-in link expired before it was confirmed.");
       if (outcome === "forbidden") return refuse(403, "That isn't the machine that started this sign-in.");

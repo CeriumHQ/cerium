@@ -1,6 +1,7 @@
 import { Button } from "@base-ui/react/button";
 import { Input } from "@base-ui/react/input";
 import { artifactBlocks, artifactId } from "@cerium/artifacts";
+import type { ArtifactRevealTarget } from "../artifacts/model.ts";
 import type { AgentEvent, AgentId } from "@cerium/protocol";
 import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
@@ -34,7 +35,7 @@ import {
   showRange,
   wordRanges,
 } from "./find.ts";
-import { HISTORY_EVENT } from "./HistoryWindow.tsx";
+import { HISTORY_EVENT, type HistoryTarget } from "./HistoryWindow.tsx";
 import type { TranscriptBlock } from "./model.ts";
 import {
   messagesFromHistory,
@@ -55,6 +56,8 @@ interface Pending {
   readonly query: string;
   readonly words?: ReadonlyArray<string>;
   readonly jump?: boolean;
+  /** An artifact reveal's signal: find only mounts its message; the reveal itself centres and rings it. */
+  readonly artifactSignal?: AbortSignal | undefined;
 }
 
 /** Search the message model; only the bounded window containing a chosen match is mounted. */
@@ -86,7 +89,10 @@ export function TranscriptFind({
   const [index, setIndex] = useState<ReadonlyArray<SearchMessage>>([]);
   const [readState, setReadState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [pending, setPending] = useState<Pending>();
-  const [artifact, setArtifact] = useState<string>();
+  const [artifact, setArtifact] = useState<{
+    readonly id: string;
+    readonly signal: AbortSignal;
+  }>();
   const [revision, setRevision] = useState(0);
   const [overlay, setOverlay] = useState<ReadonlyMap<string, string>>(new Map());
   const bar = useRef<HTMLElement>(null);
@@ -94,7 +100,6 @@ export function TranscriptFind({
   const phase = usePresence(open, bar);
   const returnTo = useRef<HTMLElement | null>(null);
   const reading = useRef(false);
-  const visibleFrames = useRef(0);
   const hidden = useKeptHidden();
   const jump = useAtomValue(findJumpAtom);
   const takeJump = useAtomSet(findJumpAtom);
@@ -168,11 +173,67 @@ export function TranscriptFind({
     }, INDEX_KEEP_MS);
     return () => window.clearTimeout(timer);
   }, [active, readState]);
-  const navigate = useLatestCallback((target: Pending) => {
-    visibleFrames.current = 0;
-    setPending(target);
-    window.dispatchEvent(new CustomEvent(HISTORY_EVENT, { detail: { id: target.message.id } }));
-  });
+  const navigate = useLatestCallback((target: Pending) =>
+    setPending((current) =>
+      current?.message.id === target.message.id &&
+      current.message.cursor === target.message.cursor &&
+      current.query === target.query &&
+      current.ordinal === target.ordinal &&
+      current.jump === target.jump &&
+      current.artifactSignal === target.artifactSignal &&
+      (current.words?.join("\u0000") ?? "") === (target.words?.join("\u0000") ?? "")
+        ? current
+        : target,
+    ),
+  );
+  // The window hears a navigation once the readers have committed, and again when a page it paged
+  // in may have brought the target into the model — never from locate itself, and never twice for
+  // the same target at the same page.
+  const lastReveal = useRef<{
+    readonly id: string;
+    readonly query: string;
+    readonly ordinal: number;
+    readonly jump: boolean | undefined;
+    readonly signal: AbortSignal | undefined;
+    readonly revision: number | undefined;
+    readonly view: HTMLDivElement;
+  }>(undefined);
+  useEffect(() => {
+    if (!pending || hidden) {
+      // Once nothing waits, a future navigation to the same place is intentional again.
+      if (pending === undefined) lastReveal.current = undefined;
+      return;
+    }
+    const view = viewport.current;
+    if (!view) return;
+    const revision = history?.pageRevision;
+    const last = lastReveal.current;
+    if (
+      last !== undefined &&
+      last.id === pending.message.id &&
+      last.query === pending.query &&
+      last.ordinal === pending.ordinal &&
+      last.jump === pending.jump &&
+      last.signal === pending.artifactSignal &&
+      last.revision === revision &&
+      last.view === view
+    )
+      return;
+    lastReveal.current = {
+      id: pending.message.id,
+      query: pending.query,
+      ordinal: pending.ordinal,
+      jump: pending.jump,
+      signal: pending.artifactSignal,
+      revision,
+      view,
+    };
+    window.dispatchEvent(
+      new CustomEvent<HistoryTarget>(HISTORY_EVENT, {
+        detail: { id: pending.message.id, viewport: view, signal: pending.artifactSignal },
+      }),
+    );
+  }, [pending, history?.pageRevision, hidden, viewport]);
   // A jump can precede the first page, or survive a restarted runtime. Use the current reader's
   // callback once it arrives instead of leaving the request attached to a disposed subscription.
   const loadThrough = history?.loadThrough;
@@ -207,43 +268,50 @@ export function TranscriptFind({
 
   // Locate only after model / DOM changes. A deep jump pages through a contiguous suffix; it never
   // forces all of those messages into the DOM or polls the entire thread every animation frame.
+  // Returning early leaves the target waiting; the driver below re-asks on the mutations and
+  // transitions that could change that, never on a frame loop.
   const locate = useEffectEvent(() => {
-    if (!pending || hidden) return false;
+    if (!pending || hidden) return;
     const column = scope.current;
-    if (!column) return false;
+    if (!column) return;
+    if (pending.artifactSignal?.aborted) {
+      setPending(undefined);
+      return;
+    }
     const message = column.querySelector<HTMLElement>('[data-find="' + CSS.escape(pending.message.id) + '"]');
-    if (!message) {
-      visibleFrames.current = 0;
-      window.dispatchEvent(new CustomEvent(HISTORY_EVENT, { detail: { id: pending.message.id } }));
-      return false;
+    if (!message) return;
+    // An artifact's own reveal centres and rings it; find's part ends once its message has mounted.
+    if (pending.artifactSignal !== undefined) {
+      setPending(undefined);
+      setRevision((value) => value + 1);
+      return;
     }
     const ranges = wordRanges(message, pending.words ?? [pending.query]);
     let range = ranges[pending.ordinal] ?? ranges[0] ?? rangeOf(message);
     if (range.getBoundingClientRect().height === 0) range = rangeOf(message);
     const rect = range.getBoundingClientRect();
     const view = viewport.current;
-    if (!view) return false;
+    if (!view) return;
     const fits = (bounds: DOMRect) =>
       rect.height > bounds.height
         ? rect.bottom > bounds.top && rect.top < bounds.bottom
         : rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1;
     let visible = fits(view.getBoundingClientRect());
-    for (
-      let parent = message.parentElement;
-      visible && parent && parent !== view;
-      parent = parent.parentElement
-    ) {
+    let clip: HTMLElement | undefined;
+    for (let parent = message.parentElement; parent && parent !== view; parent = parent.parentElement) {
       const overflow = getComputedStyle(parent).overflowY;
-      if (overflow === "hidden" || overflow === "clip") visible = fits(parent.getBoundingClientRect());
+      if ((overflow === "hidden" || overflow === "clip") && !fits(parent.getBoundingClientRect())) {
+        visible = false;
+        clip = parent;
+        break;
+      }
     }
     if (!visible) {
-      visibleFrames.current = 0;
+      // A disclosure can contain the node while its clip is still opening: wait for its transition
+      // or its attributes, which the driver hears. Anything else is one scroll away.
+      if (clip !== undefined) return;
       showRange(range, false);
-      return false;
     }
-    // A disclosure can contain the node while its clip is still opening. Finish only after two
-    // frames of actual visibility, using a fresh Range each time rather than a stale text node.
-    if (++visibleFrames.current < 2) return false;
     if (pending.jump) {
       ringMessage(message);
       if (ranges.length) markFor("find-jump", ranges);
@@ -251,22 +319,66 @@ export function TranscriptFind({
     }
     setPending(undefined);
     setRevision((value) => value + 1);
-    return true;
   });
   useEffect(() => {
     if (!pending || hidden) return;
-    window.dispatchEvent(new CustomEvent(HISTORY_EVENT, { detail: { id: pending.message.id } }));
-    // A target inside an earlier version needs a few commits: mount its outer window, open the
-    // disclosure, then mount its inner window. Retry only that bounded DOM during those commits.
+    const column = scope.current;
+    if (!column) return;
+    // An artifact reveal that stopped waiting takes its navigation down with it.
+    const signal = pending.artifactSignal;
+    const drop = () =>
+      setPending((current) =>
+        current?.artifactSignal !== undefined && current.artifactSignal === signal ? undefined : current,
+      );
+    if (signal?.aborted) {
+      drop();
+      return;
+    }
+    signal?.addEventListener("abort", drop);
     let frame = 0;
-    let attempts = 0;
-    const look = () => {
-      attempts += 1;
-      if (!locate() && attempts < 120) frame = requestAnimationFrame(look);
+    const schedule = () => {
+      if (frame !== 0) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        locate();
+      });
     };
-    frame = requestAnimationFrame(look);
-    return () => cancelAnimationFrame(frame);
-  }, [pending, blocks, history?.pageRevision, hidden]);
+    schedule();
+    // Mounting the windowed rows, opening a disclosure, streaming text in: each re-asks once.
+    const observer = new MutationObserver(schedule);
+    observer.observe(column, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: [
+        "hidden",
+        "open",
+        "data-open",
+        "data-panel-open",
+        "data-starting-style",
+        "data-ending-style",
+        "class",
+        "style",
+      ],
+    });
+    // A clip opening over the target measures wrong until its transition settles.
+    const settled = (event: TransitionEvent) => {
+      const node = event.target;
+      if (!(node instanceof Element)) return;
+      const message = column.querySelector('[data-find="' + CSS.escape(pending.message.id) + '"]');
+      if (message !== null && node.contains(message)) schedule();
+    };
+    column.addEventListener("transitionend", settled);
+    column.addEventListener("transitioncancel", settled);
+    return () => {
+      signal?.removeEventListener("abort", drop);
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      column.removeEventListener("transitionend", settled);
+      column.removeEventListener("transitioncancel", settled);
+    };
+  }, [pending, blocks, history?.pageRevision, hidden, viewport, scope]);
 
   const rescan = useEffectEvent(() => {
     const text = new Map<string, string>();
@@ -276,7 +388,6 @@ export function TranscriptFind({
     }
     setOverlay(text);
     setRevision((value) => value + 1);
-    locate();
   });
   useEffect(() => {
     const column = scope.current;
@@ -329,27 +440,49 @@ export function TranscriptFind({
 
   const artifactJump = useEffectEvent(() => {
     if (!artifact || hidden) return;
+    if (artifact.signal.aborted) {
+      setArtifact(undefined);
+      return;
+    }
     ensureIndex();
     const message = all.findLast((message) =>
-      artifactBlocks(message.text).some((code) => artifactId(code) === artifact),
+      artifactBlocks(message.text).some((code) => artifactId(code) === artifact.id),
     );
     if (message) {
-      navigate({ message, ordinal: 0, query: "" });
+      navigate({ message, ordinal: 0, query: "", artifactSignal: artifact.signal });
       setArtifact(undefined);
     }
   });
-  useEffect(() => {
+  // Listening in a layout effect: the caller's mutation observer fires after this commit, so the
+  // request it dispatches always finds this listener in place.
+  useLayoutEffect(() => {
     const requested = (event: Event) => {
-      const id = (event as CustomEvent<{ artifact?: string }>).detail?.artifact;
-      if (id && scope.current?.checkVisibility()) setArtifact(id);
+      const detail = (event as CustomEvent<ArtifactRevealTarget>).detail;
+      // Only the column the reveal named answers it: a split showing another thread must not
+      // mount or scroll for it.
+      if (detail?.scope !== scope.current || detail.signal.aborted) return;
+      if (detail.scope.closest("[inert]") !== null || !detail.scope.checkVisibility()) return;
+      setArtifact({ id: detail.artifact, signal: detail.signal });
     };
     window.addEventListener(HISTORY_EVENT, requested);
     return () => window.removeEventListener(HISTORY_EVENT, requested);
   }, [scope]);
   useEffect(() => {
+    if (!artifact || hidden) return;
+    const signal = artifact.signal;
+    // The pending a navigation already made is the locating effect's own concern, not this one's.
+    const drop = () => setArtifact(undefined);
+    if (signal.aborted) {
+      drop();
+      return;
+    }
+    signal.addEventListener("abort", drop);
     const frame = requestAnimationFrame(() => artifactJump());
-    return () => cancelAnimationFrame(frame);
-  }, [artifact, readState, hidden]);
+    return () => {
+      signal.removeEventListener("abort", drop);
+      cancelAnimationFrame(frame);
+    };
+  }, [artifact, readState, hidden, blocks, history?.pageRevision]);
 
   const close = () => {
     setOpen(false);
@@ -400,6 +533,9 @@ export function TranscriptFind({
         ref={input}
         value={query}
         onChange={(event) => {
+          // A navigation the new text didn't ask for is stale — a jump's or an artifact's keeps
+          // its own course; deleting back to empty cancels an ordinary one too.
+          setPending((target) => (target?.jump || target?.artifactSignal !== undefined ? target : undefined));
           setQuery(event.target.value);
           setCurrent(0);
         }}

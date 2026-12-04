@@ -173,8 +173,7 @@ export function useWorkspaceShortcuts({
       event.preventDefault();
       return;
     }
-    const control = event.ctrlKey && !event.metaKey && !event.altKey;
-    if (control && !searchOpen && !settingsOpen && !compact && tabStepShortcut(event)) {
+    if (!searchOpen && !settingsOpen && !compact && tabStepShortcut(event)) {
       event.preventDefault();
       return;
     }

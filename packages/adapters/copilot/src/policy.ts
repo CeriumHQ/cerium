@@ -90,11 +90,13 @@ const withinWorkspace = (cwd: string, value: unknown) => {
   const candidate = resolve(cwd, path);
   try {
     // Resolve the existing ancestor for a new file, including symlinks along the way.
-    const folder =
-      lstatSync(candidate, { throwIfNoEntry: false }) === undefined
-        ? realpathSync.native(dirname(candidate))
-        : realpathSync.native(candidate);
-    const fromRoot = relative(realpathSync.native(cwd), folder);
+    let ancestor = candidate;
+    while (lstatSync(ancestor, { throwIfNoEntry: false }) === undefined) {
+      const parent = dirname(ancestor);
+      if (parent === ancestor) return false;
+      ancestor = parent;
+    }
+    const fromRoot = relative(realpathSync.native(cwd), realpathSync.native(ancestor));
     return !isAbsolute(fromRoot) && fromRoot !== ".." && !fromRoot.startsWith(`..${sep}`);
   } catch {
     return false;

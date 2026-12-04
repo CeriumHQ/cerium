@@ -459,17 +459,19 @@ export class Account extends Context.Service<
 
         /** Forgets the sign-in here, telling the user why when the relay ended it. */
         const forget = (error?: string) =>
-          vault
-            .write(undefined)
-            .pipe(
-              Effect.ignore,
-              Effect.andThen(
-                SubscriptionRef.set(
-                  state,
-                  error === undefined ? { _tag: "SignedOut" } : { _tag: "SignedOut", error },
-                ),
-              ),
+          Effect.gen(function* () {
+            const saved = yield* vault.write(undefined).pipe(Effect.result);
+            let message = error;
+            if (saved._tag === "Failure") {
+              const warning = `Cerium couldn't clear this device's saved sign-in: ${saved.failure.message}`;
+              yield* Effect.logWarning(warning);
+              message = message === undefined ? warning : `${message} ${warning}`;
+            }
+            yield* SubscriptionRef.set(
+              state,
+              message === undefined ? { _tag: "SignedOut" } : { _tag: "SignedOut", error: message },
             );
+          });
 
         // ---- The live connection -------------------------------------------------------------
 
@@ -897,15 +899,52 @@ export class Account extends Context.Service<
           const current = yield* SubscriptionRef.get(state);
           if (current._tag === "SigningIn") return yield* cancelSignIn;
           if (current._tag !== "SignedIn") return;
-          const credential = yield* signedIn.pipe(Effect.orElseSucceed(() => undefined));
+          const saved = yield* signedIn.pipe(Effect.result);
+          yield* vault.write(undefined).pipe(
+            Effect.mapError(
+              (error) =>
+                new AccountError({
+                  message: `Cerium couldn't clear this device's saved sign-in: ${error.message}`,
+                }),
+            ),
+          );
           // Stop reconnecting first, so the relay closing the socket isn't taken as a dropped line.
           yield* FiberHandle.clear(session);
           // The local boundary takes effect even if the browser closes while removal is in flight.
-          yield* forget();
-          if (credential?.accountId !== current.account.id || credential.deviceId !== current.deviceId)
-            return;
-          const request = HttpClientRequest.delete(`${relay}/api/devices/${current.deviceId}`);
-          yield* send(withCredential(request, credential)).pipe(Effect.timeout("10 seconds"), Effect.ignore);
+          yield* SubscriptionRef.set(state, { _tag: "SignedOut" });
+          const removal =
+            saved._tag === "Failure"
+              ? Effect.fail(saved.failure)
+              : saved.success.accountId !== current.account.id || saved.success.deviceId !== current.deviceId
+                ? Effect.fail(new AccountError({ message: "This device's saved sign-in changed." }))
+                : send(
+                    withCredential(
+                      HttpClientRequest.delete(`${relay}/api/devices/${current.deviceId}`),
+                      saved.success,
+                    ),
+                  );
+          yield* removal.pipe(
+            Effect.asVoid,
+            Effect.timeoutOrElse({
+              duration: "10 seconds",
+              orElse: () => Effect.fail(new AccountError({ message: "The relay didn't answer in time." })),
+            }),
+            Effect.mapError(
+              (error) =>
+                new AccountError({
+                  ...(error.status === undefined ? {} : { status: error.status }),
+                  message: `Signed out here, but Cerium couldn't remove this device from your account: ${error.message}`,
+                }),
+            ),
+            Effect.tapError((error) =>
+              Effect.andThen(
+                Effect.logWarning(error.message),
+                update((current) =>
+                  current._tag === "SignedOut" ? { ...current, error: error.message } : current,
+                ),
+              ),
+            ),
+          );
         });
 
         // ---- Startup -------------------------------------------------------------------------

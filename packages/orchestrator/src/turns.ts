@@ -7,6 +7,7 @@ import type { OrchestratorContext } from "./context.ts";
 import { RECENT_EXCHANGES } from "./effort.ts";
 import { OrchestratorError, unavailable } from "./errors.ts";
 import { handoffBrief, olderTurns } from "./handoff.ts";
+import { heldItemId } from "./heldNotices.ts";
 import type { ModelChoice } from "./inputs.ts";
 import { PROMPT_VERSION, renderTurn, truncate } from "./prompts.ts";
 import { liveEvents } from "./rewind.ts";
@@ -72,6 +73,7 @@ export const makeTurns = (ctx: OrchestratorContext, requests: UserRequests, hook
     deliver,
     withHeld,
     holdNotice,
+    recordNotice,
     setState,
     clearBackground,
     expireQuestions,
@@ -137,14 +139,27 @@ export const makeTurns = (ctx: OrchestratorContext, requests: UserRequests, hook
           if (payload._tag === "PermissionRequested") {
             if (approvesItself(rt.info.access, payload.toolName)) {
               unseen.add(payload.requestId);
-              return yield* session.respondToPermission(payload.requestId, {
-                decision: "allow",
-                scope: rt.info.access === "fullAccess" ? "session" : "once",
-              });
-            }
-            if (rt.info.parentId !== undefined) {
+              const answered = yield* session
+                .respondToPermission(payload.requestId, {
+                  decision: "allow",
+                  scope: rt.info.access === "fullAccess" ? "session" : "once",
+                })
+                .pipe(Effect.result);
+              if (answered._tag === "Success") return;
+              unseen.delete(payload.requestId);
+              yield* Effect.logWarning(
+                "Couldn't answer the permission request automatically",
+                answered.failure,
+              );
+            } else if (rt.info.parentId !== undefined) {
               unseen.add(payload.requestId);
-              return yield* askLead(rt, session, payload);
+              const answered = yield* askLead(rt, session, payload).pipe(Effect.result);
+              if (answered._tag === "Success") return;
+              unseen.delete(payload.requestId);
+              yield* Effect.logWarning(
+                "Couldn't answer the permission request automatically",
+                answered.failure,
+              );
             }
           }
           if (payload._tag === "PermissionResolved" && unseen.delete(payload.requestId)) {
@@ -518,7 +533,6 @@ export const makeTurns = (ctx: OrchestratorContext, requests: UserRequests, hook
     Effect.gen(function* () {
       const handoff = briefsOwed.get(rt.info.id);
       if (handoff === undefined) return undefined;
-      briefsOwed.delete(rt.info.id);
       const history = liveEvents(
         yield* store.listEvents(rt.info.id, { tags: BRIEF_TAGS }).pipe(Effect.mapError(unavailable)),
       );
@@ -549,6 +563,60 @@ export const makeTurns = (ctx: OrchestratorContext, requests: UserRequests, hook
       ),
     );
 
+  /** Records a turn cancelled while its session started, without ever calling that session. */
+  const cancelStartupTurn = (rt: Runtime, items: readonly [InputItem, ...Array<InputItem>]) =>
+    Effect.gen(function* () {
+      const assignments = items.flatMap((item) => {
+        if (
+          item._tag !== "FromAgent" ||
+          item.kind !== "request" ||
+          item.agentId !== rt.info.parentId ||
+          item.requestId === undefined
+        )
+          return [];
+        const request = messageDelivery.requests.get(item.requestId);
+        return request?.task === true && request.to === rt.info.id ? [request] : [];
+      });
+      const assignment = assignments[0];
+      // Closing and checking the group is synchronous, so simultaneous sibling starts can't both
+      // hold their results with nobody left to deliver them.
+      if (assignment !== undefined) {
+        for (const task of assignments) {
+          messageDelivery.answer(rt.info.id, task.from, task.id);
+          rt.activeAssignments.delete(task.id);
+        }
+      }
+      const groupPending = assignment !== undefined && messageDelivery.groupPending(assignment);
+      const turnId = yield* crypto.randomUUIDv4().pipe(Effect.orDie);
+      yield* emit(rt, { _tag: "TurnInput", items, turnId });
+      yield* emit(rt, { _tag: "TurnCompleted", stopReason: "interrupted" });
+      rt.touchedAt = yield* Clock.currentTimeMillis;
+      yield* setState(rt, "idle");
+      if (assignment === undefined || rt.info.parentId === undefined || isHelper(rt.info) || rt.halted)
+        return;
+
+      const result: InputItem = {
+        _tag: "ChildFinishedTurn",
+        requestId: assignment.id,
+        agentId: rt.info.id,
+        role: rt.info.role,
+        text: "Interrupted before its session started.",
+      };
+      if (groupPending) {
+        const parent = runtimes.get(assignment.from);
+        if (parent !== undefined && !parent.ended) {
+          yield* Effect.uninterruptible(
+            Effect.gen(function* () {
+              yield* recordNotice(parent, result.text, heldItemId(result));
+              holdNotice(parent.info.id, result);
+            }),
+          );
+        }
+      } else {
+        yield* deliver(assignment.from, result);
+      }
+    });
+
   /**
    * Delivers inbox items as turns, one turn at a time. Agents never wait for one another's turns
    * to end: a cap on turns at once would leave a messaged thread queued behind other threads' long
@@ -560,6 +628,8 @@ export const makeTurns = (ctx: OrchestratorContext, requests: UserRequests, hook
       if (rt.pause !== undefined) yield* Deferred.await(rt.pause);
       const first = yield* Queue.take(rt.inbox);
       rt.preparingTurn = true;
+      const startup = rt.session === undefined ? Deferred.makeUnsafe<void>() : undefined;
+      rt.pendingStartupTurn = startup;
       // An advisor answers one question a turn, each to the agent that asked it; a reviewer reviews
       // the one diff it was started with.
       const advisor = isHelper(rt.info);
@@ -576,17 +646,35 @@ export const makeTurns = (ctx: OrchestratorContext, requests: UserRequests, hook
       yield* rt.wakeSession;
       // A session that never started took nothing: what the user sent waits for the next start.
       // The effort router decides meanwhile, so a starting session doesn't wait on it as well, and
-      // a lead just handed to this harness has its brief written.
-      const [session, , brief] = yield* Effect.all(
+      // a lead just handed to this harness has its brief written. Starting loses to an interrupt,
+      // which leaves the harness session itself out of the cancelled turn.
+      const starting = Effect.all(
         [
           Deferred.await(rt.started).pipe(Effect.tapError(() => setState(rt, "failed"))),
           routeEffort(rt, items),
           briefFor(rt),
         ],
         { concurrency: 3 },
+      ).pipe(Effect.map(Option.some));
+      const readiness = yield* (
+        startup === undefined
+          ? starting
+          : Effect.raceFirst(starting, Deferred.await(startup).pipe(Effect.as(Option.none())))
+      ).pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            if (rt.pendingStartupTurn === startup) rt.pendingStartupTurn = undefined;
+          }),
+        ),
       );
       // What was held for it while its session started (a new worktree's setup) comes along.
       const taken = advisor ? items : withHeld(rt.info.id, items);
+      if (Option.isNone(readiness)) {
+        yield* cancelStartupTurn(rt, taken);
+        return;
+      }
+      const [session, , brief] = readiness.value;
+      if (brief !== undefined) briefsOwed.delete(rt.info.id);
       const told: readonly [InputItem, ...Array<InputItem>] = brief === undefined ? taken : [brief, ...taken];
       const startedAt = yield* rt.turnPermit.withPermits(1)(
         Effect.gen(function* () {
@@ -685,7 +773,14 @@ export const makeTurns = (ctx: OrchestratorContext, requests: UserRequests, hook
         };
         if (!rt.turnFailed && messageDelivery.groupPending(assignment)) {
           const parent = runtimes.get(assignment.from);
-          if (parent !== undefined && !parent.ended) holdNotice(parent.info.id, result);
+          if (parent !== undefined && !parent.ended) {
+            yield* Effect.uninterruptible(
+              Effect.gen(function* () {
+                yield* recordNotice(parent, result.text, heldItemId(result));
+                holdNotice(parent.info.id, result);
+              }),
+            );
+          }
         } else {
           yield* deliver(assignment.from, result);
         }
@@ -693,6 +788,7 @@ export const makeTurns = (ctx: OrchestratorContext, requests: UserRequests, hook
     }).pipe(
       Effect.catchCause((cause) => {
         rt.preparingTurn = false;
+        rt.pendingStartupTurn = undefined;
         return Effect.logError(`Agent ${rt.info.id} turn failed`, cause);
       }),
       Effect.forever,

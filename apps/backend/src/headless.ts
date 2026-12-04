@@ -245,7 +245,10 @@ export const savedStatus = (
 export const readSavedSignIn = (file: string): string | undefined => {
   try {
     return readFileSync(file, "utf8");
-  } catch {
-    return undefined;
+  } catch (error) {
+    // Only a missing file means there is no saved sign-in; a failure to read what is there surfaces.
+    if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT")
+      return undefined;
+    throw error;
   }
 };

@@ -46,6 +46,11 @@ export const DEFAULT_EXCLUDES: ReadonlyArray<string> = [
 
 const EXCLUDED = new Set(DEFAULT_EXCLUDES.map((pattern) => pattern.replace(/\/$/, "")));
 
+/** Files git may leave out with `--ignore-errors`, whose companions it reports on the next line. */
+const SKIPPABLE_ADD_ERROR =
+  /^error: (?:'[^\n]+' does not have a commit checked out|(?:open|read)\(".*"\): (?:Permission denied|Operation not permitted|No such file or directory))$/;
+const UNABLE_TO_INDEX = /^error: unable to index file '.+'$/;
+
 const segmentsOf = (relative: string) => relative.split(/[\\/]/).filter((part) => part !== "");
 
 /**
@@ -357,8 +362,25 @@ export const checkpointsLayer = (options: { readonly directory: string }) =>
             (index) =>
               Effect.gen(function* () {
                 // A file that can't be read, or a nested repository with nothing committed, is left out
-                // rather than failing the snapshot.
-                yield* git(store, folder, ["add", "--all", "--ignore-errors", "--", "."], { index });
+                // rather than failing the snapshot. Anything else git failed to add fails the save rather
+                // than keeping the index's older tree as though it were this one.
+                const added = yield* git(store, folder, ["add", "--all", "--ignore-errors", "--", "."], {
+                  index,
+                });
+                if (added.code !== 0) {
+                  const lines = added.stderr
+                    .split(/\r?\n/)
+                    .map((line) => line.trim())
+                    .filter((line) => line !== "");
+                  const tolerable =
+                    added.code === 1 &&
+                    lines.some((line) => SKIPPABLE_ADD_ERROR.test(line)) &&
+                    lines.every((line) => SKIPPABLE_ADD_ERROR.test(line) || UNABLE_TO_INDEX.test(line));
+                  if (!tolerable) {
+                    yield* Effect.logWarning(`git add failed in ${store}: ${added.stderr.trim()}`);
+                    return yield* new CheckpointError({ message: "Couldn't save the folder's files." });
+                  }
+                }
                 const tree = yield* gitOk(
                   store,
                   folder,

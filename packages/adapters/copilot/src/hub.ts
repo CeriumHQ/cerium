@@ -48,6 +48,7 @@ type WithHost = <A, E>(
 
 const failure = (message: string) => (cause: unknown) =>
   new HarnessFailure({ provider: "copilot", message, cause });
+const readConfig = (file: string) => readText(file).pipe(Effect.mapError(failure(`Could not read ${file}`)));
 
 /** Copilot's folder for its configuration and state, which `COPILOT_HOME` moves. */
 export const copilotHome = () => process.env["COPILOT_HOME"] ?? join(homedir(), ".copilot");
@@ -232,7 +233,7 @@ export const makeCopilotHub = (withHost: WithHost, platform: Context.Context<Pla
         const servers = Array.isArray(discovered) ? discovered.flatMap(toDiscovered) : [];
         const files = [...new Set(servers.flatMap((server) => (server.file ? [server.file] : [])))];
         const texts = new Map<string, string>();
-        for (const file of files) texts.set(file, yield* provided(readText(file)));
+        for (const file of files) texts.set(file, yield* provided(readConfig(file)));
         const skills = yield* discoverSkills(host, project);
         return {
           servers: servers.flatMap((server) => {
@@ -247,7 +248,7 @@ export const makeCopilotHub = (withHost: WithHost, platform: Context.Context<Pla
   const addServer = (project: string, scope: HubTargetScope, server: PortableServer) =>
     Effect.gen(function* () {
       const file = scope === "user" ? join(copilotHome(), "mcp-config.json") : projectFile(project);
-      const text = yield* provided(readText(file));
+      const text = yield* provided(readConfig(file));
       const config = parseJsonc(text);
       const existing = isRecord(config) ? config["mcpServers"] : undefined;
       if (text.trim() !== "" && (!isRecord(config) || (existing !== undefined && !isRecord(existing)))) {

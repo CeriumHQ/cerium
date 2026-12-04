@@ -67,19 +67,30 @@ export type ScriptLabel = (typeof SCRIPT_LABELS)[number];
  * browser can reach, as `Url` output pieces. Sites a page links to read the same, so no more is
  * taken.
  */
-const LOCAL_URL = /https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?(?:\/[^\s"'`<>()\\]*)?/gi;
+const LOCAL_URL = /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?(?:[/?#].*)?$/i;
+// oxlint-disable-next-line no-control-regex -- ANSI's ESC marks the end of a terminal URL.
+const URL_TOKEN = /https?:\/\/[^\s"'`<>()\\\u001b]+/gi;
 
-/** Addresses the output holds, without the punctuation a sentence may end on. */
-export const urlsIn = (text: string): ReadonlyArray<string> => [
-  ...new Set((text.match(LOCAL_URL) ?? []).map((url) => url.replace(/[.,;:!?]+$/, ""))),
-];
+/**
+ * Addresses the output holds, without the punctuation a sentence may end on. A candidate at the end
+ * of incomplete output is left for the next output, or for the shell's exit to complete.
+ */
+export const urlsIn = (text: string, complete = true): ReadonlyArray<string> => {
+  const urls = new Set<string>();
+  for (const match of text.matchAll(URL_TOKEN)) {
+    if (!complete && match.index + match[0].length === text.length) continue;
+    const url = match[0].replace(/[.,;:!?]+$/, "");
+    if (LOCAL_URL.test(url)) urls.add(url);
+  }
+  return [...urls];
+};
 
 /**
  * An address as a browser on this machine reaches it: a server that listens on every interface prints
  * `0.0.0.0`, which only some systems let a browser open.
  */
 export const reachableUrl = (url: string): string =>
-  url.replace(/^(https?:\/\/)0\.0\.0\.0(?=[:/]|$)/i, "$1localhost");
+  url.replace(/^(https?:\/\/)0\.0\.0\.0(?=[:/?#]|$)/i, "$1localhost");
 
 /** The first address a script's terminal printed in a run: where the project says it is serving. */
 export interface TerminalServed {
@@ -274,6 +285,26 @@ export class Terminals extends Context.Service<
             : Effect.succeed(entry);
         };
 
+        /** Tells the viewers of each new completed address in `text`, and a script of its first. */
+        const discover = (entry: Entry, text: string, complete: boolean) => {
+          // A dev server's address goes beside the output that printed it, for a preview to open.
+          // An address cut across two pieces is found when they join; those on the screen are found
+          // again by the viewers that join later, once this confirms them whole.
+          for (const url of urlsIn(text, complete)) {
+            if (entry.urls.has(url)) continue;
+            entry.urls.add(url);
+            send(entry, { _tag: "Url", seq: ++entry.seq, url });
+            if (entry.urls.size === 1 && entry.script !== undefined && entry.threadId !== undefined) {
+              PubSub.publishUnsafe(served, {
+                id: entry.id,
+                threadId: entry.threadId,
+                script: entry.script,
+                url: reachableUrl(url),
+              });
+            }
+          }
+        };
+
         /** Sends what the shell printed since the last piece to the screen and the viewers. */
         const flush = (entry: Entry) => {
           if (entry.timer !== undefined) clearTimeout(entry.timer);
@@ -296,23 +327,9 @@ export class Terminals extends Context.Service<
             entry.unread -= data.length;
           }
           send(entry, { _tag: "Data", seq: ++entry.seq, data });
-          // A dev server's address goes beside the output that printed it, for a preview to open.
-          // An address cut across two pieces is found when they join here; those on the screen are
-          // found again by the viewers that join later.
-          for (const url of urlsIn(`${entry.tail}${data}`)) {
-            if (entry.urls.has(url)) continue;
-            entry.urls.add(url);
-            send(entry, { _tag: "Url", seq: ++entry.seq, url });
-            if (entry.urls.size === 1 && entry.script !== undefined && entry.threadId !== undefined) {
-              PubSub.publishUnsafe(served, {
-                id: entry.id,
-                threadId: entry.threadId,
-                script: entry.script,
-                url: reachableUrl(url),
-              });
-            }
-          }
-          entry.tail = data.length > 256 ? "" : data.slice(-256);
+          const joined = entry.tail + data;
+          discover(entry, joined, false);
+          entry.tail = joined.slice(-256);
           // A shell that prints faster than the screen reads waits for it, rather than piling up output.
           if (!entry.paused && entry.unread > PAUSE_ABOVE) {
             entry.paused = true;
@@ -333,6 +350,7 @@ export class Terminals extends Context.Service<
         const finish = (entry: Entry, code: number) => {
           flush(entry);
           if (entry.closed || entry.endedAt !== undefined) return;
+          discover(entry, entry.tail, true);
           entry.pty = undefined;
           entry.exitCode = code;
           entry.endedAt = ++entry.seq;
@@ -594,8 +612,8 @@ export class Terminals extends Context.Service<
             return [
               state,
               over
-                ? [screen, ...freshUrls(state, fresh.data), exitOf(entry.exitCode)]
-                : [screen, ...freshUrls(state, fresh.data)],
+                ? [screen, ...freshUrls(state, entry, fresh.data), exitOf(entry.exitCode)]
+                : [screen, ...freshUrls(state, entry, fresh.data)],
             ] as const;
           });
 
@@ -607,8 +625,12 @@ export class Terminals extends Context.Service<
         };
 
         /** The addresses a screen still shows that its viewer hasn't been told of. */
-        const freshUrls = (state: { seen: Set<string> }, data: string): ReadonlyArray<TerminalOutput> =>
-          urlsIn(data).flatMap((url) => freshUrl(state, url));
+        const freshUrls = (
+          state: { seen: Set<string> },
+          entry: Entry,
+          data: string,
+        ): ReadonlyArray<TerminalOutput> =>
+          urlsIn(data).flatMap((url) => (entry.urls.has(url) ? freshUrl(state, url) : []));
 
         const attach = (id: TerminalId, size: TerminalSize) =>
           Stream.unwrap(
@@ -620,7 +642,7 @@ export class Terminals extends Context.Service<
               const screen: TerminalOutput = { _tag: "Screen", data: first.data };
               const state = { expected: first.seq + 1, seen: new Set<string>() };
               if (entry.endedAt !== undefined && entry.endedAt <= first.seq) {
-                const urls = freshUrls(state, first.data);
+                const urls = freshUrls(state, entry, first.data);
                 return Stream.make(screen, ...urls, exitOf(entry.exitCode));
               }
               const viewer = { redrawnAt: Number.NEGATIVE_INFINITY };
@@ -633,7 +655,7 @@ export class Terminals extends Context.Service<
                 ),
                 Stream.takeUntil((output) => output._tag === "Exit"),
               );
-              return Stream.concat(Stream.make(screen, ...freshUrls(state, first.data)), live);
+              return Stream.concat(Stream.make(screen, ...freshUrls(state, entry, first.data)), live);
             }),
           );
 

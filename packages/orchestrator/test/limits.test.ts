@@ -2,12 +2,17 @@ import { makeFakeAdapter } from "@cerium/harness/testing";
 import type { AgentEvent, AgentId, EventPayload, LimitPolicy } from "@cerium/protocol";
 import { Store } from "@cerium/store";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect } from "effect";
+import { Duration, Effect, Scope } from "effect";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { Orchestrator, UserSettings, type CatalogEntry } from "../src/index.ts";
+import type { OrchestratorContext } from "../src/context.ts";
+import { OrchestratorError } from "../src/errors.ts";
+import type { LeadSwitching } from "../src/leadSwitching.ts";
+import { makeLimitPauses } from "../src/limitPauses.ts";
+import { makeRuntime } from "../src/runtime.ts";
 import { recordEvents, testLayer, testStore } from "./fakes.ts";
 
 const codexEntry: CatalogEntry = {
@@ -241,6 +246,134 @@ describe("Orchestrator limits", () => {
       Effect.provide(testLayer([claude.adapter, codex.adapter], { catalog: [codexEntry] })),
       Effect.scoped,
     );
+  });
+
+  it.live("pauses at an exhausted limit when moving to another harness fails before the handoff", () => {
+    const scope = Scope.makeUnsafe();
+    const runtimeScope = Scope.makeUnsafe();
+    return Effect.gen(function* () {
+      const info = {
+        id: "agt_limit" as AgentId,
+        threadId: "thr_limit" as never,
+        role: "lead",
+        provider: "claude",
+        model: "opus",
+        access: "auto",
+        state: "idle",
+        createdAt: 0,
+        updatedAt: 0,
+      } as const;
+      const rt = yield* makeRuntime(info as never, { scope: runtimeScope, sequence: 0, fresh: false });
+      const runtimes = new Map([[info.id, rt]]);
+      const emitted: Array<EventPayload> = [];
+      let handoffs = 0;
+      const ctx = {
+        store: { listEvents: () => Effect.succeed([]) },
+        adapters: new Map([["codex", {}]]),
+        catalog: { entries: Effect.succeed([codexEntry]) },
+        config: {
+          limitPause: { retry: Duration.millis(10), margin: Duration.zero, maxPauses: 2 },
+        },
+        settings: { get: Effect.succeed({ limits: { onLimit: "failover" } }) },
+        layerScope: scope,
+        pauseTimers: new Map(),
+        runtimes,
+        forAgent: () => (operation: Effect.Effect<never>) => operation,
+        emit: (_runtime: unknown, payload: EventPayload) => Effect.sync(() => void emitted.push(payload)),
+        emitTo: (_info: unknown, _runtime: unknown, payload: EventPayload) =>
+          Effect.sync(() => void emitted.push(payload)),
+        cancelPauseTimer: () => Effect.void,
+        threadInfo: () => Effect.succeed({ id: info.threadId, onLimit: "failover" }),
+      } as unknown as OrchestratorContext;
+      const leads = {
+        handOff: () => {
+          handoffs += 1;
+          return Effect.fail(new OrchestratorError({ reason: "unavailable", message: "handoff failed" }));
+        },
+      } as unknown as LeadSwitching;
+      const limits = makeLimitPauses(ctx, {} as never, leads);
+      yield* limits.handleLimit(rt, { _tag: "LimitReached", provider: "claude", message: "out" });
+      for (
+        let attempt = 0;
+        attempt < 100 && !emitted.some((payload) => payload._tag === "LimitPaused");
+        attempt++
+      ) {
+        yield* Effect.sleep("5 millis");
+      }
+      assert.strictEqual(handoffs, 1);
+      assert.deepInclude(
+        emitted.find((payload) => payload._tag === "LimitPaused"),
+        { _tag: "LimitPaused", provider: "claude", attempt: 1 },
+      );
+    });
+  });
+
+  it.live("reports a failed limit handoff whose runtime is already gone", () => {
+    const scope = Scope.makeUnsafe();
+    const runtimeScope = Scope.makeUnsafe();
+    return Effect.gen(function* () {
+      const info = {
+        id: "agt_limit" as AgentId,
+        threadId: "thr_limit" as never,
+        role: "lead",
+        provider: "claude",
+        model: "opus",
+        access: "auto",
+        state: "idle",
+        createdAt: 0,
+        updatedAt: 0,
+      } as const;
+      const rt = yield* makeRuntime(info as never, { scope: runtimeScope, sequence: 0, fresh: false });
+      const runtimes = new Map([[info.id, rt]]);
+      const emitted: Array<EventPayload> = [];
+      let handoffs = 0;
+      const ctx = {
+        store: { listEvents: () => Effect.succeed([]) },
+        adapters: new Map([["codex", {}]]),
+        catalog: { entries: Effect.succeed([codexEntry]) },
+        config: {
+          limitPause: { retry: Duration.millis(10), margin: Duration.zero, maxPauses: 2 },
+        },
+        settings: { get: Effect.succeed({ limits: { onLimit: "failover" } }) },
+        layerScope: scope,
+        pauseTimers: new Map(),
+        runtimes,
+        forAgent: () => (operation: Effect.Effect<never>) => operation,
+        emit: (_runtime: unknown, payload: EventPayload) => Effect.sync(() => void emitted.push(payload)),
+        emitTo: (_info: unknown, _runtime: unknown, payload: EventPayload) =>
+          Effect.sync(() => void emitted.push(payload)),
+        cancelPauseTimer: () => Effect.void,
+        threadInfo: () => Effect.succeed({ id: info.threadId, onLimit: "failover" }),
+      } as unknown as OrchestratorContext;
+      const leads = {
+        handOff: () => {
+          handoffs += 1;
+          runtimes.delete(info.id);
+          rt.ended = true;
+          return Effect.fail(new OrchestratorError({ reason: "unavailable", message: "handoff failed" }));
+        },
+      } as unknown as LeadSwitching;
+      const limits = makeLimitPauses(ctx, {} as never, leads);
+      yield* limits.handleLimit(rt, { _tag: "LimitReached", provider: "claude", message: "out" });
+      for (
+        let attempt = 0;
+        attempt < 100 && !emitted.some((payload) => payload._tag === "AgentError");
+        attempt++
+      ) {
+        yield* Effect.sleep("5 millis");
+      }
+      assert.strictEqual(handoffs, 1);
+      assert.isFalse(emitted.some((payload) => payload._tag === "LimitPaused"));
+      assert.deepInclude(
+        emitted.find((payload) => payload._tag === "AgentError"),
+        {
+          _tag: "AgentError",
+          kind: "unknown",
+          retryable: true,
+          message: "Couldn't move to codex after reaching the limit: handoff failed",
+        },
+      );
+    });
   });
 
   it.live("gives up after too many pauses in a row and says so", () => {

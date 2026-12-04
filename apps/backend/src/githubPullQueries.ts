@@ -54,7 +54,7 @@ import { parseDiff } from "./files.ts";
 // Searching
 
 /** Qualifiers of the user's own words that would leave the repository or the pull requests. */
-const FOREIGN_QUALIFIER = /^-?(?:repo|org|user|type|is:issue|in:issue):?/i;
+const FOREIGN_QUALIFIER = /^-?(?:(?:repo|org|user|type):|(?:is:issue|in:issue)$)/i;
 
 /** Whether the user's words choose a state themselves. */
 const STATE_QUALIFIER = /(?:^|\s)-?is:(?:open|closed|merged|unmerged)\b/i;

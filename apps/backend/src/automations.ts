@@ -304,12 +304,19 @@ export class Automations extends Context.Service<
             if (created._tag === "Failure")
               return yield* record({ ...base, failed: created.failure.message });
             const { thread, lead } = created.success;
-            // Named for when it ran, so the inbox tells one run from the next; a name differing from
-            // the one it was created with also stays, not replaced by a title from the prompt.
-            if (work === undefined)
-              yield* orchestrator
-                .renameThread(thread.id, runTitle(automation.name, at, occasion.push))
-                .pipe(Effect.ignore);
+            // Named for when it ran, so the inbox tells one run from the next; a GitHub thread's
+            // existing title is confirmed too, so neither is replaced by a title from the prompt.
+            if (work === undefined || occasion.reuse === undefined) {
+              const named = yield* orchestrator
+                .renameThread(
+                  thread.id,
+                  work === undefined ? runTitle(automation.name, at, occasion.push) : thread.title,
+                )
+                .pipe(Effect.result);
+              if (named._tag === "Failure") {
+                return yield* record({ ...base, threadId: thread.id, failed: named.failure.message });
+              }
+            }
             const text =
               work?.prompt ??
               (occasion.push === undefined

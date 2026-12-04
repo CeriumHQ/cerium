@@ -11,6 +11,7 @@ import {
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { writeFileAtomicSync } from "./atomicFile.ts";
 import { autostartEnabled, autostartProgram, setAutostart } from "./autostart.ts";
 
 // Staying reachable. While this machine is signed in to a Cerium
@@ -144,15 +145,21 @@ export const backgroundMode = (options: {
   let onBattery: boolean | undefined;
 
   const keepAwakeFile = () => join(app.getPath("userData"), "keep-awake");
+  // The effective mode for this run is separate from what is known to be on disk, so a failed
+  // save doesn't make a later attempt to choose the same mode skip retrying the write.
   let mode: KeepAwake | undefined;
+  let persistedMode: KeepAwake | undefined;
   const keepAwake = (): KeepAwake => {
     if (mode !== undefined) return mode;
+    let saved: KeepAwake | undefined;
     try {
-      const saved = readFileSync(keepAwakeFile(), "utf8").trim();
-      mode = isKeepAwake(saved) ? saved : "working";
+      const text = readFileSync(keepAwakeFile(), "utf8").trim();
+      if (isKeepAwake(text)) saved = text;
     } catch {
-      mode = "working";
+      // No readable saved choice; the default below applies.
     }
+    mode = saved ?? "working";
+    persistedMode = saved;
     return mode;
   };
 
@@ -184,7 +191,13 @@ export const backgroundMode = (options: {
           label: keepAwakeLabel[each],
           type: "radio",
           checked: each === keepAwake(),
-          click: () => setKeepAwake(each),
+          click: () => {
+            try {
+              setKeepAwake(each);
+            } catch (error) {
+              console.error(error);
+            }
+          },
         })),
       },
       { type: "separator" },
@@ -222,17 +235,22 @@ export const backgroundMode = (options: {
   };
 
   const setKeepAwake = (next: KeepAwake) => {
-    if (next !== keepAwake()) {
-      mode = next;
+    const changed = next !== keepAwake();
+    // The choice applies to this run even when saving it fails.
+    mode = next;
+    let failure: Error | undefined;
+    if (persistedMode !== next) {
       try {
-        writeFileSync(keepAwakeFile(), next);
-      } catch {
-        // Kept for this run; the next start falls back to the saved one.
+        writeFileAtomicSync(keepAwakeFile(), next);
+        persistedMode = next;
+      } catch (error) {
+        failure = new Error("Couldn't save the Keep awake setting.", { cause: error });
       }
-      options.onKeepAwakeChange?.(next);
     }
+    if (changed) options.onKeepAwakeChange?.(next);
     tray?.setContextMenu(trayMenu());
     syncBlocker();
+    if (failure !== undefined) throw failure;
     return next;
   };
 
@@ -257,7 +275,11 @@ export const backgroundMode = (options: {
         body: `Your other devices can reach this machine. Open or quit Cerium from ${where}.`,
       }).show();
     }
-    writeFileSync(shown, "");
+    try {
+      writeFileSync(shown, "");
+    } catch {
+      // Only the one-time hint is lost; it may show again on the next start.
+    }
   };
 
   app.on("before-quit", () => {

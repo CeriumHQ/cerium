@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
+import { Cause } from "effect";
 
 import { advisorModelHint } from "../src/features/settings/advisorModel.ts";
+import { effortRouterFailureNote } from "../src/features/settings/EffortRouter.tsx";
 import {
   keyStorageHint,
   OPENROUTER_KEYS_URL,
@@ -89,5 +91,34 @@ describe("advisor model hint", () => {
 
   it("says nothing for a listed model whose harness runs", () => {
     expect(advisorModelHint({ picked, listed: true, idle: false, loading: false })).toBeUndefined();
+  });
+});
+
+describe("effort router failure note", () => {
+  it("reads the exact unknown-request defect as a machine too old for the router", () => {
+    expect(effortRouterFailureNote(Cause.die("Unknown request tag: EffortRouterStatus"))).toBe(
+      "Update Cerium on that computer to use the effort router.",
+    );
+  });
+
+  it("does not match partial defects or causes of several reasons as an old machine", () => {
+    expect(effortRouterFailureNote(Cause.die("Unknown request tag: EffortRouterStatus extra"))).not.toBe(
+      "Update Cerium on that computer to use the effort router.",
+    );
+    const several = Cause.combine(
+      Cause.die("Unknown request tag: EffortRouterStatus"),
+      Cause.fail({ message: "Connection lost" }),
+    );
+    expect(effortRouterFailureNote(several)).not.toBe(
+      "Update Cerium on that computer to use the effort router.",
+    );
+  });
+
+  it("shows a defect string itself when it is not the unknown request", () => {
+    expect(effortRouterFailureNote(Cause.die("backend exploded"))).toBe("backend exploded");
+  });
+
+  it("falls back to the failure's message when the squash carries one", () => {
+    expect(effortRouterFailureNote(Cause.fail({ message: "Connection lost" }))).toBe("Connection lost");
   });
 });

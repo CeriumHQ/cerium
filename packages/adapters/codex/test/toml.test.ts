@@ -62,6 +62,71 @@ describe("setTomlKey", () => {
     );
   });
 
+  it("ignores tables and assignments inside multiline basic and literal strings", () => {
+    const fakeOnly = [
+      "[other]",
+      'notes = """',
+      "[mcp_servers.pencil]",
+      "mcp_servers.pencil.enabled = true",
+      '"""',
+      "literal = '''",
+      "[mcp_servers.pencil]",
+      '"""',
+      "'''",
+      "",
+    ].join("\n");
+    expect(hasTable(fakeOnly, server)).toBe(false);
+
+    const text = [
+      "[mcp_servers.pencil]",
+      'notes = """',
+      '\\"""',
+      "[other]",
+      "mcp_servers.pencil.enabled = true",
+      '"""',
+      "literal = '''",
+      "[mcp_servers.pencil]",
+      "mcp_servers.pencil.enabled = true",
+      "'''",
+      'command = "x"',
+      "",
+    ].join("\n");
+    expect(setTomlKey(text, server, "enabled", false)).toBe(
+      [
+        "[mcp_servers.pencil]",
+        'notes = """',
+        '\\"""',
+        "[other]",
+        "mcp_servers.pencil.enabled = true",
+        '"""',
+        "literal = '''",
+        "[mcp_servers.pencil]",
+        "mcp_servers.pencil.enabled = true",
+        "'''",
+        'command = "x"',
+        "enabled = false",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("replaces a real key after a multiline value without treating fake lines as syntax", () => {
+    const text = [
+      "[mcp_servers.pencil]",
+      'notes = """',
+      "[other]",
+      "enabled = true",
+      '"""',
+      "enabled = false",
+      "",
+    ].join("\n");
+    expect(setTomlKey(text, server, "enabled", true)).toBe(
+      ["[mcp_servers.pencil]", 'notes = """', "[other]", "enabled = true", '"""', "enabled = true", ""].join(
+        "\n",
+      ),
+    );
+  });
+
   it("isn't fooled by a # or = inside a string", () => {
     const text = '[mcp_servers.pencil]\nurl = "http://x/#a=b"\nenabled = false\n';
     expect(setTomlKey(text, server, "url", "http://y")).toBe(

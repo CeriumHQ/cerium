@@ -52,6 +52,7 @@ import { watchComputerUse } from "./computerUse.ts";
 import { continuations } from "./continuation.ts";
 import { parentPort } from "./shell.ts";
 import { runDesktopUpdate, watchDesktopUpdates } from "./desktopUpdates.ts";
+import { configuredDiscordClientId } from "./discord.ts";
 import { Drafts } from "./drafts.ts";
 import { EffortRouter } from "./effortRouter.ts";
 import { fileDiffOf, Files, resolveInside, type FilesError } from "./files.ts";
@@ -741,6 +742,7 @@ const working = Effect.gen(function* () {
  * and what its threads need the user for.
  */
 const DeviceHandlers = deviceHandlers({
+  discordPresenceAvailable: configuredDiscordClientId() !== undefined,
   overviews: Effect.map(Orchestrator, (orchestrator) => orchestrator.watchThreadOverviews),
   working,
   notifications: Effect.gen(function* () {

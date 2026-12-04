@@ -547,11 +547,13 @@ function CrashReportsRow({
   setState: (next: (current: CrashReportsState | undefined) => CrashReportsState | undefined) => void;
 }) {
   const bridge = shellBridge();
+  const [error, setError] = useState<string>();
   const change = (enabled: boolean) => {
+    setError(undefined);
     setState((current) => current && { ...current, enabled });
     void bridge?.setCrashReports?.(enabled).then(
       (next) => setState(() => next),
-      () => setState((current) => current && { ...current, enabled: !enabled }),
+      () => setError("This choice applies until Cerium restarts, but couldn't be saved."),
     );
   };
   return (
@@ -559,6 +561,7 @@ function CrashReportsRow({
       id="crash-reports"
       label="Send crash reports"
       hint="Anonymous: what failed and where. Never messages, files or paths."
+      error={error}
       control={(labelledBy) => (
         <SettingsSwitch checked={state.enabled} onCheckedChange={change} labelledBy={labelledBy} />
       )}
@@ -634,12 +637,10 @@ function KeepAwakeRow() {
   }, [bridge]);
 
   const change = (next: KeepAwake) => {
-    const previous = mode;
     setError(undefined);
     setMode(next);
     void bridge?.setKeepAwake?.(next).then(setMode, () => {
-      setMode(previous);
-      setError("Couldn't change that. Try again.");
+      setError("This choice applies until Cerium restarts, but couldn't be saved.");
     });
   };
 

@@ -55,7 +55,7 @@ const TIMELINE_PAGE = 100;
 // Searching
 
 /** Qualifiers of the user's own words that would leave the repository or the issues, which they can't. */
-const FOREIGN_QUALIFIER = /^-?(?:repo|org|user|type|is:pr|is:pull-request|in:pr)\b/i;
+const FOREIGN_QUALIFIER = /^-?(?:(?:repo|org|user|type):|(?:is:pr|is:pull-request|in:pr)$)/i;
 
 /** Whether the user's words choose open or closed issues themselves. */
 const STATE_QUALIFIER = /(?:^|\s)-?is:(?:open|closed)\b/i;

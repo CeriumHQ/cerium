@@ -38,6 +38,7 @@ import { EffortDecider } from "./effort.ts";
 import { notFound, OrchestratorError, unavailable } from "./errors.ts";
 import { makeEventFeeds } from "./eventFeeds.ts";
 import { Condenser, type pendingHandoff } from "./handoff.ts";
+import { heldItemId } from "./heldNotices.ts";
 import type { ModelChoice, SpawnRequest } from "./inputs.ts";
 import { choiceOf, isAdvisor, isHelper, isReviewer, type OpenQuestion, type Runtime } from "./runtime.ts";
 import { ProjectScripts } from "./scripts.ts";
@@ -154,7 +155,7 @@ export const makeOrchestratorContext = Effect.gen(function* () {
     Effect.forkScoped,
   );
   /** Threads still waiting for their first message to name them, with the title they started with. */
-  const untitled = new Map<ThreadId, string>();
+  const untitled = new Map<ThreadId, { readonly title: string; readonly naming?: true }>();
   /** What a lead picked back up after a rewind keeps for the user's next message. */
   const held = new Map<
     AgentId,
@@ -341,6 +342,16 @@ export const makeOrchestratorContext = Effect.gen(function* () {
   const emitTo = (info: AgentInfo, rt: Runtime | undefined, payload: EventPayload) =>
     rt === undefined ? emitStored(info, payload) : emit(rt, payload);
 
+  /** Records a notice held for an agent's next turn, returning the input that carries it. */
+  const recordNotice = (rt: Runtime, text: string, id?: string) =>
+    Effect.gen(function* () {
+      const noticeId = id ?? (yield* makeId("notice"));
+      yield* emit(rt, { _tag: "NoticeHeld", id: noticeId, text }).pipe(
+        Effect.catch((error) => Effect.logWarning(`Could not save informational notice: ${error.message}`)),
+      );
+      return { _tag: "SystemNotice", id: noticeId, text } as const;
+    });
+
   /**
    * Records the model, effort and speed an agent runs with from its next turn: on its runtime, if it
    * has one, in the store, and in its transcript. A lead with no runtime starts its next session on
@@ -391,9 +402,17 @@ export const makeOrchestratorContext = Effect.gen(function* () {
     agentId: AgentId,
     items: readonly [InputItem, ...Array<InputItem>],
   ): readonly [InputItem, ...Array<InputItem>] => {
-    const [head, ...tail] = heldNotices.get(agentId) ?? [];
+    const heldItems = heldNotices.get(agentId) ?? [];
     heldNotices.delete(agentId);
-    return head === undefined ? items : [head, ...tail, ...items];
+    if (heldItems.length === 0) return items;
+    const seen = new Set<string>();
+    return [...heldItems, ...items].filter((item) => {
+      const id = heldItemId(item);
+      if (id === undefined) return true;
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    }) as unknown as readonly [InputItem, ...Array<InputItem>];
   };
 
   /** Holds an item for the agent's next turn, whatever starts it, rather than starting one. */
@@ -706,6 +725,7 @@ export const makeOrchestratorContext = Effect.gen(function* () {
     deliver,
     withHeld,
     holdNotice,
+    recordNotice,
     releaseAdvisor,
     releaseReview,
     setState,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
+import { archiveConfirmed } from "../src/features/threads/Inbox.tsx";
 import {
   entryThreads,
   groupRuns,
@@ -265,5 +266,55 @@ describe("isUnread", () => {
     expect(isUnread(state, "opened", now - 2 * HOUR)).toBe(false);
     expect(isUnread(state, "opened", now - HOUR)).toBe(true);
     expect(isUnread(state, "flagged", now - 20 * HOUR)).toBe(true);
+  });
+});
+
+describe("archiveConfirmed", () => {
+  const deferred = <T>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (error: unknown) => void;
+    const promise = new Promise<T>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    return { promise, resolve, reject };
+  };
+
+  it("answers only the threads the archive confirmed, in order", async () => {
+    const gone = [thread("a"), thread("b"), thread("c")];
+    const answers = new Map([
+      ["a", deferred<boolean>()],
+      ["b", deferred<boolean>()],
+      ["c", deferred<boolean>()],
+    ]);
+    const pending = archiveConfirmed(gone, (id) => answers.get(id)!.promise);
+    answers.get("b")!.resolve(false);
+    answers.get("c")!.reject(new Error("offline"));
+    answers.get("a")!.resolve(true);
+    expect((await pending).map(({ id }) => id)).toEqual(["a"]);
+  });
+
+  it("answers every thread when all confirm, however they settle", async () => {
+    const gone = [thread("a"), thread("b")];
+    const answers = new Map([
+      ["a", deferred<boolean>()],
+      ["b", deferred<boolean>()],
+    ]);
+    const pending = archiveConfirmed(gone, (id) => answers.get(id)!.promise);
+    answers.get("b")!.resolve(true);
+    answers.get("a")!.resolve(true);
+    expect((await pending).map(({ id }) => id)).toEqual(["a", "b"]);
+  });
+
+  it("answers none when every archive fails or refuses", async () => {
+    const gone = [thread("a"), thread("b")];
+    const answers = new Map([
+      ["a", deferred<boolean>()],
+      ["b", deferred<boolean>()],
+    ]);
+    const pending = archiveConfirmed(gone, (id) => answers.get(id)!.promise);
+    answers.get("a")!.reject(new Error("offline"));
+    answers.get("b")!.resolve(false);
+    expect(await pending).toEqual([]);
   });
 });

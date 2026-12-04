@@ -46,6 +46,8 @@ export interface Runtime {
   info: AgentInfo;
   /** Undefined while the harness session starts; messages wait in the inbox meanwhile. */
   session: AgentSession | undefined;
+  /** Completed to cancel a turn whose input is waiting for its session to start. */
+  pendingStartupTurn: Deferred.Deferred<void> | undefined;
   /** Settles once the session has started, or failed to. */
   started: Deferred.Deferred<AgentSession, OrchestratorError>;
   sessionScope: Scope.Closeable | undefined;
@@ -145,6 +147,7 @@ export const makeRuntime = (
     const rt: Runtime = {
       info,
       session: undefined,
+      pendingStartupTurn: undefined,
       started: yield* Deferred.make<AgentSession, OrchestratorError>(),
       sessionScope: undefined,
       sessionPermit: yield* Semaphore.make(1),

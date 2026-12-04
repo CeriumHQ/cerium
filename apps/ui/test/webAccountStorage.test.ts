@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { VaultError } from "@cerium/account";
 import { beforeEach, describe, expect, it, vi } from "@effect/vitest";
 
 import { locks } from "node:worker_threads";
@@ -9,7 +10,8 @@ import { enqueue, flushOutbox, outboxAtom, queueMessage } from "../src/features/
 import { addTask, tasksAtom } from "../src/features/tasks/tasks.ts";
 import * as storage from "../src/web/accountStorage.ts";
 import { historyKey, saveThreadHistory } from "../src/web/threadHistory.ts";
-import { pageAccount } from "../src/web/accountStorage.ts";
+
+import { pageAccount, vaultFailure } from "../src/web/accountStorage.ts";
 
 const origin = "https://relay.example";
 const linked = (id: string) =>
@@ -76,8 +78,10 @@ describe("the web account owning a document", () => {
     // Even before the browser delivers the storage event, neither old document can read Bev's
     // credential or undo her sign-in when its own in-flight work finishes.
     for (const stale of [alice, otherTab]) {
-      expect(() => stale.read()).toThrow("sign-in changed");
-      expect(() => stale.write(undefined)).toThrow("sign-in changed");
+      for (const act of [() => stale.read(), () => stale.write(undefined)]) {
+        expect(act).toThrow(VaultError);
+        expect(act).toThrow("This browser's sign-in changed in another tab. Reload this page and try again.");
+      }
       expect(stale.key("cerium:outbox")).toBeUndefined();
     }
     const bev = open();
@@ -174,5 +178,33 @@ describe("the web account owning a document", () => {
     const page = open();
     expect(page.owns("Alice")).toBe(false);
     for (const key of keys) expect(page.key(key)).toBeUndefined();
+  });
+});
+
+describe("vaultFailure", () => {
+  it("passes an already typed error through", () => {
+    const typed = new VaultError({ message: "typed" });
+    expect(vaultFailure(typed)).toBe(typed);
+  });
+
+  it("maps a full browser storage apart from a blocked one", () => {
+    for (const name of ["QuotaExceededError", "NS_ERROR_DOM_QUOTA_REACHED"]) {
+      const error = new DOMException("full", name);
+      const failure = vaultFailure(error);
+      expect(failure).toBeInstanceOf(VaultError);
+      expect(failure.message).toBe(
+        "This browser's site storage is full. Free some space and try signing in again.",
+      );
+    }
+  });
+
+  it("maps a blocked or throwing storage to the site data message", () => {
+    for (const cause of [new DOMException("denied", "SecurityError"), new Error("anything"), undefined]) {
+      const failure = vaultFailure(cause);
+      expect(failure).toBeInstanceOf(VaultError);
+      expect(failure.message).toBe(
+        "This browser keeps no data for Cerium's site, so it can't stay signed in. Allow site data.",
+      );
+    }
   });
 });

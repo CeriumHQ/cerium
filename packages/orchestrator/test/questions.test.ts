@@ -2,7 +2,7 @@ import { makeFakeAdapter } from "@cerium/harness/testing";
 import type { AgentEvent, AgentId, InputItem, Question } from "@cerium/protocol";
 import { Store } from "@cerium/store";
 import { assert, describe, it } from "@effect/vitest";
-import { Duration, Effect } from "effect";
+import { Duration, Effect, Fiber } from "effect";
 
 import { Orchestrator, type CatalogEntry } from "../src/index.ts";
 import { answerNotice, answerProblem, questionProblem, tidyResponse } from "../src/questions.ts";
@@ -227,6 +227,52 @@ describe("Questions through ask_user", () => {
       }).pipe(Effect.provide(testLayer([fake.adapter])), Effect.scoped);
     },
   );
+
+  it.live("denies a child's own approval when its lead is interrupted with children", () => {
+    const fake = makeFakeAdapter("claude");
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator;
+      const { waitFor } = yield* recordEvents;
+      const { lead } = yield* startWorkThread;
+      const spawned = yield* orchestrator.spawn(lead.id, {
+        role: "painter",
+        model: "scout",
+        access: "ask",
+        prompt: "paint it",
+      });
+      const childId = spawned._tag === "Spawned" ? spawned.agentId : lead.id;
+
+      const waiting = yield* orchestrator
+        .requestApproval(childId, {
+          toolName: "mcp__tools__paint",
+          summary: "Paint the wall",
+          input: {},
+        })
+        .pipe(Effect.forkChild);
+      const notice = yield* waitFor((events) =>
+        inputsOf(events, lead.id).find(
+          (item) => item._tag === "SystemNotice" && item.text.includes("mcp__tools__paint"),
+        ),
+      );
+      const text = notice._tag === "SystemNotice" ? notice.text : "";
+      const requestId = /requestId ([^)]+)\)/.exec(text)?.[1] ?? "";
+      assert.notStrictEqual(requestId, "");
+
+      yield* orchestrator.interruptAgent(lead.id, { includeChildren: true });
+      assert.deepStrictEqual(yield* Fiber.join(waiting), {
+        decision: "deny",
+        scope: "once",
+        message: "The user interrupted the turn this request was part of.",
+      });
+      const late = yield* Effect.flip(
+        orchestrator.answerChildPermission(lead.id, childId, requestId, {
+          decision: "allow",
+          scope: "once",
+        }),
+      );
+      assert.strictEqual(late.reason, "notFound");
+    }).pipe(Effect.provide(testLayer([fake.adapter], { catalog: [scout] })), Effect.scoped);
+  });
 
   it.live("closes the question as expired when the agent is interrupted", () => {
     const fake = makeFakeAdapter("claude");

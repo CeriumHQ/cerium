@@ -119,6 +119,65 @@ describe("Checkpoints", () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
+  it.effect("leaves a nested repository without a commit out and saves the other files", () =>
+    Effect.gen(function* () {
+      const { folder, write, checkpoints, spawner } = yield* setup;
+      const before = yield* checkpoints.save(folder);
+      yield* spawner.string(ChildProcess.make("git", ["init", "-q", "nested"], { cwd: folder }));
+      yield* write("nested/inside.ts", "uncommitted\n");
+      yield* write("src/c.ts", "new\n");
+      const after = yield* checkpoints.save(folder);
+      assert.deepStrictEqual(yield* checkpoints.changes(folder, before, after), [
+        { path: "src/c.ts", change: "added" },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("fails rather than keeping a stale snapshot when git can't add every file", () =>
+    Effect.gen(function* () {
+      const { folder, home, write, checkpoints, spawner } = yield* setup;
+      const first = yield* checkpoints.save(folder);
+      let failAdd = true;
+      const selective = ChildProcessSpawner.make((command) => {
+        if (
+          command._tag === "StandardCommand" &&
+          command.command === "git" &&
+          command.args.includes("add") &&
+          command.args.includes("--ignore-errors") &&
+          failAdd
+        ) {
+          return spawner.spawn(
+            ChildProcess.make(
+              process.execPath,
+              [
+                "-e",
+                "console.error('error: open(\"unreadable\"): Permission denied'); console.error('error: unable to write new index file: No space left on device'); process.exit(1)",
+              ],
+              { cwd: command.options.cwd, stdin: "ignore" },
+            ),
+          );
+        }
+        return spawner.spawn(command);
+      });
+      const selectiveCheckpoints = Context.get(
+        yield* Layer.build(checkpointsLayer({ directory: home })).pipe(
+          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, selective),
+        ),
+        Checkpoints,
+      );
+
+      yield* write("src/a.ts", "changed\n");
+      const error = yield* selectiveCheckpoints.save(folder).pipe(Effect.flip);
+      assert.strictEqual(error.message, "Couldn't save the folder's files.");
+      failAdd = false;
+      const saved = yield* selectiveCheckpoints.save(folder);
+      assert.notStrictEqual(saved, first);
+      assert.deepStrictEqual(yield* selectiveCheckpoints.changes(folder, first, saved), [
+        { path: "src/a.ts", change: "modified" },
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
   it.effect("puts back the files it is asked to, as a snapshot held them, and no others", () =>
     Effect.gen(function* () {
       const { folder, write, read, exists, checkpoints, fs, path } = yield* setup;

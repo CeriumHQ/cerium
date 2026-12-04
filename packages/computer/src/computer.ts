@@ -4,12 +4,14 @@ import {
   Deferred,
   Duration,
   Effect,
+  Exit,
   FileSystem,
   Layer,
   Option,
   Path,
   Schedule,
   Schema,
+  Scope,
   Semaphore,
   Stream,
   SubscriptionRef,
@@ -113,6 +115,10 @@ interface ThreadUse {
   stopped: Deferred.Deferred<void>;
 }
 
+interface SessionStart {
+  readonly done: Deferred.Deferred<string, ComputerError>;
+}
+
 export class Computer extends Context.Service<
   Computer,
   {
@@ -179,6 +185,7 @@ export class Computer extends Context.Service<
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
+        const serviceScope = yield* Scope.Scope;
         const release = releaseFor(process.platform, process.arch);
         const installDirectory = path.join(options.toolsDirectory, AGENT_DESKTOP_VERSION);
         const executable = release === undefined ? undefined : path.join(installDirectory, release.files[0]!);
@@ -198,6 +205,7 @@ export class Computer extends Context.Service<
           SubscriptionRef.update(status, (current) => ({ ...current, tool }));
 
         const threads = new Map<ThreadId, ThreadUse>();
+        const starting = new Map<ThreadId, SessionStart>();
         const paused = new Set<ThreadId>();
         /** Real input from two agents at once would interleave: one at a time. */
         const physicalLock = yield* Semaphore.make(1);
@@ -428,36 +436,89 @@ export class Computer extends Context.Service<
             ? Effect.void
             : spawn(executable, ["session", "end", session]).pipe(Effect.ignore);
 
+        const startSession = (threadId: ThreadId, start: SessionStart) =>
+          Effect.gen(function* () {
+            const outcome = yield* Effect.exit(
+              Effect.gen(function* () {
+                const started = yield* command([
+                  "session",
+                  "start",
+                  "--name",
+                  SESSION_NAME,
+                  "--no-trace",
+                  "--cursor",
+                  "--multi-agent",
+                ]);
+                const id = (started.data as { readonly session_id?: unknown } | undefined)?.session_id;
+                if (!started.ok || typeof id !== "string") {
+                  return yield* failure("run", "agent-desktop couldn't start a session.");
+                }
+                return id;
+              }),
+            );
+            if (Exit.isFailure(outcome)) {
+              if (starting.get(threadId) === start) starting.delete(threadId);
+              yield* Deferred.done(start.done, outcome);
+              return;
+            }
+            const id = outcome.value;
+            const use = threads.get(threadId);
+            if (starting.get(threadId) === start && use !== undefined) {
+              starting.delete(threadId);
+              use.session = id;
+              use.agents.clear();
+              yield* Deferred.succeed(start.done, id);
+              return;
+            }
+            yield* endSession(id);
+            yield* Deferred.fail(
+              start.done,
+              failure("stopped", "The user stopped computer use in this thread."),
+            );
+          });
+
         /** The thread's agent-desktop session, started with a cursor per agent the first time. */
         const begin = (caller: Caller) =>
           Effect.gen(function* () {
-            if (paused.has(caller.threadId)) {
-              return yield* failure(
-                "stopped",
-                "The user stopped computer use in this thread. Don't use the computer again unless they ask you to.",
+            const registered: { readonly use: ThreadUse; readonly start: SessionStart | undefined } =
+              yield* Effect.gen(function* () {
+                if (paused.has(caller.threadId)) {
+                  return yield* failure(
+                    "stopped",
+                    "The user stopped computer use in this thread. Don't use the computer again unless they ask you to.",
+                  );
+                }
+                let use = threads.get(caller.threadId);
+                if (use === undefined) {
+                  use = { agents: new Map(), stopped: Deferred.makeUnsafe<void>() };
+                  threads.set(caller.threadId, use);
+                }
+                if (use.session !== undefined) return { use, start: undefined };
+                let start = starting.get(caller.threadId);
+                if (start === undefined) {
+                  start = { done: Deferred.makeUnsafe<string, ComputerError>() };
+                  starting.set(caller.threadId, start);
+                  yield* Effect.forkIn(startSession(caller.threadId, start), serviceScope, {
+                    uninterruptible: false,
+                  });
+                }
+                return { use, start };
+              }).pipe(Effect.uninterruptible);
+            const { use, start } = registered;
+            let session = use.session;
+            if (start !== undefined) {
+              session = yield* Deferred.await(start.done).pipe(
+                Effect.raceFirst(
+                  Deferred.await(use.stopped).pipe(
+                    Effect.andThen(
+                      Effect.fail(failure("stopped", "The user stopped computer use in this thread.")),
+                    ),
+                  ),
+                ),
               );
             }
-            let use = threads.get(caller.threadId);
-            if (use === undefined) {
-              use = { agents: new Map(), stopped: yield* Deferred.make<void>() };
-              threads.set(caller.threadId, use);
-            }
-            if (use.session === undefined) {
-              const started = yield* command([
-                "session",
-                "start",
-                "--name",
-                SESSION_NAME,
-                "--no-trace",
-                "--cursor",
-                "--multi-agent",
-              ]);
-              const id = (started.data as { readonly session_id?: unknown } | undefined)?.session_id;
-              if (!started.ok || typeof id !== "string") {
-                return yield* failure("run", "agent-desktop couldn't start a session.");
-              }
-              use.session = id;
-              use.agents.clear();
+            if (session === undefined || threads.get(caller.threadId) !== use || use.session !== session) {
+              return yield* failure("stopped", "The user stopped computer use in this thread.");
             }
             const now = Date.now();
             let agent = use.agents.get(caller.agentId);
@@ -467,7 +528,7 @@ export class Computer extends Context.Service<
               // The cursor says whose it is; a computer that can't draw one (Wayland) still works.
               yield* command([
                 "--session",
-                use.session,
+                session,
                 "--agent-id",
                 agentDesktopName(caller.agentId),
                 "cursor-overlay",
@@ -479,7 +540,7 @@ export class Computer extends Context.Service<
             agent.busy++;
             agent.lastAt = now;
             yield* publishSessions;
-            return { use, agent, session: use.session };
+            return { use, agent, session };
           });
 
         /** Runs `work` as the caller's call: counted as use, and ended when the user stops the thread. */
@@ -587,10 +648,18 @@ export class Computer extends Context.Service<
         const endThread = (threadId: ThreadId) =>
           Effect.gen(function* () {
             const use = threads.get(threadId);
-            if (use === undefined) return;
+            const start = starting.get(threadId);
+            if (use === undefined && start === undefined) return;
             threads.delete(threadId);
-            yield* Deferred.succeed(use.stopped, undefined);
-            yield* endSession(use.session);
+            starting.delete(threadId);
+            if (use !== undefined) yield* Deferred.succeed(use.stopped, undefined);
+            if (start !== undefined) {
+              yield* Deferred.fail(
+                start.done,
+                failure("stopped", "The user stopped computer use in this thread."),
+              );
+            }
+            yield* endSession(use?.session);
             yield* publishSessions;
           });
 

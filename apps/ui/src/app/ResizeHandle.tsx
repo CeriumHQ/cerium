@@ -129,7 +129,7 @@ export function ResizeHandle({
       }`}
     >
       {/* The seam only shows once it's reached for, so the frame stays quiet. */}
-      <span className="absolute inset-y-4 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-fg-tertiary opacity-0 transition-opacity delay-150 duration-150 group-hover:opacity-60 group-focus-visible:opacity-80 group-data-dragging:opacity-80 group-data-dragging:delay-0" />
+      <span className="absolute inset-y-4 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-fg-tertiary opacity-0 resize-grip transition-opacity delay-150 duration-150 group-hover:opacity-60 group-focus-visible:opacity-80 group-data-dragging:opacity-80 group-data-dragging:delay-0" />
     </div>
   );
 }

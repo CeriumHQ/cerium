@@ -10,6 +10,9 @@ const fake = vi.hoisted(() => ({
   blockers: new Set<number>(),
   nextBlocker: 1,
   tooltip: "",
+  failWrites: false,
+  nextFd: 1,
+  fds: new Map<number, string>(),
   menu: [] as Array<{
     label?: string;
     submenu?: Array<{ label: string; checked: boolean; click: () => void }>;
@@ -53,7 +56,30 @@ vi.mock("node:fs", () => ({
     if (value === undefined) throw Object.assign(new Error("missing"), { code: "ENOENT" });
     return value;
   },
-  writeFileSync: (path: string, value: string) => fake.files.set(path, value),
+  openSync: (path: string) => {
+    if (fake.failWrites) throw new Error("disk full");
+    fake.files.set(path, "");
+    const fd = fake.nextFd++;
+    fake.fds.set(fd, path);
+    return fd;
+  },
+  writeFileSync: (pathOrFd: string | number, value: string) => {
+    if (typeof pathOrFd === "string") {
+      fake.files.set(pathOrFd, value);
+      return;
+    }
+    const path = fake.fds.get(pathOrFd);
+    if (path !== undefined) fake.files.set(path, value);
+  },
+  fsyncSync: () => undefined,
+  closeSync: (fd: number) => fake.fds.delete(fd),
+  renameSync: (from: string, to: string) => {
+    fake.files.set(to, fake.files.get(from) ?? "");
+    fake.files.delete(from);
+  },
+  rmSync: (path: string) => {
+    fake.files.delete(path);
+  },
 }));
 
 const FILE = join("user", "keep-awake");
@@ -68,6 +94,8 @@ beforeEach(() => {
   fake.onBattery = false;
   fake.blockers.clear();
   fake.tooltip = "";
+  fake.failWrites = false;
+  fake.fds.clear();
   fake.menu = [];
 });
 
@@ -112,6 +140,35 @@ describe("keeping awake", () => {
 
     background.setSignedIn(false);
     expect(awake()).toBe(false);
+  });
+
+  it("surfaces a save failure over IPC while keeping this run's choice", () => {
+    const background = mode();
+    background.setSignedIn(true);
+    fake.failWrites = true;
+
+    expect(() => background.setKeepAwake("always")).toThrow("Couldn't save the Keep awake setting.");
+    expect(background.keepAwake()).toBe("always");
+    expect(awake()).toBe(true);
+    expect(fake.files.has(FILE)).toBe(false);
+
+    fake.failWrites = false;
+    expect(background.setKeepAwake("always")).toBe("always");
+    expect(fake.files.get(FILE)).toBe("always");
+  });
+
+  it("logs a tray persistence failure while keeping the effective choice", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const background = mode();
+    background.setSignedIn(true);
+    fake.failWrites = true;
+
+    const choices = fake.menu.find((item) => item.label === "Keep awake")!.submenu!;
+    choices.find((each) => each.label === "Always")!.click();
+
+    expect(background.keepAwake()).toBe("always");
+    expect(error).toHaveBeenCalledOnce();
+    expect(String(error.mock.calls[0]?.[0])).toContain("Couldn't save the Keep awake setting.");
   });
 
   it("starts out keeping awake only while agents work", () => {

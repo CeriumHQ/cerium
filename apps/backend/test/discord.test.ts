@@ -16,8 +16,17 @@ import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { activityOf, discordPresence } from "../src/discord.ts";
-import { connectDiscord, discordPipes, encodeFrame, FrameReader, Op, type Frame } from "../src/discordIpc.ts";
+import { activityOf, configuredDiscordClientId, discordPresence } from "../src/discord.ts";
+import {
+  connectDiscord,
+  DiscordIpcError,
+  DiscordUnavailable,
+  discordPipes,
+  encodeFrame,
+  FrameReader,
+  Op,
+  type Frame,
+} from "../src/discordIpc.ts";
 
 const thread = (id: string, cwd?: string): ThreadInfo => ({
   id: id as ThreadId,
@@ -55,6 +64,17 @@ describe("frames", () => {
     expect(reader.push(both.subarray(0, 5))).toEqual([]);
     expect(reader.push(both.subarray(5, one.length + 3))).toEqual([{ op: Op.frame, payload: { cmd: "A" } }]);
     expect(reader.push(both.subarray(one.length + 3))).toEqual([{ op: Op.ping, payload: { n: 2 } }]);
+  });
+});
+
+describe("the configured Discord application", () => {
+  it("accepts only a synthetic Discord id of seventeen to twenty digits", () => {
+    expect(configuredDiscordClientId(undefined)).toBeUndefined();
+    expect(configuredDiscordClientId("0000000000000000000")).toBeUndefined();
+    expect(configuredDiscordClientId("12345678901234567")).toBe("12345678901234567");
+    expect(configuredDiscordClientId(" 12345678901234567890 ")).toBe("12345678901234567890");
+    expect(configuredDiscordClientId("1234567890123456")).toBeUndefined();
+    expect(configuredDiscordClientId("123456789012345678901")).toBeUndefined();
   });
 });
 
@@ -196,11 +216,14 @@ describe("the Discord connection", () => {
   });
 
   it("fails when Discord isn't running or refuses the application", async () => {
-    await expect(connectDiscord("123", [join(tmpdir(), "cerium-no-discord.sock")])).rejects.toThrow(
-      "Discord isn't running.",
+    await expect(connectDiscord("123", [join(tmpdir(), "cerium-no-discord.sock")])).rejects.toBeInstanceOf(
+      DiscordUnavailable,
     );
     const discord = await fakeDiscord({ refuse: "Invalid Client ID" });
-    await expect(connectDiscord("bad", [discord.path])).rejects.toThrow("Invalid Client ID");
+    const refusal = await connectDiscord("bad", [discord.path]).catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(DiscordIpcError);
+    expect(refusal).not.toBeInstanceOf(DiscordUnavailable);
+    expect((refusal as Error).message).toBe("Invalid Client ID");
   });
 });
 

@@ -1,18 +1,26 @@
 import type { LucideIcon } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 
-/** An action a swipe reveals on a card's underlay. */
-export interface SwipeAction {
+/**
+ * An action a swipe reveals on a card's underlay. One that takes the card to another list answers
+ * whether it worked: the card slides back if it didn't or can't say. One that keeps the card runs
+ * fire and forget.
+ */
+export type SwipeAction = {
   readonly label: string;
   readonly icon: LucideIcon;
   /** What the underlay floods with once a full swipe would run it; neutral never floods. */
   readonly tone: "success" | "accent" | "neutral";
-  /** It takes the card to another list: a full swipe runs it, and the card slides out as it does. */
-  readonly leaves: boolean;
-  readonly run: () => void;
   /** What tapping its revealed button does instead of `run`, such as offering choices; the card stays. */
   readonly tap?: () => void;
-}
+} & (
+  | {
+      /** It takes the card to another list: a full swipe runs it, and the card slides out as it does. */
+      readonly leaves: true;
+      readonly run: () => Promise<boolean>;
+    }
+  | { readonly leaves: false; readonly run: () => void }
+);
 
 /** The gesture's thresholds, in CSS pixels and fractions of the card's width. */
 export const SWIPE = {
@@ -32,8 +40,6 @@ export const SWIPE = {
   fling: 0.5,
   settle: 250,
   leave: 200,
-  /** How long a card that slid out waits for its action before coming back. */
-  revert: 1500,
 } as const;
 
 export type SwipeIntent = "undecided" | "horizontal" | "ignore";
@@ -147,7 +153,10 @@ export function SwipeableCard({
     travel: number;
   }>(undefined);
   const swallowClick = useRef(false);
-  const timers = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  /** An action being committed: the gesture and its taps wait for it rather than starting another. */
+  const committing = useRef(false);
+  const mounted = useRef(false);
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
   const [side, setSide] = useState<"leading" | "trailing">();
   const [armed, setArmed] = useState(false);
   const [open, setOpen] = useState(false);
@@ -155,7 +164,9 @@ export function SwipeableCard({
   const closeLatest = useRef<() => void>(undefined);
   const [closer] = useState(() => () => closeLatest.current?.());
 
-  const trailingFull = trailing.find((action) => action.leaves);
+  const trailingFull = trailing.find(
+    (action): action is Extract<SwipeAction, { leaves: true }> => action.leaves,
+  );
   const sides: SwipeSides = {
     leading: leading !== undefined,
     trailing: trailing.length,
@@ -164,7 +175,11 @@ export function SwipeableCard({
   };
 
   const later = (run: () => void, ms: number) => {
-    timers.current.push(setTimeout(run, ms));
+    const handle = setTimeout(() => {
+      timers.current.delete(handle);
+      run();
+    }, ms);
+    timers.current.add(handle);
   };
   const place = (x: number, duration = 0, easing = "var(--ease-out-soft)") => {
     const element = layer.current;
@@ -186,36 +201,58 @@ export function SwipeableCard({
   useLayoutEffect(() => {
     closeLatest.current = close;
   });
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const claimOpen = () => {
     if (closeOpen !== undefined && closeOpen !== closer) closeOpen();
     closeOpen = closer;
   };
-  const commit = (action: SwipeAction, direction: 1 | -1) => {
+  const commit = (action: Extract<SwipeAction, { leaves: true }>, direction: 1 | -1) => {
+    if (committing.current) return;
+    committing.current = true;
     if (closeOpen === closer) closeOpen = undefined;
     setOpen(false);
     const width = root.current?.offsetWidth ?? 0;
     const slides = !reducedMotion();
-    if (slides) place(direction * (width + 8), SWIPE.leave, "var(--ease-in-soft)");
-    later(action.run, slides ? SWIPE.leave : 0);
-    // The list folds the card away once the action lands; if it fails the card comes back.
-    later(() => {
-      setArmed(false);
-      close();
-    }, SWIPE.revert);
+    const perform = () => {
+      void (async () => {
+        try {
+          // The list folds the card away once the action lands; it stays out until it does.
+          if (await action.run()) return;
+        } catch {
+          // A rejected action is no action: the card comes back below.
+        }
+        if (!mounted.current) return;
+        committing.current = false;
+        setArmed(false);
+        closeLatest.current?.();
+      })();
+    };
+    if (slides) {
+      place(direction * (width + 8), SWIPE.leave, "var(--ease-in-soft)");
+      later(perform, SWIPE.leave);
+    } else perform();
   };
   const tap = (action: SwipeAction, direction: 1 | -1) => {
+    if (committing.current) return;
     if (action.leaves && action.tap === undefined) {
       setArmed(true);
       commit(action, direction);
       return;
     }
     close();
-    later(action.tap ?? action.run, reducedMotion() ? 0 : SWIPE.settle);
+    if (action.tap) later(action.tap, reducedMotion() ? 0 : SWIPE.settle);
+    else if (!action.leaves) later(action.run, reducedMotion() ? 0 : SWIPE.settle);
   };
 
   useEffect(
     () => () => {
       for (const timer of timers.current) clearTimeout(timer);
+      timers.current.clear();
       if (closeOpen === closer) closeOpen = undefined;
     },
     [closer],
@@ -224,11 +261,11 @@ export function SwipeableCard({
   useEffect(() => {
     if (!open) return;
     const outside = (event: globalThis.PointerEvent) => {
-      if (!(event.target instanceof Node) || !root.current?.contains(event.target)) close();
+      if (!(event.target instanceof Node) || !root.current?.contains(event.target)) closeLatest.current?.();
     };
     document.addEventListener("pointerdown", outside, true);
     return () => document.removeEventListener("pointerdown", outside, true);
-  });
+  }, [open]);
 
   const end = (event: PointerEvent<HTMLDivElement>, cancelled: boolean) => {
     const current = gesture.current;
@@ -244,7 +281,7 @@ export function SwipeableCard({
           trailingCommits: false,
         })
       : swipeRelease(current.travel, offset.current, current.velocity, width, sides);
-    if (release === "commitLeading" && leading) commit(leading, 1);
+    if (release === "commitLeading" && leading?.leaves === true) commit(leading, 1);
     else if (release === "commitTrailing" && trailingFull) commit(trailingFull, -1);
     else if (release === "openLeading" || release === "openTrailing") {
       claimOpen();
@@ -302,7 +339,14 @@ export function SwipeableCard({
         ref={layer}
         className={`relative pointer-coarse:touch-pan-y ${side === undefined ? "" : "rounded-xl bg-surface-window"}`}
         onPointerDown={(event) => {
-          if (!enabled || event.pointerType === "mouse" || event.button !== 0 || !coarsePointer()) return;
+          if (
+            !enabled ||
+            committing.current ||
+            event.pointerType === "mouse" ||
+            event.button !== 0 ||
+            !coarsePointer()
+          )
+            return;
           // A touch on an open card closes it rather than opening the thread under it.
           swallowClick.current = open;
           if (open) {

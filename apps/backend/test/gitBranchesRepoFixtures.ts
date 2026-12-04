@@ -1,4 +1,4 @@
-import { NodeServices } from "@effect/platform-node";
+import { NodeFileSystem, NodePath, NodeServices } from "@effect/platform-node";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
@@ -7,7 +7,23 @@ import { GitBranches } from "../src/gitBranches.ts";
 import { madeOnce } from "./repositories.ts";
 
 // Real repositories, as the service sees them.
-const TestLayer = GitBranches.layer.pipe(Layer.provide(Git.layer), Layer.provideMerge(NodeServices.layer));
+const TestLayer = GitBranches.layer.pipe(
+  Layer.provideMerge(Git.layer),
+  Layer.provideMerge(NodeServices.layer),
+);
+
+/** The test services over one spawner, with the same Git service exposed to the test and branches. */
+export const layerWithSpawner = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]) =>
+  GitBranches.layer.pipe(
+    Layer.provideMerge(Git.layer),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        NodeFileSystem.layer,
+        NodePath.layer,
+        Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      ),
+    ),
+  );
 
 /** Runs git in `cwd` as the test's own user, away from the machine's git configuration. */
 const git = Effect.fn("git")(function* (cwd: string, ...args: Array<string>) {

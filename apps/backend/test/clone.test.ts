@@ -1,6 +1,11 @@
-import { describe, expect, it } from "@effect/vitest";
+import { NodeFileSystem, NodePath } from "@effect/platform-node";
+import { join } from "node:path";
+import { assert, describe, expect, it } from "@effect/vitest";
+import { Context, Effect, FileSystem, Layer, Sink, Stream } from "effect";
+import { ChildProcessSpawner } from "effect/process";
 
-import { plainGitFailure, refuseCloneUrl, repositoryName } from "../src/clone.ts";
+import { plainGitFailure, refuseCloneUrl, Repositories, repositoryName } from "../src/clone.ts";
+import { Git } from "../src/git.ts";
 
 describe("refuseCloneUrl", () => {
   it("accepts web, git and SSH addresses", () => {
@@ -73,4 +78,70 @@ describe("plainGitFailure", () => {
     );
     expect(plainGitFailure("", "The clone didn't finish.")).toBe("The clone didn't finish.");
   });
+});
+
+const spawnerWith = (chunks: ReadonlyArray<string>, code: number) =>
+  ChildProcessSpawner.make(() => {
+    const stderr = Stream.make(...chunks.map((text) => new TextEncoder().encode(text)));
+    return Effect.succeed(
+      ChildProcessSpawner.makeHandle({
+        pid: ChildProcessSpawner.ProcessId(1),
+        exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(code)),
+        isRunning: Effect.succeed(false),
+        kill: () => Effect.void,
+        stdin: Sink.drain,
+        stdout: Stream.empty,
+        stderr,
+        all: stderr,
+        getInputFd: () => Sink.drain,
+        getOutputFd: () => Stream.empty,
+        unref: Effect.succeed(Effect.void),
+      }),
+    );
+  });
+
+const platform = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]) =>
+  Layer.mergeAll(
+    NodeFileSystem.layer,
+    NodePath.layer,
+    Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+  );
+
+const cloning = (spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]) =>
+  Effect.gen(function* () {
+    const context = yield* Layer.build(
+      Repositories.layer.pipe(Layer.provide(Git.layer), Layer.provideMerge(platform(spawner))),
+    );
+    const fs = Context.get(context, FileSystem.FileSystem);
+    const parent = yield* fs.makeTempDirectoryScoped();
+    return { parent, repositories: Context.get(context, Repositories) };
+  });
+
+describe("Repositories.clone", () => {
+  it.effect("reads progress lines whole however git's output is chunked", () =>
+    Effect.gen(function* () {
+      const { parent, repositories } = yield* cloning(
+        spawnerWith(["Cloning in", "to repo\rReceive", "d 1\r", "\nFinished"], 0),
+      );
+      const events = yield* repositories
+        .clone("https://example.com/team/repo.git", parent)
+        .pipe(Stream.runCollect);
+      assert.deepStrictEqual(events, [
+        { _tag: "Progress", text: "Cloning into repo" },
+        { _tag: "Progress", text: "Received 1" },
+        { _tag: "Progress", text: "Finished" },
+        { _tag: "Cloned", path: join(parent, "repo") },
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("fails with git's complaint from the same output", () =>
+    Effect.gen(function* () {
+      const { parent, repositories } = yield* cloning(spawnerWith(["fatal: bo", "om\n"], 1));
+      const error = yield* repositories
+        .clone("https://example.com/team/repo.git", parent)
+        .pipe(Stream.runCollect, Effect.flip);
+      assert.strictEqual(error.message, "boom");
+    }).pipe(Effect.scoped),
+  );
 });

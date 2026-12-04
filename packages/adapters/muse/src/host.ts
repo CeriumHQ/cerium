@@ -23,7 +23,7 @@ class StderrTail {
     return this.#text
       .split(/\r?\n/)
       .filter((line) => line.trim() !== "")
-      .at(0);
+      .at(-1);
   }
 }
 
@@ -63,11 +63,11 @@ export const openHost = (executablePath: string, args: ReadonlyArray<string>, op
             throw error;
           }
         },
-        // `muse serve` explains a refused run (an unknown `-c` key, a bad flag) on its first stderr line.
-        catch: (cause) =>
-          failure(`Could not start \`muse serve\`${stderr.lastLine() ? `: ${stderr.lastLine()}` : ""}`)(
-            cause,
-          ),
+        // Muse can explain a refused run on stderr.
+        catch: (cause) => {
+          const detail = stderr.lastLine();
+          return failure(`Could not start \`muse serve\`${detail ? `: ${detail}` : ""}`)(cause);
+        },
       });
     }),
     (spawned) =>

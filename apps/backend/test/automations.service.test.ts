@@ -1,5 +1,5 @@
 import { Account } from "@cerium/account";
-import { Orchestrator, type CreateThreadInput } from "@cerium/orchestrator";
+import { Orchestrator, OrchestratorError, type CreateThreadInput } from "@cerium/orchestrator";
 import type {
   AgentEvent,
   AgentId,
@@ -26,7 +26,7 @@ import { Reviews } from "../src/reviews.ts";
 const at = (day: number, hours: number, minutes = 0) => new Date(2026, 9, day, hours, minutes).getTime();
 
 /** A backend whose orchestrator records the threads it's asked for, and whose pushes the test ends. */
-const makeBackend = (github?: Layer.Layer<GitHub>, reviews?: Layer.Layer<Reviews>) =>
+const makeBackend = (github?: Layer.Layer<GitHub>, reviews?: Layer.Layer<Reviews>, renameFails = false) =>
   Effect.gen(function* () {
     const root = "/automations-test";
     const project = `${root}/app`;
@@ -97,9 +97,13 @@ const makeBackend = (github?: Layer.Layer<GitHub>, reviews?: Layer.Layer<Reviews
           return { thread, lead };
         }),
       renameThread: (threadId: ThreadId, title: string) =>
-        Effect.sync(() => {
-          started[Number(threadId.slice(4)) - 1]!.title = title;
-        }),
+        renameFails
+          ? Effect.fail(
+              new OrchestratorError({ reason: "unavailable", message: "The title store is offline." }),
+            )
+          : Effect.sync(() => {
+              started[Number(threadId.slice(4)) - 1]!.title = title;
+            }),
       sendUserMessage: (agentId: AgentId, text: string) =>
         Effect.sync(() => {
           started[Number(agentId.slice(4)) - 1]!.text = text;
@@ -249,6 +253,19 @@ describe("Automations", () => {
       assert.strictEqual(run.cause, "manual");
       assert.strictEqual(run.threadId, "thr_1");
       assert.strictEqual(started.length, 1);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("records a manual run whose thread couldn't be renamed, without sending its prompt", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(at(26, 12));
+      const { automations, input, started } = yield* makeBackend(undefined, undefined, true);
+      const saved = yield* automations.save(undefined, input({ _tag: "Weekdays", at: 9 * 60 }));
+      const run = yield* automations.runNow(saved.id);
+      assert.strictEqual(run.threadId, "thr_1");
+      assert.strictEqual(run.failed, "The title store is offline.");
+      assert.strictEqual(started.length, 1);
+      assert.isUndefined(started[0]?.text);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 

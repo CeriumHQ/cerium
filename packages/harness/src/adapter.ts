@@ -193,7 +193,7 @@ export interface PastHistory {
 export interface AgentSession {
   readonly events: Stream.Stream<AdapterEvent, HarnessFailure>;
   send(text: string, extras?: TurnExtras): Effect.Effect<void, HarnessFailure>;
-  respondToPermission(requestId: string, decision: PermissionDecision): Effect.Effect<void>;
+  respondToPermission(requestId: string, decision: PermissionDecision): Effect.Effect<void, HarnessFailure>;
   readonly interrupt: Effect.Effect<void, HarnessFailure>;
   setModel(model: string): Effect.Effect<void, HarnessFailure>;
   setEffort(effort: ReasoningEffort): Effect.Effect<void, HarnessFailure>;

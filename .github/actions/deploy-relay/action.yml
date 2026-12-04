@@ -3,8 +3,8 @@ description: >-
   Deploys the relay with this version's web UI and website, which the `web` artifact brings
   (.github/actions/web), and earlier releases' web UI builds. Runs before the installers are
   published, so the relay already reads what the new version sends, and records the checked-out commit
-  as a `relay` deployment, which scripts/ci-plan.ts diffs pushes against. Without a Cloudflare token it
-  warns and deploys nothing.
+  as a `relay` deployment, which scripts/ci-plan.ts diffs pushes against. A fork without a Cloudflare
+  token explicitly skips the deployment; anywhere else a missing token fails.
 
 inputs:
   version:
@@ -29,8 +29,12 @@ runs:
       shell: bash
       run: |
         if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-          echo "::warning::CLOUDFLARE_API_TOKEN isn't set, so the relay wasn't deployed with $VERSION's web UI."
-          exit 0
+          if [ "$REPOSITORY_IS_FORK" = "true" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN isn't available to this fork, so the relay deployment was skipped."
+            exit 0
+          fi
+          echo "::error::CLOUDFLARE_API_TOKEN isn't set, so the relay can't be deployed with $VERSION's web UI."
+          exit 1
         fi
         if [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then unset CLOUDFLARE_ACCOUNT_ID; fi
         bun run --cwd apps/relay builds
@@ -41,6 +45,7 @@ runs:
         CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
         GH_TOKEN: ${{ inputs.github-token }}
         GH_REPO: ${{ github.repository }}
+        REPOSITORY_IS_FORK: ${{ github.event.repository.fork }}
 
     # A missing record only makes the next push deploy again, so it warns instead of failing a
     # deployment that already went out.

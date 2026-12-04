@@ -62,6 +62,17 @@ describe("searching", () => {
     );
   });
 
+  it("removes only whole qualifiers that leave the repository's pull requests", () => {
+    expect(
+      pullRequestSearch("team/app", {
+        search:
+          "repo organization user typescript -org is:issues is:issue-like -Repo:other/x ORG:outside user:else type:issue is:issue -in:issue crash",
+      }),
+    ).toBe(
+      "repo:team/app is:pr is:open repo organization user typescript -org is:issues is:issue-like crash sort:updated-desc",
+    );
+  });
+
   it("reads a page of the list", () => {
     const page = parsePullRequestPage({
       search: { issueCount: 41, pageInfo: { hasNextPage: true, endCursor: "C1" }, nodes: [node, {}, null] },

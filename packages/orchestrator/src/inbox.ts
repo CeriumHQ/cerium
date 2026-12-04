@@ -23,11 +23,13 @@ export const makeInbox = (ctx: OrchestratorContext, sessions: AgentSessions, rew
     untitled,
     held,
     forAgent,
+    inThread,
     agentInfo,
     makeId,
     emit,
     emitStored,
     holdNotice,
+    recordNotice,
     endPause,
     updateThread,
   } = ctx;
@@ -40,7 +42,7 @@ export const makeInbox = (ctx: OrchestratorContext, sessions: AgentSessions, rew
    */
   const nameThread = (
     lead: Runtime,
-    startedAs: string,
+    naming: { readonly title: string; readonly naming: true },
     text: string,
     attachments: ReadonlyArray<Attachment>,
   ) =>
@@ -53,11 +55,23 @@ export const makeInbox = (ctx: OrchestratorContext, sessions: AgentSessions, rew
         lead: { provider, model },
       });
       if (Option.isNone(title)) return;
-      const thread = yield* store.getThread(threadId).pipe(Effect.mapError(unavailable));
-      if (Option.isNone(thread) || thread.value.title !== startedAs) return;
-      yield* updateThread(threadId, { title: title.value });
-      yield* emit(lead, { _tag: "ThreadRenamed", title: title.value });
-    }).pipe(Effect.catchCause((cause) => Effect.logWarning("Couldn't name a thread", cause)));
+      yield* inThread(threadId)(
+        Effect.gen(function* () {
+          if (untitled.get(threadId) !== naming) return;
+          const thread = yield* store.getThread(threadId).pipe(Effect.mapError(unavailable));
+          if (Option.isNone(thread) || thread.value.title !== naming.title) return;
+          yield* updateThread(threadId, { title: title.value });
+          yield* emit(lead, { _tag: "ThreadRenamed", title: title.value });
+        }),
+      );
+    }).pipe(
+      Effect.catchCause((cause) => Effect.logWarning("Couldn't name a thread", cause)),
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (untitled.get(lead.info.threadId) === naming) untitled.delete(lead.info.threadId);
+        }),
+      ),
+    );
 
   /**
    * The user's message to a lead; one a lead wrote for them when it started the thread says so.
@@ -96,10 +110,14 @@ export const makeInbox = (ctx: OrchestratorContext, sessions: AgentSessions, rew
         // loop clears the mark when it takes the inbox.
         rt.userWaiting = true;
         yield* Queue.offerAll(rt.inbox, [...undelivered, message, ...notices]);
-        const startedAs = untitled.get(rt.info.threadId);
-        untitled.delete(rt.info.threadId);
-        if (startedAs !== undefined && text.trim() !== "") {
-          yield* Effect.forkIn(nameThread(rt, startedAs, text, attachments), layerScope);
+        const intent = untitled.get(rt.info.threadId);
+        if (intent !== undefined && intent.naming !== true) {
+          if (text.trim() === "") untitled.delete(rt.info.threadId);
+          else {
+            const naming = { title: intent.title, naming: true } as const;
+            untitled.set(rt.info.threadId, naming);
+            yield* Effect.forkIn(nameThread(rt, naming, text, attachments), layerScope);
+          }
         }
       }),
     );
@@ -173,11 +191,8 @@ export const makeInbox = (ctx: OrchestratorContext, sessions: AgentSessions, rew
     Effect.gen(function* () {
       const rt = runtimes.get(agentId);
       if (rt === undefined || rt.ended) return;
-      const id = yield* makeId("notice");
-      yield* emit(rt, { _tag: "NoticeHeld", id, text }).pipe(
-        Effect.catch((error) => Effect.logWarning(`Could not save informational notice: ${error.message}`)),
-      );
-      holdNotice(agentId, { _tag: "SystemNotice", id, text });
+      const notice = yield* recordNotice(rt, text);
+      holdNotice(agentId, notice);
     });
 
   const wake = (agentId: AgentId, text: string) =>

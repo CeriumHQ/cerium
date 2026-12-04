@@ -1,9 +1,9 @@
 import { findBrowser, launchBrowser, Page, pickPage } from "@cerium/browser";
 import { readFileSync } from "node:fs";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { artifactDocument, fontFaces } from "./document.ts";
@@ -64,18 +64,21 @@ const readLocalFiles = async (html: string, folder: string | undefined) => {
     try {
       if (type === undefined || !isAbsolute(path))
         throw new Error("not an absolute path to a known kind of file");
-      const { size } = await stat(path);
       if (type.kind === "image") {
+        const { size } = await stat(path);
         if (size > MAX_IMAGE_BYTES) throw new Error("larger than 25 MB");
         urls.set(path, `data:${type.mediaType};base64,${(await readFile(path)).toString("base64")}`);
         continue;
       }
-      const inside = folder === undefined ? undefined : relative(resolve(folder), resolve(path));
-      if (inside === undefined || inside === "" || inside.startsWith("..") || isAbsolute(inside)) {
+      if (folder === undefined) throw new Error("data files are embedded only from the thread's folder");
+      const [root, file] = await Promise.all([realpath(folder), realpath(path)]);
+      const inside = relative(resolve(root), resolve(file));
+      if (!(inside !== "" && inside !== ".." && !inside.startsWith(`..${sep}`) && !isAbsolute(inside))) {
         throw new Error("data files are embedded only from the thread's folder");
       }
+      const { size } = await stat(file);
       if (size > MAX_DATA_BYTES) throw new Error("larger than 2 MB");
-      urls.set(path, dataFileUrl(type.mediaType, await readFile(path, "utf8")));
+      urls.set(path, dataFileUrl(type.mediaType, await readFile(file, "utf8")));
     } catch (cause) {
       const reason =
         typeof cause === "object" && cause !== null && "code" in cause ? String(cause.code) : String(cause);
@@ -122,60 +125,62 @@ export const previewArtifact = async (input: {
   const { urls, missing } = await readLocalFiles(input.html, input.folder);
   const folder = await mkdtemp(join(tmpdir(), "cerium-artifact-"));
   const file = join(folder, "artifact.html");
-  await writeFile(
-    file,
-    artifactDocument(withLocalFiles(input.html, urls), {
-      theme: input.theme ?? DEFAULT_THEMES[input.mode],
-      fonts: appFonts(),
-      standalone: input.standalone,
-    }),
-  );
-  const browser = await launchBrowser({ executable, visible: false, width: input.width, height: 800 });
-  let page: Page | undefined;
   try {
-    page = await Page.open((await pickPage(browser.origin)).webSocketDebuggerUrl);
-    const loads: Array<{ level: string; text: string }> = [];
-    page.cdp.on("Log.entryAdded", (event) => {
-      const entry = event.entry ?? {};
-      if (entry.level === "error" || entry.level === "warning") {
-        loads.push({ level: entry.level, text: String(entry.text ?? "").slice(0, 500) });
-      }
-    });
-    await page.cdp.send("Log.enable");
-    await page.viewport({ width: input.width, height: 800, scale, mobile: false });
-    await page.cdp.send("Emulation.setDefaultBackgroundColorOverride", {
-      color: rgba(BACKDROPS[input.theme?.mode ?? input.mode]),
-    });
-    // A slow CDN only delays the load event; the page is measured as it stands.
-    await page.navigate(pathToFileURL(file).href, 15_000).catch(() => undefined);
-    await sleep(400);
-    const first = await page.evaluate<number>(MEASURE);
-    // The conversation's frame takes the page's height, so the page is measured again at it.
-    const frame = Math.max(1, Math.min(first, ARTIFACT_MAX_HEIGHT));
-    await page.viewport({ width: input.width, height: frame, scale, mobile: false });
-    await page.settle(250);
-    const second = await page.evaluate<number>(MEASURE);
-    const contentHeight = Math.min(second, ARTIFACT_MAX_HEIGHT);
-    if (contentHeight !== frame) {
-      await page.viewport({
-        width: input.width,
-        height: Math.max(1, contentHeight),
-        scale,
-        mobile: false,
+    await writeFile(
+      file,
+      artifactDocument(withLocalFiles(input.html, urls), {
+        theme: input.theme ?? DEFAULT_THEMES[input.mode],
+        fonts: appFonts(),
+        standalone: input.standalone,
+      }),
+    );
+    const browser = await launchBrowser({ executable, visible: false, width: input.width, height: 800 });
+    let page: Page | undefined;
+    try {
+      page = await Page.open((await pickPage(browser.origin)).webSocketDebuggerUrl);
+      const loads: Array<{ level: string; text: string }> = [];
+      page.cdp.on("Log.entryAdded", (event) => {
+        const entry = event.entry ?? {};
+        if (entry.level === "error" || entry.level === "warning") {
+          loads.push({ level: entry.level, text: String(entry.text ?? "").slice(0, 500) });
+        }
       });
-      await page.settle(150);
+      await page.cdp.send("Log.enable");
+      await page.viewport({ width: input.width, height: 800, scale, mobile: false });
+      await page.cdp.send("Emulation.setDefaultBackgroundColorOverride", {
+        color: rgba(BACKDROPS[input.theme?.mode ?? input.mode]),
+      });
+      await page.navigate(pathToFileURL(file).href, 15_000);
+      await sleep(400);
+      const first = await page.evaluate<number>(MEASURE);
+      // The conversation's frame takes the page's height, so the page is measured again at it.
+      const frame = Math.max(1, Math.min(first, ARTIFACT_MAX_HEIGHT));
+      await page.viewport({ width: input.width, height: frame, scale, mobile: false });
+      await page.settle(250);
+      const second = await page.evaluate<number>(MEASURE);
+      const contentHeight = Math.min(second, ARTIFACT_MAX_HEIGHT);
+      if (contentHeight !== frame) {
+        await page.viewport({
+          width: input.width,
+          height: Math.max(1, contentHeight),
+          scale,
+          mobile: false,
+        });
+        await page.settle(150);
+      }
+      const png = await page.screenshot({ fullPage: false });
+      return {
+        png,
+        width: input.width,
+        contentHeight,
+        growsWithFrame: second > first + 2,
+        console: [...missing, ...page.drainConsole(), ...loads].slice(0, 50),
+      };
+    } finally {
+      page?.close();
+      await browser.close();
     }
-    const png = await page.screenshot({ fullPage: false });
-    return {
-      png,
-      width: input.width,
-      contentHeight,
-      growsWithFrame: second > first + 2,
-      console: [...missing, ...page.drainConsole(), ...loads].slice(0, 50),
-    };
   } finally {
-    page?.close();
-    await browser.close();
     await rm(folder, { recursive: true, force: true });
   }
 };

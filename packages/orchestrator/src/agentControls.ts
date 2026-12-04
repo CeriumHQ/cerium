@@ -1,5 +1,5 @@
 import type { AgentId, ThreadId } from "@cerium/protocol";
-import { Effect, Option, Queue } from "effect";
+import { Deferred, Effect, Option, Queue } from "effect";
 
 import type { OrchestratorContext } from "./context.ts";
 import { notAllowed, notFound, OrchestratorError, unavailable } from "./errors.ts";
@@ -35,32 +35,48 @@ export const makeAgentControls = (ctx: OrchestratorContext, turns: Turns, reques
     stopRuntime,
   } = ctx;
   const { steer, compactTurn } = turns;
-  const { answerRequest, releaseOwnRequests } = requests;
+  const { answerRequest, releaseOwnRequests, releaseChildRequests } = requests;
 
   const interruptAgent = Effect.fn("Orchestrator.interruptAgent")(function* (
     agentId: AgentId,
     options?: { readonly includeChildren?: boolean },
   ) {
     const rt = yield* runtime(agentId);
-    // A session still starting has no turn to interrupt.
-    yield* (rt.session?.interrupt ?? Effect.void).pipe(Effect.mapError(unavailable));
-    // What the agent was waiting on the user for is no longer worth an answer; the adapter closes
-    // its own, and this closes any it didn't, so a question never outlives the stop.
-    yield* expireQuestions(rt).pipe(Effect.ignore);
-    yield* releaseOwnRequests(rt, "The user interrupted the turn this request was part of.");
-    if (options?.includeChildren ?? config.stopChildrenWithLead) {
-      yield* Effect.forEach(
-        childrenOf(agentId),
-        (child) =>
-          (child.session?.interrupt ?? Effect.void).pipe(
-            Effect.ignore,
-            Effect.andThen(expireQuestions(child).pipe(Effect.ignore)),
-          ),
-        {
-          discard: true,
-        },
-      );
+    const children = (options?.includeChildren ?? config.stopChildrenWithLead) ? childrenOf(agentId) : [];
+    const targets = [rt, ...children];
+    const startupCancelled = new Set<AgentId>();
+    // A turn waiting for its session is cancelled before any harness call below can block on a
+    // permission answer. Its marker is synchronous, so the turn loop sees it even mid-start.
+    for (const target of targets) {
+      const pending = target.pendingStartupTurn;
+      if (
+        pending !== undefined &&
+        (Deferred.doneUnsafe(pending, Effect.void) || Deferred.isDoneUnsafe(pending))
+      )
+        startupCancelled.add(target.info.id);
     }
+    // What the agents were waiting on is no longer worth an answer; approvals are released before
+    // interrupts, since a harness blocked on one can't end its turn. Questions expire even when an
+    // adapter's interrupt then fails.
+    yield* Effect.forEach(
+      targets,
+      (target) =>
+        Effect.gen(function* () {
+          yield* expireQuestions(target).pipe(Effect.ignore);
+          const message = "The user interrupted the turn this request was part of.";
+          yield* releaseOwnRequests(target, message);
+          yield* releaseChildRequests(target, message);
+        }),
+      { discard: true, concurrency: "unbounded" },
+    );
+    if (!startupCancelled.has(rt.info.id)) {
+      yield* (rt.session?.interrupt ?? Effect.void).pipe(Effect.mapError(unavailable));
+    }
+    yield* Effect.forEach(
+      children.filter((child) => !startupCancelled.has(child.info.id)),
+      (child) => (child.session?.interrupt ?? Effect.void).pipe(Effect.ignore),
+      { discard: true, concurrency: "unbounded" },
+    );
   });
 
   const steerAgent = Effect.fn("Orchestrator.steerAgent")(function* (agentId: AgentId) {
@@ -187,7 +203,10 @@ export const makeAgentControls = (ctx: OrchestratorContext, turns: Turns, reques
       yield* emit(lead, { _tag: "SpawnApprovalResolved", requestId, decision: "deny" });
     }
     const working = members.filter((rt) => rt.info.state === "running" || rt.info.state === "queued");
-    for (const rt of working) rt.halted = true;
+    for (const rt of working) {
+      rt.halted = true;
+      if (rt.pendingStartupTurn !== undefined) Deferred.doneUnsafe(rt.pendingStartupTurn, Effect.void);
+    }
     yield* Effect.forEach(
       members,
       (rt) =>

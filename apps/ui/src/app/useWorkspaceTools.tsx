@@ -1,7 +1,7 @@
 import { type AgentEvent, type ThreadId } from "@cerium/protocol";
 import { RegistryContext, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { useContext } from "react";
+import { useContext, useLayoutEffect, useRef } from "react";
 
 import { artifactEventsAtom, sendMessage } from "../backend/atoms.ts";
 import { refreshIssueList } from "../backend/issues.ts";
@@ -398,6 +398,24 @@ export function useWorkspaceTools({
     viewed !== undefined && (viewedArtifacts.length > 0 || artifactsProject !== undefined);
   const threadOf = (threadId: string) =>
     overviews.find((overview) => overview.thread.id === threadId)?.thread;
+  /** The artifact reveal under way: one at a time, cancelled when its thread leaves the view. */
+  const artifactReveal = useRef<{ threadId: string; controller: AbortController }>(undefined);
+  const activeArtifactThread = solo?.id ?? current;
+  useLayoutEffect(() => {
+    const request = artifactReveal.current;
+    if (request !== undefined && request.threadId !== activeArtifactThread) {
+      request.controller.abort();
+      artifactReveal.current = undefined;
+    }
+  }, [activeArtifactThread]);
+  useLayoutEffect(
+    () => () => {
+      artifactReveal.current?.controller.abort();
+      artifactReveal.current = undefined;
+    },
+    [],
+  );
+
   /** Brings an artifact into view in its conversation, opening that thread first when it isn't open. */
   const showArtifact = (artifact: PanelArtifact) => {
     if (artifact.threadId !== viewed?.thread.id) {
@@ -408,7 +426,10 @@ export function useWorkspaceTools({
     }
     // The narrow window shows one pane: the conversation takes the panel's place.
     if (compact) closePanel("artifacts");
-    void revealArtifact(artifact.id);
+    artifactReveal.current?.controller.abort();
+    const controller = new AbortController();
+    artifactReveal.current = { threadId: artifact.threadId, controller };
+    void revealArtifact(artifact.id, artifact.threadId, controller.signal);
   };
 
   return {

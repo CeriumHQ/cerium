@@ -1,5 +1,7 @@
 import { Checkbox } from "@base-ui/react/checkbox";
 import { Popover } from "@base-ui/react/popover";
+import { Radio } from "@base-ui/react/radio";
+import { RadioGroup } from "@base-ui/react/radio-group";
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 import type { IssueFilters } from "@cerium/rpc";
@@ -50,23 +52,16 @@ function Tick({
 }
 
 /** A line the user can choose: a check beside the one that's chosen. */
-function Choice({
-  chosen,
-  onChoose,
-  children,
-}: {
-  chosen: boolean;
-  onChoose: () => void;
-  children: ReactNode;
-}) {
+function Choice({ value, children }: { value: string; children: ReactNode }) {
   return (
-    // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-    <button type="button" role="radio" aria-checked={chosen} onClick={onChoose} className={rowClass}>
+    <Radio.Root value={value} className={rowClass}>
       <span className="grid size-4 shrink-0 place-items-center">
-        {chosen ? <Check size={13} strokeWidth={2} /> : null}
+        <Radio.Indicator>
+          <Check size={13} strokeWidth={2} />
+        </Radio.Indicator>
       </span>
       <span className="min-w-0 flex-1 truncate">{children}</span>
-    </button>
+    </Radio.Root>
   );
 }
 
@@ -81,7 +76,12 @@ function FilterForm({
 }) {
   const choices = Option.getOrUndefined(AsyncResult.value(useAtomValue(issueChoicesAtom(cwd))));
   const chosenLabels = new Set(filters.labels ?? []);
-  const milestone = filters.milestone ?? (filters.noMilestone === true ? "none" : undefined);
+  const milestone =
+    filters.milestone !== undefined
+      ? `milestone:${filters.milestone}`
+      : filters.noMilestone === true
+        ? "none"
+        : "any";
   const set = (patch: Partial<IssueFilters>): IssueFilters => ({ ...filters, ...patch });
   return (
     <div className="flex min-h-0 flex-col">
@@ -139,27 +139,31 @@ function FilterForm({
             </>
           )}
           {choices === undefined || choices.milestones.length === 0 ? null : (
-            <div role="radiogroup" aria-label="Milestone">
+            <>
               <Heading>Milestone</Heading>
-              <Choice
-                chosen={milestone === undefined}
-                onChoose={() => onChange(withMilestone(filters, undefined))}
+              <RadioGroup
+                aria-label="Milestone"
+                value={milestone}
+                onValueChange={(value) => {
+                  if (typeof value !== "string") return;
+                  if (value === "any") onChange(withMilestone(filters, undefined));
+                  else if (value === "none") onChange(withMilestone(filters, "none"));
+                  else if (value.startsWith("milestone:"))
+                    onChange({
+                      ...withMilestone(filters, undefined),
+                      milestone: value.slice("milestone:".length),
+                    });
+                }}
               >
-                Any
-              </Choice>
-              <Choice chosen={milestone === "none"} onChoose={() => onChange(withMilestone(filters, "none"))}>
-                None
-              </Choice>
-              {choices.milestones.map((each) => (
-                <Choice
-                  key={each.title}
-                  chosen={milestone === each.title}
-                  onChoose={() => onChange(withMilestone(filters, each.title))}
-                >
-                  {each.title}
-                </Choice>
-              ))}
-            </div>
+                <Choice value="any">Any</Choice>
+                <Choice value="none">None</Choice>
+                {choices.milestones.map((each) => (
+                  <Choice key={each.title} value={`milestone:${each.title}`}>
+                    {each.title}
+                  </Choice>
+                ))}
+              </RadioGroup>
+            </>
           )}
         </div>
       </ScrollArea>

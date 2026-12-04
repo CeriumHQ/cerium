@@ -13,10 +13,11 @@ import {
   type ErrorEvent,
 } from "@sentry/electron/main";
 import { app } from "electron";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { release } from "node:os";
 import { join } from "node:path";
 
+import { writeFileAtomicSync } from "./atomicFile.ts";
 import { errorOf, fingerprintOf, limitKeyOf, reportLimiter, type CrashReport } from "./crashReport.ts";
 import { scrubEvent } from "./scrub.ts";
 
@@ -126,13 +127,16 @@ export const startCrashReports = (channel: string) => {
   return {
     state: (): CrashReportsState => ({ available: available(), enabled }),
     setEnabled: (next: boolean): CrashReportsState => {
+      // The choice applies to this run even when saving it fails; turning reports off can't wait.
       enabled = next;
+      let failure: Error | undefined;
       try {
-        writeFileSync(settingFile(), JSON.stringify({ enabled: next }));
-      } catch {
-        // Kept for this run only; the next starts with reports on again.
+        writeFileAtomicSync(settingFile(), JSON.stringify({ enabled: next }));
+      } catch (error) {
+        failure = new Error("Couldn't save the crash reports setting.", { cause: error });
       }
       if (next) start(channel);
+      if (failure !== undefined) throw failure;
       return { available: available(), enabled };
     },
   };

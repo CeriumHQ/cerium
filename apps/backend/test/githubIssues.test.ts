@@ -67,6 +67,17 @@ describe("issueSearch", () => {
     );
   });
 
+  it("removes only whole qualifiers that leave the repository's issues", () => {
+    expect(
+      issueSearch("acme/app", {
+        search:
+          "repo organization user typescript -org is:pr-like is:pull-requested in:pr-body -Repo:other/x ORG:outside user:else type:pr is:pr is:pull-request -in:pr crash",
+      }),
+    ).toBe(
+      "repo:acme/app is:issue is:open repo organization user typescript -org is:pr-like is:pull-requested in:pr-body crash sort:updated-desc",
+    );
+  });
+
   it("lets the user's own state and sort stand in for the defaults", () => {
     expect(issueSearch("acme/app", { search: "is:closed sort:comments-desc" })).toBe(
       "repo:acme/app is:issue is:closed sort:comments-desc",

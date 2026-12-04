@@ -48,6 +48,7 @@ export const deviceHandlers = <W, N, K, B, O = never>(own: {
   readonly notifications: Effect.Effect<Stream.Stream<ThreadNotification>, never, N>;
   readonly saveEffortRouterKey: Effect.Effect<SaveEffortRouterKey, never, K>;
   readonly browser: Effect.Effect<BrowserHosting, never, B>;
+  readonly discordPresenceAvailable?: boolean;
   readonly overviews?: Effect.Effect<Stream.Stream<ThreadOverviewUpdate>, never, O>;
 }) =>
   DeviceRpcs.toLayer(
@@ -63,6 +64,7 @@ export const deviceHandlers = <W, N, K, B, O = never>(own: {
           Effect.succeed(Stream.succeed<ThreadOverviewUpdate>({ _tag: "Reset", revision: 0, threads: [] }))
       );
       return DeviceRpcs.of({
+        DiscordPresenceAvailable: () => Effect.succeed(own.discordPresenceAvailable ?? false),
         WatchLocalThreadOverviews: () => overviews,
         WatchAccount: () => account.changes,
         SignIn: () => account.signIn.pipe(Effect.mapError(refuse)),

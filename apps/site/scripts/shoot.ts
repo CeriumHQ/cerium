@@ -40,7 +40,7 @@ const crop = (selector: string, name: string) => JSON.stringify({ action: "shot"
 /** A turn's changed files with the review under them. */
 const REVIEW = 'section:has(> section[aria-label^="Review by"])';
 const SOURCE_CONTROL = 'aside:has(button[aria-label="Review"])';
-const LIMITS = 'section:has(button[aria-label="When a limit runs out"]) > div:last-child';
+const LIMITS = 'div:has(> [data-setting="limit-policy"])';
 
 const DESKTOP = "1440x960";
 const PHONE = "412x892";
@@ -79,7 +79,7 @@ const shots = (
       2,
       "click=Settings",
       "sleep=900",
-      "click=General",
+      "click=Usage",
       "sleep=1200",
       "hover=@500,720",
       "sleep=400",

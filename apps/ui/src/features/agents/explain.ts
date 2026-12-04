@@ -41,8 +41,29 @@ export interface RequestLike {
 
 const rank: Record<Risk, number> = { low: 0, some: 1, high: 2 };
 
-/** A request this risky never offers to be allowed for the rest of the chat. */
-export const allowsSession = (risk: Risk) => risk !== "high";
+/** Shells by any name: their commands can't be vetted, so they never allow the rest of the chat. */
+const shellTools = new Set([
+  "bash",
+  "shell",
+  "terminal",
+  "exec",
+  "exec_command",
+  "powershell",
+  "run_command",
+  "shell_command",
+  "windows_shell",
+]);
+
+/**
+ * Whether a request may offer to be allowed for the rest of the chat. High risk never does, and no
+ * shell command does either — even an apparent read, because its argv, the shell's startup and the
+ * user's aliases are all untrusted.
+ */
+export const allowsSession = (request: RequestLike, risk = explainRequest(request).risk) =>
+  risk !== "high" &&
+  commandOf(request.input) === undefined &&
+  !shellTools.has(request.toolName.toLowerCase()) &&
+  record(record(request.input)?.["subject"])?.["kind"] !== "shell";
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -130,28 +151,25 @@ const commandRules: ReadonlyArray<{ test: RegExp; risk: Risk; effect: Effect }> 
     effect: { kind: "run", text: "Stops a running program" },
   },
   {
-    test: /^git\s+(status|diff|log|show|blame|describe|rev-parse|ls-files|remote(\s+-v)?$|branch(\s+(-a|-v|-vv|-r|--list|--show-current))*$)/,
-    risk: "low",
-    effect: { kind: "read", text: "Only reads, changes nothing" },
-  },
-  {
-    test: /^(ls|dir|cat|type|head|tail|less|more|pwd|cd|echo|printf|which|where|whoami|grep|rg|findstr|select-string|find|tree|wc|stat|file|du|df|sort|uniq|diff|date|env|printenv|get-childitem|gci|get-content|gc|get-location|test-path|get-command)\b/,
-    risk: "low",
-    effect: { kind: "read", text: "Only reads, changes nothing" },
-  },
-  {
-    test: /\s(--version|-v|-V)$/,
-    risk: "low",
-    effect: { kind: "read", text: "Only reads, changes nothing" },
-  },
-  {
     test: /^((npm|pnpm|yarn|bun)\s+(run\s+)?(test|build|lint|check|typecheck|format|verify)\b|bun\s+test\b|tsc\b|vitest\b|jest\b|pytest\b|cargo\s+(test|build|check|clippy)\b|go\s+(test|build|vet)\b)/,
-    risk: "low",
+    risk: "some",
     effect: { kind: "run", text: "Runs your project's checks" },
   },
 ];
 
 const anyCommand: Effect = { kind: "run", text: "Runs a command on your computer" };
+
+/**
+ * A heuristic for commands that read as plainly read-only: bare words and vetted arguments on the
+ * command exactly as written, so no wrapper, quoting, substitution, shell metacharacter or arbitrary
+ * flag can sneak in — and no `git log`, which may invoke a configured pager. Case-sensitive on
+ * purpose: `LS` is not `ls` where an alias or a path says otherwise. Never proof of safety on its
+ * own; it only shapes how the request is presented, and shell commands stay once-only regardless.
+ */
+const readOnly =
+  /^(?:git (?:status|ls-files)|ls(?: -[al]{1,2})?|pwd|whoami|(?:cat|head|tail|wc|stat|file) (?:[\w./]+(?: [\w./]+)*))$/;
+const readEffect: Effect = { kind: "read", text: "Looks like a read-only command" };
+const writeEffect: Effect = { kind: "edit", text: "Writes to a file" };
 
 /** A script fetched and run in one go, which no rule on a single step can see. */
 const pipedToShell =
@@ -161,10 +179,11 @@ const pipedToShell =
 const writesFile = /(^|[^\d&>])>>?\s*(?!&|\/dev\/null\b|nul\b|\$null\b)\S/;
 
 /** One step of a command: its risk and what it would do. */
-const step = (text: string): ReadonlyArray<{ risk: Risk; effect: Effect }> => {
+const step = (text: string, allowRead: boolean): ReadonlyArray<{ risk: Risk; effect: Effect }> => {
   const elevated = /^(sudo|doas|runas)\s+/.exec(text);
   const rest = elevated ? text.slice(elevated[0].length) : text;
-  const rule = commandRules.find(({ test }) => test.test(rest));
+  const rule = commandRules.find(({ test }) => test.test(rest.toLowerCase()));
+  const writes = writesFile.test(rest);
   return [
     ...(elevated
       ? [
@@ -174,16 +193,25 @@ const step = (text: string): ReadonlyArray<{ risk: Risk; effect: Effect }> => {
           },
         ]
       : []),
-    rule ?? { risk: "some" as const, effect: anyCommand },
-    ...(writesFile.test(rest) && rule?.effect.kind !== "edit"
-      ? [{ risk: "some" as const, effect: { kind: "edit" as const, text: "Writes to a file" } }]
+    rule ??
+      (allowRead && readOnly.test(rest)
+        ? { risk: "low" as const, effect: readEffect }
+        : writes
+          ? { risk: "some" as const, effect: writeEffect }
+          : { risk: "some" as const, effect: anyCommand }),
+    ...(writes && rule !== undefined && rule.effect.kind !== "edit"
+      ? [{ risk: "some" as const, effect: writeEffect }]
       : []),
   ];
 };
 
-const explainCommand = (command: string) => {
+/**
+ * What a command would do, step by step. `allowRead` is only set when the command arrived as one
+ * string: joined argv words flatten quoting away, so they can't vouch for the literal reads.
+ */
+const explainCommand = (command: string, allowRead: boolean) => {
   const lower = command.toLowerCase();
-  const steps = lower
+  const steps = command
     .split(/\s*(?:&&|\|\||;|\||\r?\n)\s*/)
     .map((part) => part.trim())
     .filter((part) => part !== "");
@@ -196,7 +224,7 @@ const explainCommand = (command: string) => {
           },
         ]
       : []),
-    ...steps.flatMap(step),
+    ...steps.flatMap((text) => step(text, allowRead)),
   ];
 };
 
@@ -320,8 +348,11 @@ export const explainRequest = ({ toolName, summary, input }: RequestLike): Expla
   const reason = textOf(fields?.["reason"]) ?? textOf(fields?.["description"]);
   const headline = headlineOf(summary, toolName, textOf(fields?.["reason"]));
   const command = commandOf(input);
+  const shellInput = fields?.["command"] ?? record(fields?.["subject"])?.["command"];
   const found =
-    command !== undefined ? explainCommand(command) : (explainChanges(input) ?? explainTool(toolName, input));
+    command !== undefined
+      ? explainCommand(command, typeof shellInput === "string")
+      : (explainChanges(input) ?? explainTool(toolName, input));
   const risk = found.reduce<Risk>(
     (worst, each) => (rank[each.risk] > rank[worst] ? each.risk : worst),
     found.length === 0 ? "some" : "low",

@@ -1,6 +1,8 @@
 import { Button } from "@base-ui/react/button";
 import { Loader2 } from "lucide-react";
 import {
+  createContext,
+  use,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -35,7 +37,17 @@ const LOADER_DELAY_MS = 150;
 
 export interface HistoryTarget {
   readonly id: string;
+  /** The one viewport the reveal is for; a target naming another's is ignored. */
+  readonly viewport?: HTMLDivElement;
+  /** An artifact reveal's signal: once it aborts, the target is nobody's business any more. */
+  readonly signal?: AbortSignal | undefined;
 }
+
+/**
+ * The reveal a window last honoured, handed down so a window nested inside one of its items (an
+ * earlier version's) can honour it too whenever it mounts — even long after the event itself.
+ */
+export const HistoryReveal = createContext<HistoryTarget | undefined>(undefined);
 
 const sameRange = (a: WindowRange, b: WindowRange): boolean =>
   a.start === b.start &&
@@ -67,10 +79,13 @@ export function HistoryWindow<A extends { readonly id: string }>({
   onReveal,
   onTailMounted,
   adjustScroll,
+  nested = false,
 }: {
   items: ReadonlyArray<A>;
   viewport: RefObject<HTMLDivElement | null>;
   render: (item: A) => ReactNode;
+  /** A window inside another's item: it follows its parent's reveals, never the window event. */
+  nested?: boolean;
   history?:
     | Pick<ThreadHistory, "more" | "loadOlder" | "pageRevision" | "loadError" | "skipped" | "fillGaps">
     | undefined;
@@ -82,6 +97,8 @@ export function HistoryWindow<A extends { readonly id: string }>({
   adjustScroll?: ((delta: number) => void) | undefined;
 }) {
   const hidden = useKeptHidden();
+  const parentTarget = use(HistoryReveal);
+  const [target, setTarget] = useState<HistoryTarget>();
   const containerRef = useRef<HTMLDivElement>(null);
   const heightsRef = useRef(new Map<string, number>());
   const nodesRef = useRef(new Map<string, HTMLDivElement>());
@@ -409,13 +426,17 @@ export function HistoryWindow<A extends { readonly id: string }>({
   }, [viewport, hidden]);
 
   // Explicit navigation (PromptStepper, FindBar, Artifacts) and active text selection pinning.
-  const reveal = useEffectEvent((event: Event) => {
+  const reveal = useEffectEvent((target: HistoryTarget, forward: boolean) => {
     const view = viewport.current;
     if (!view?.checkVisibility()) return;
-    const id = (event as CustomEvent<HistoryTarget>).detail?.id;
-    if (id === undefined) return;
+    if (target.signal?.aborted) return;
+    if (target.viewport !== undefined && target.viewport !== view) return;
+    const id = target.id;
     const at = items.findIndex((item) => item.id === id || contains?.(item, id));
     if (at < 0) return;
+    // A window the event is for passes it down: a nested window revealing inside one of its items
+    // finds it here whenever it mounts, however late.
+    if (forward) setTarget(target);
     onReveal?.();
     view.dispatchEvent(new Event(REVEAL_EVENT, { bubbles: true }));
     const targetId = items[at]!.id;
@@ -424,6 +445,8 @@ export function HistoryWindow<A extends { readonly id: string }>({
     window.clearTimeout(navTimerRef.current);
     navTimerRef.current = window.setTimeout(() => {
       if (navTargetRef.current === targetId) navTargetRef.current = undefined;
+      // The retained target expires with the pin: a later virtualization must not reopen it.
+      if (forward) setTarget((current) => (current === target ? undefined : current));
     }, 600);
     const ids = items.map((item) => item.id);
     const { offsets } = measureOffsets(ids, heightsRef.current, readGap());
@@ -435,8 +458,21 @@ export function HistoryWindow<A extends { readonly id: string }>({
     }
   });
 
+  // A nested window answers its parent's retained target instead of the window event, both when it
+  // first mounts inside a disclosure just opened and when the target moves on.
   useEffect(() => {
-    const navigate = (event: Event) => reveal(event);
+    // Revealing pins and scrolls the window: state that only exists so the target mounts.
+    // oxlint-disable-next-line react/set-state-in-effect
+    if (nested && parentTarget) reveal(parentTarget, false);
+  }, [nested, parentTarget]);
+
+  useEffect(() => {
+    const navigate = (event: Event) => {
+      // Only the outermost window answers the event; nested ones hear it through HistoryReveal.
+      const detail = (event as CustomEvent<HistoryTarget>).detail;
+      if (detail?.id === undefined) return;
+      reveal(detail, true);
+    };
     const onSelection = () => {
       const container = containerRef.current;
       const selection = document.getSelection();
@@ -464,14 +500,14 @@ export function HistoryWindow<A extends { readonly id: string }>({
         recomputeWindow();
       }
     };
-    window.addEventListener(HISTORY_EVENT, navigate);
+    if (!nested) window.addEventListener(HISTORY_EVENT, navigate);
     document.addEventListener("selectionchange", onSelection);
     return () => {
-      window.removeEventListener(HISTORY_EVENT, navigate);
+      if (!nested) window.removeEventListener(HISTORY_EVENT, navigate);
       document.removeEventListener("selectionchange", onSelection);
       window.clearTimeout(navTimerRef.current);
     };
-  }, [viewport]);
+  }, [viewport, nested]);
 
   const onRowMount = useLatestCallback((id: string, node: HTMLDivElement) => {
     nodesRef.current.set(id, node);
@@ -487,48 +523,55 @@ export function HistoryWindow<A extends { readonly id: string }>({
     "rounded-md px-2 py-1 text-meta font-medium text-fg-secondary transition-colors hover:bg-surface-hover hover:text-fg-primary disabled:opacity-40";
 
   return (
-    <div ref={containerRef} className="flex min-w-0 flex-col gap-3">
-      {showLoading ? (
-        <output
-          aria-live="polite"
-          className="flex items-center justify-center gap-2 py-1 text-meta text-fg-tertiary"
-        >
-          <Loader2 size={13} className="animate-spin" />
-          <span>Loading earlier messages…</span>
-        </output>
-      ) : null}
-      {history?.loadError ? (
-        <output
-          aria-live="polite"
-          className="flex items-center justify-center gap-2 py-1 text-meta text-fg-secondary"
-        >
-          <span>{history.loadError}</span>
-          {history.more && history.loadOlder ? (
-            <Button className={retryButton} disabled={loading} onClick={requestOlder}>
-              Retry
+    <HistoryReveal value={nested ? parentTarget : target}>
+      <div ref={containerRef} className="flex min-w-0 flex-col gap-3">
+        {showLoading ? (
+          <output
+            aria-live="polite"
+            className="flex items-center justify-center gap-2 py-1 text-meta text-fg-tertiary"
+          >
+            <Loader2 size={13} className="animate-spin" />
+            <span>Loading earlier messages…</span>
+          </output>
+        ) : null}
+        {history?.loadError ? (
+          <output
+            aria-live="polite"
+            className="flex items-center justify-center gap-2 py-1 text-meta text-fg-secondary"
+          >
+            <span>{history.loadError}</span>
+            {history.more && history.loadOlder ? (
+              <Button className={retryButton} disabled={loading} onClick={requestOlder}>
+                Retry
+              </Button>
+            ) : null}
+          </output>
+        ) : null}
+        {history?.skipped && history.fillGaps ? (
+          <div className="flex items-center justify-center py-1">
+            <Button className={retryButton} onClick={history.fillGaps}>
+              Tool activity was skipped in this jump · Load it
             </Button>
-          ) : null}
-        </output>
-      ) : null}
-      {history?.skipped && history.fillGaps ? (
-        <div className="flex items-center justify-center py-1">
-          <Button className={retryButton} onClick={history.fillGaps}>
-            Tool activity was skipped in this jump · Load it
-          </Button>
-        </div>
-      ) : null}
-      {topSpacer > 0 ? (
-        <div aria-hidden data-history-spacer="top" style={{ height: topSpacer }} className="shrink-0" />
-      ) : null}
-      {items.slice(start, end).map((item) => (
-        <HistoryRow key={item.id} id={item.id} onMount={onRowMount} onUnmount={onRowUnmount}>
-          {render(item)}
-        </HistoryRow>
-      ))}
-      {bottomSpacer > 0 ? (
-        <div aria-hidden data-history-spacer="bottom" style={{ height: bottomSpacer }} className="shrink-0" />
-      ) : null}
-    </div>
+          </div>
+        ) : null}
+        {topSpacer > 0 ? (
+          <div aria-hidden data-history-spacer="top" style={{ height: topSpacer }} className="shrink-0" />
+        ) : null}
+        {items.slice(start, end).map((item) => (
+          <HistoryRow key={item.id} id={item.id} onMount={onRowMount} onUnmount={onRowUnmount}>
+            {render(item)}
+          </HistoryRow>
+        ))}
+        {bottomSpacer > 0 ? (
+          <div
+            aria-hidden
+            data-history-spacer="bottom"
+            style={{ height: bottomSpacer }}
+            className="shrink-0"
+          />
+        ) : null}
+      </div>
+    </HistoryReveal>
   );
 }
 

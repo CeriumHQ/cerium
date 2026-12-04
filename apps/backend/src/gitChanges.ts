@@ -10,6 +10,7 @@ import {
   type PickedHunk,
 } from "@cerium/rpc";
 import { Context, Effect, FileSystem, Layer, Path } from "effect";
+import { rmdir } from "node:fs/promises";
 
 import type { Drafts } from "./drafts.ts";
 import { DIFF_BYTES, DIFF_CONTEXT, fileDiffOf, parseDiff, pathSegments } from "./files.ts";
@@ -525,9 +526,25 @@ export class GitChanges extends Context.Service<
         const folders = new Set(fresh.flatMap((file) => parentFolders(file)));
         for (const folder of [...folders].toSorted((a, b) => b.split("/").length - a.split("/").length)) {
           const full = pathApi.join(top, folder);
-          const entries = yield* fs.readDirectory(full).pipe(Effect.orElseSucceed(() => undefined));
-          // Removing a folder takes `recursive`, though it was just found empty.
-          if (entries?.length === 0) yield* fs.remove(full, { recursive: true }).pipe(Effect.ignore);
+          // A folder that gains a file in the meantime stays, as does one already gone; other refusals are told.
+          yield* Effect.tryPromise(() => rmdir(full)).pipe(
+            Effect.catch(({ cause }) => {
+              if (
+                typeof cause === "object" &&
+                cause !== null &&
+                "code" in cause &&
+                (cause.code === "ENOENT" || cause.code === "ENOTEMPTY" || cause.code === "EEXIST")
+              ) {
+                return Effect.void;
+              }
+              return Effect.fail(
+                new GitError({
+                  message: `Couldn't remove the empty folder ${folder}.`,
+                  output: String(cause),
+                }),
+              );
+            }),
+          );
         }
       });
 

@@ -287,10 +287,15 @@ export const readSkillFolders = Effect.fn("Hub.readSkillFolders")(function* (
   return skills.flat().sort((a, b) => a.name.localeCompare(b.name));
 });
 
-/** Reads a JSON or JSONC file; a missing or unreadable file reads as empty text. */
+/** Reads a config file; one that is absent reads as empty text. */
 export const readText = Effect.fn("Hub.readText")(function* (file: string) {
   const fs = yield* FileSystem.FileSystem;
-  return yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => ""));
+  return yield* fs.readFileString(file).pipe(
+    Effect.catchIf(
+      (error) => error.reason._tag === "NotFound",
+      () => Effect.succeed(""),
+    ),
+  );
 });
 
 /**
@@ -306,8 +311,17 @@ export const rewriteFile = Effect.fn("Hub.rewriteFile")(function* (
   const before = yield* readText(file);
   const after = edit(before);
   if (after === before) return;
-  yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-  const scratch = `${file}.cerium-${process.pid}.tmp`;
-  yield* fs.writeFileString(scratch, after);
-  yield* fs.rename(scratch, file);
+  const directory = path.dirname(file);
+  yield* fs.makeDirectory(directory, { recursive: true });
+  yield* Effect.scoped(
+    Effect.gen(function* () {
+      const scratch = yield* fs.makeTempFileScoped({
+        directory,
+        prefix: `.${path.basename(file)}.cerium-`,
+        suffix: ".tmp",
+      });
+      yield* fs.writeFileString(scratch, after);
+      yield* fs.rename(scratch, file);
+    }),
+  );
 });

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef } from "react";
 
 // The narrow window shows one pane at a time, so a phone's Back (the gesture, the hardware button, the
 // browser's arrow) should step back to the pane before rather than leave the app. Each pane the
@@ -25,7 +25,22 @@ export function useBackNavigation(depth: number, back: () => void) {
   /** Set while the window moves through the history itself, so the event that causes isn't a Back. */
   const settling = useRef(false);
   const settleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** The frames a growing depth waits on before pushing its entries; 0 when none is pending. */
+  const firstFrame = useRef(0);
+  const secondFrame = useRef(0);
   const stepBack = useEffectEvent(back);
+
+  /** Drops both pending frames of a push that hasn't happened yet. */
+  const cancelPush = useCallback(() => {
+    if (firstFrame.current !== 0) {
+      cancelAnimationFrame(firstFrame.current);
+      firstFrame.current = 0;
+    }
+    if (secondFrame.current !== 0) {
+      cancelAnimationFrame(secondFrame.current);
+      secondFrame.current = 0;
+    }
+  }, []);
 
   const settle = (steps: number) => {
     settling.current = true;
@@ -41,22 +56,26 @@ export function useBackNavigation(depth: number, back: () => void) {
     if (depth > pushed.current) {
       // A swipe back shows the picture the browser last painted of the pane it leaves, so the pane has
       // to paint its selection before the entry is made: the first frame paints it, the second is past it.
-      const from = pushed.current;
-      pushed.current = depth;
-      requestAnimationFrame(() =>
-        requestAnimationFrame(() => {
-          for (let level = from + 1; level <= depth; level += 1) {
+      firstFrame.current = requestAnimationFrame(() => {
+        firstFrame.current = 0;
+        secondFrame.current = requestAnimationFrame(() => {
+          secondFrame.current = 0;
+          for (let level = pushed.current + 1; level <= depth; level += 1) {
             history.pushState({ [KEY]: level }, "");
+            pushed.current = level;
           }
-        }),
-      );
-    } else if (depth < pushed.current) {
+        });
+      });
+      // A depth that replaces this one, or the window going away, drops both frames before either pushes.
+      return cancelPush;
+    }
+    if (depth < pushed.current) {
       // The window stepped back by its own buttons: drop the entries it no longer needs.
       const extra = pushed.current - depth;
       pushed.current = depth;
       settle(-extra);
     }
-  }, [depth]);
+  }, [depth, cancelPush]);
 
   useEffect(() => {
     const onPop = (event: PopStateEvent) => {
@@ -67,6 +86,7 @@ export function useBackNavigation(depth: number, back: () => void) {
       const level = depthOf(event.state);
       if (level < pushed.current) {
         pushed.current = level;
+        cancelPush();
         stepBack();
       } else if (level > pushed.current) {
         // Forward into a pane the window has left: undo it.
@@ -78,5 +98,5 @@ export function useBackNavigation(depth: number, back: () => void) {
       window.removeEventListener("popstate", onPop);
       clearTimeout(settleTimer.current);
     };
-  }, []);
+  }, [cancelPush]);
 }

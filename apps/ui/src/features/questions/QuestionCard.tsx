@@ -89,9 +89,7 @@ function OwnWords({
   }
   const used = draft.text.trim() !== "";
   return (
-    // The label holds Base UI's input, which the rule can't see is a control.
-    // oxlint-disable-next-line jsx-a11y/label-has-associated-control
-    <label
+    <div
       className={`flex items-center gap-2.5 px-3 py-1.5 transition-colors ${used ? "bg-surface-selected" : ""}`}
     >
       <span
@@ -102,10 +100,11 @@ function OwnWords({
         value={draft.text}
         onValueChange={onChange}
         onKeyDown={onKeyDown}
+        aria-label={question.multiSelect ? "Add your own answer" : "Something else"}
         placeholder={question.multiSelect ? "Add your own…" : "Something else…"}
         className="h-6 min-w-0 flex-1 bg-transparent text-body text-fg-primary outline-none placeholder:text-fg-tertiary max-md:h-8 max-md:text-[14px]"
       />
-    </label>
+    </div>
   );
 }
 

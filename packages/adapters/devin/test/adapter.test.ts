@@ -312,6 +312,32 @@ describe.skipIf(process.platform === "win32")("Devin adapter over ACP", () => {
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     ));
 
+  it("retries only the models whose sweep failed, sharing one retry across listings", () =>
+    Effect.runPromise(
+      Effect.gen(function* () {
+        const { adapter, cwd, fs } = yield* fixture("devin-retry-sweep");
+        const effortsOf = (
+          rows: ReadonlyArray<{ readonly id: string; readonly efforts: ReadonlyArray<string> }>,
+          model: string,
+        ) => rows.find((row) => row.id === model)?.efforts;
+
+        const first = yield* adapter.listModels;
+        expect(effortsOf(first, "fixture-opus")).toEqual([]);
+
+        const concurrent = yield* Effect.all([adapter.listModels, adapter.listModels], {
+          concurrency: "unbounded",
+        });
+        expect(concurrent.some((rows) => (effortsOf(rows, "fixture-opus")?.length ?? 0) > 0)).toBe(true);
+
+        const settled = yield* adapter.listModels;
+        expect(effortsOf(settled, "fixture-opus")).toEqual(["low", "medium", "high", "xhigh", "max"]);
+        for (const model of ["fixture-swe", "fixture-opus"]) {
+          const marker = yield* fs.readFileString(join(cwd, `sweep-${model}`));
+          expect(marker.trim().split(/\r?\n/)).toEqual(["1", "1"]);
+        }
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    ));
+
   it("reports a logged-out CLI", () =>
     Effect.runPromise(
       Effect.gen(function* () {

@@ -1,7 +1,8 @@
-import type { AgentId, InputItem, ThreadId, ThreadWorktree, WorktreeChanges } from "@cerium/protocol";
-import { Deferred, Effect, Option, Stream } from "effect";
+import type { AgentId, ThreadId, ThreadWorktree, WorktreeChanges } from "@cerium/protocol";
+import { Deferred, Effect, Option, Semaphore, Stream } from "effect";
 
 import type { OrchestratorContext } from "./context.ts";
+import { heldItemId, runNoticeGeneration } from "./heldNotices.ts";
 import { notAllowed, OrchestratorError, refusedWorktree } from "./errors.ts";
 import type { PutAwayOptions } from "./inputs.ts";
 import type { ScriptEnded, ScriptServed, ScriptStarted, ThreadPorts } from "./scripts.ts";
@@ -69,8 +70,10 @@ export const makeThreadWorkspace = (ctx: OrchestratorContext) => {
     threadWorktrees,
     checkouts,
     heldNotices,
+    makeId,
     deliver,
     holdNotice,
+    recordNotice,
     stopThreadAgents,
   } = ctx;
 
@@ -80,20 +83,34 @@ export const makeThreadWorkspace = (ctx: OrchestratorContext) => {
   // rereads a context of hundreds of thousands of tokens. It waits for the lead's next turn, a
   // newer one replacing an older that it would only contradict, and a lead mid-turn hears it as
   // any notice.
-  const heldRunNotices = new WeakSet<InputItem>();
+  const tellLeadPermit = Semaphore.makeUnsafe(1);
   const tellLead = (threadId: ThreadId, text: string, options: { readonly wakes: boolean }) =>
-    Effect.forEach(
-      [...runtimes.values()].filter((rt) => rt.info.threadId === threadId && rt.info.parentId === undefined),
-      (rt) => {
-        const notice: InputItem = { _tag: "SystemNotice", text };
-        if (options.wakes || rt.info.state !== "idle") return deliver(rt.info.id, notice);
-        return Effect.sync(() => {
-          heldRunNotices.add(notice);
-          const earlier = (heldNotices.get(rt.info.id) ?? []).filter((item) => !heldRunNotices.has(item));
-          heldNotices.set(rt.info.id, [...earlier, notice]);
-        });
-      },
-      { discard: true },
+    tellLeadPermit.withPermits(1)(
+      Effect.forEach(
+        [...runtimes.values()].filter(
+          (rt) => rt.info.threadId === threadId && rt.info.parentId === undefined,
+        ),
+        (rt) =>
+          Effect.gen(function* () {
+            if (rt.ended) return;
+            if (options.wakes || rt.info.state !== "idle") {
+              const notice = yield* recordNotice(rt, text);
+              return yield* deliver(rt.info.id, notice);
+            }
+            const current = heldNotices.get(rt.info.id) ?? [];
+            const previous = current
+              .map((item) => heldItemId(item))
+              .find((id) => id !== undefined && runNoticeGeneration(id) !== undefined);
+            const previousGeneration = previous === undefined ? undefined : runNoticeGeneration(previous);
+            const generated = (yield* makeId("notice")).slice("notice_".length);
+            const id = `run-notice:${generated}${previousGeneration === undefined ? "" : `|${previousGeneration}`}`;
+            const notice = yield* recordNotice(rt, text, id);
+            if (rt.ended) return;
+            const latest = heldNotices.get(rt.info.id) ?? [];
+            heldNotices.set(rt.info.id, [...latest.filter((item) => heldItemId(item) !== previous), notice]);
+          }),
+        { discard: true },
+      ),
     );
   const forwardScriptNews = Effect.gen(function* () {
     yield* scripts.ended.pipe(
@@ -167,13 +184,14 @@ export const makeThreadWorkspace = (ctx: OrchestratorContext) => {
         ),
       );
       const started = yield* setUp(threadId, worktree, cwd);
-      const notice: InputItem = {
-        _tag: "SystemNotice",
-        text:
-          setupNote(Option.getOrUndefined(started)) +
+      const rt = runtimes.get(leadId);
+      if (rt === undefined || rt.ended) return;
+      const notice = yield* recordNotice(
+        rt,
+        setupNote(Option.getOrUndefined(started)) +
           copiedNote(copied) +
           portsNote(yield* scripts.ports(threadId)),
-      };
+      );
       holdNotice(leadId, notice);
     });
 

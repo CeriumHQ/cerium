@@ -94,6 +94,7 @@ export const pathReference = (code: string): PathReference | undefined => {
     const path = bare.replace(/[\\/]+$/, "");
     // `/` alone, or something like `and/`.
     if (path === "" || !/[\w.]/.test(path)) return undefined;
+    if (!ROOTED.test(bare) && /^and$/i.test(path)) return undefined;
     return { path, folder: true };
   }
 

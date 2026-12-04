@@ -97,6 +97,7 @@
 @media (prefers-reduced-motion: reduce) {
   [data-gate] :is([data-letter], [data-reveal]) {
     animation: launch-fade 300ms ease-out both;
+    --reduced-animation-duration: 300ms;
   }
 
   .gate-beam path,

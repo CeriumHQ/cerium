@@ -598,8 +598,75 @@ describe("Terminals.output", () => {
         const terminals = yield* Terminals;
         yield* workThread("thr_a");
         const { id } = yield* terminals.open(at("thr_a"), size);
-        spawned[0]?.print("listening on http://0.0.0.0:3000/\r\nalso http://localhost:3001\r\n");
-        assert.strictEqual((yield* terminals.output(id, 10)).url, "http://localhost:3000/");
+        spawned[0]?.print("listening on http://0.0.0.0:3000?view=full\r\nalso http://localhost:3001\r\n");
+        assert.strictEqual((yield* terminals.output(id, 10)).url, "http://localhost:3000?view=full");
+      }),
+    );
+  });
+
+  it.live("waits for a local address cut across pieces to end before publishing it", () => {
+    const { spawned, provide } = withTerminals();
+    return provide(
+      Effect.gen(function* () {
+        const terminals = yield* Terminals;
+        const cwd = yield* workThread("thr_a");
+        const served: Array<TerminalServed> = [];
+        const serving = yield* terminals.served.pipe(
+          Stream.runForEach((event) => Effect.sync(() => void served.push(event))),
+          Effect.forkChild,
+        );
+        yield* settle;
+        const { id } = yield* terminals.openScript(at("thr_a"), "Run", shell, cwd, size);
+        const viewer = yield* watch(terminals, id);
+        yield* settle;
+
+        spawned[0]?.print(`${"x".repeat(260)}\r\nat http://loc`);
+        assert.isUndefined((yield* terminals.output(id, 10)).url);
+        spawned[0]?.print("alhost:4");
+        spawned[0]?.print("000/ap");
+        assert.isUndefined((yield* terminals.output(id, 10)).url);
+        spawned[0]?.print("p\r\n");
+        yield* settle;
+        assert.strictEqual((yield* terminals.output(id, 10)).url, "http://localhost:4000/app");
+        assert.deepStrictEqual(served, [
+          { id, threadId: "thr_a", script: "Run", url: "http://localhost:4000/app" },
+        ]);
+        const published = viewer.seen.filter((output) => output._tag === "Url");
+        assert.deepStrictEqual(published, [{ _tag: "Url", url: "http://localhost:4000/app" }]);
+
+        spawned[0]?.print("again http://localhost:4000/app\r\nnoise\r\n");
+        yield* settle;
+        assert.deepStrictEqual(
+          viewer.seen.filter((output) => output._tag === "Url"),
+          [{ _tag: "Url", url: "http://localhost:4000/app" }],
+        );
+        assert.strictEqual(served.length, 1);
+        yield* Fiber.interrupt(viewer.fiber);
+        yield* Fiber.interrupt(serving);
+      }),
+    );
+  });
+
+  it.live("publishes a local address that never ends in output once at exit, before the exit", () => {
+    const { spawned, provide } = withTerminals();
+    return provide(
+      Effect.gen(function* () {
+        const terminals = yield* Terminals;
+        yield* workThread("thr_a");
+        const { id } = yield* terminals.open(at("thr_a"), size);
+        const viewer = yield* watch(terminals, id);
+        yield* settle;
+        spawned[0]?.print("serving http://localhost:4321/path");
+        assert.isUndefined((yield* terminals.output(id, 10)).url);
+        spawned[0]?.end(0);
+        yield* Fiber.join(viewer.fiber);
+        const tags = viewer.seen.map((output) => output._tag);
+        assert.deepStrictEqual(tags.slice(-2), ["Url", "Exit"]);
+        assert.deepStrictEqual(
+          viewer.seen.filter((output) => output._tag === "Url"),
+          [{ _tag: "Url", url: "http://localhost:4321/path" }],
+        );
+        assert.strictEqual((yield* terminals.output(id, 10)).url, "http://localhost:4321/path");
       }),
     );
   });

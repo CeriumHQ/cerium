@@ -1,6 +1,6 @@
 // Regenerates src/protocol from the user's installed Codex (`codex app-server generate-ts`), so the
-// adapter is typed against the exact app-server protocol it was tested with. Stable surface only:
-// Cerium uses no experimental methods.
+// adapter is typed against the exact app-server protocol it was tested with. The adapter opts into
+// experimental methods at initialize, but this command exports the CLI's default schema.
 //
 // Usage: node packages/adapters/codex/scripts/generate-protocol.ts [path-to-codex]
 // Then run `node_modules/.bin/vp check --fix packages/adapters/codex` to format the output.

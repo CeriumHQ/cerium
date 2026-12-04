@@ -135,7 +135,9 @@ export const SIGN_IN_CODE_RPC_VERSION = 62;
 export const BROWSE_FOLDERS_RPC_VERSION = 63;
 /** Settings' `teams`, and `CreateThread`'s `team`: role-based teams of models on one thread. */
 export const TEAMS_RPC_VERSION = 64;
-export const RPC_VERSION = TEAMS_RPC_VERSION;
+/** `DiscordPresenceAvailable`: whether this device can offer Discord Rich Presence. */
+export const DISCORD_PRESENCE_RPC_VERSION = 65;
+export const RPC_VERSION = DISCORD_PRESENCE_RPC_VERSION;
 export const SCOPED_EVENTS_RPC_VERSION = 50;
 
 /** Status readers send the provider ids their schema can decode. */
@@ -968,6 +970,8 @@ export const MachineRpcs = RpcGroup.make(
  * signs it in or out and manages the account's devices.
  */
 export const DeviceRpcs = RpcGroup.make(
+  /** Whether this device can offer Discord Rich Presence. Since `DISCORD_PRESENCE_RPC_VERSION`. */
+  Rpc.make("DiscordPresenceAvailable", { success: Schema.Boolean }),
   /** This device's thread ownership, independent of the driven machine. Since RPC_VERSION 46. */
   Rpc.make("WatchLocalThreadOverviews", { success: ThreadOverviewUpdate, stream: true }),
   /** This device's Cerium account now, then every change. */

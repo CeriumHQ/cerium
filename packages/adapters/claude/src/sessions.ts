@@ -1,9 +1,10 @@
-import type { SDKMessage, SessionMessage } from "@anthropic-ai/claude-agent-sdk";
+import type { SessionMessage } from "@anthropic-ai/claude-agent-sdk";
 import { HarnessFailure, type PastHistory, type PastSession, type PastTurn } from "@cerium/harness";
 import { Effect } from "effect";
 
 import { isPrompt } from "./fork.ts";
 import { ClaudeTranslator } from "./translate.ts";
+import { contentOf, record } from "./transcript.ts";
 
 const failure = (message: string) => (cause: unknown) =>
   new HarnessFailure({ provider: "claude", message, cause });
@@ -45,15 +46,14 @@ const COMMAND_ARGS = /<command-args>([^<]*)<\/command-args>/;
  * Claude Code writes itself as a user message (a command's output, its caveats).
  */
 export const promptText = (message: SessionMessage): string | undefined => {
-  const content = (message.message as { readonly content?: unknown } | null)?.content;
-  const blocks: ReadonlyArray<{ readonly type?: unknown; readonly text?: unknown }> =
-    typeof content === "string"
-      ? [{ type: "text", text: content }]
-      : Array.isArray(content)
-        ? (content as ReadonlyArray<{ readonly type?: unknown; readonly text?: unknown }>)
-        : [];
+  const content = contentOf(message.message);
+  const blocks: ReadonlyArray<Record<string, unknown>> =
+    typeof content === "string" ? [{ type: "text", text: content }] : (content ?? []);
   const text = blocks
-    .flatMap((block) => (block.type === "text" && typeof block.text === "string" ? [block.text] : []))
+    .flatMap((block) => {
+      const value = block["text"];
+      return block["type"] === "text" && typeof value === "string" ? [value] : [];
+    })
     .join("\n\n")
     .trim();
   const command = COMMAND.exec(text)?.[1];
@@ -62,7 +62,7 @@ export const promptText = (message: SessionMessage): string | undefined => {
     return args ? `${command} ${args}` : command;
   }
   if (text.startsWith("<local-command-") || text.startsWith("Caveat: ")) return undefined;
-  if (text === "" && blocks.some((block) => block.type === "image")) return "(image)";
+  if (text === "" && blocks.some((block) => block["type"] === "image")) return "(image)";
   return text;
 };
 
@@ -82,13 +82,12 @@ export const toPastHistory = (messages: ReadonlyArray<SessionMessage>): PastHist
       continue;
     }
     const turn = turns.at(-1);
-    if (turn === undefined || message.type === "system") continue;
-    if (message.type === "assistant") {
-      const used = (message.message as { readonly model?: unknown } | null)?.model;
+    if (turn === undefined) continue;
+    if (message.type === "assistant" && message.parent_tool_use_id === null) {
+      const used = record(message.message)?.["model"];
       if (typeof used === "string" && used !== "<synthetic>") model = used;
     }
-    // The transcript keeps the API message the SDK would have streamed.
-    turn.events.push(...translator.translate(message as unknown as SDKMessage));
+    turn.events.push(...translator.translateHistory(message));
   }
   return { ...(model === undefined ? {} : { model }), turns };
 };

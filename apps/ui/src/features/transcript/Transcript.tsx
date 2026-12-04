@@ -15,8 +15,6 @@ import {
   memo,
   use,
   useMemo,
-  useEffect,
-  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -80,7 +78,7 @@ import { TurnChanges, type TurnFileActions } from "./TurnChanges.tsx";
 import { useStickToBottom } from "./useStickToBottom.ts";
 import { WorkDisclosures, WorkSection } from "./Work.tsx";
 import { useArrivals, usePresence } from "../../lib/motion.ts";
-import { HistoryWindow } from "./HistoryWindow.tsx";
+import { HistoryReveal, HistoryWindow } from "./HistoryWindow.tsx";
 
 interface TranscriptProps {
   readonly blocks: ReadonlyArray<TranscriptBlock>;
@@ -403,6 +401,7 @@ export function Transcript({
           adjustScroll={adjustScroll}
           contains={containsBlock}
           render={(each) => renderItem(each, true)}
+          nested
         />
       </EarlierVersion>
     ) : item.kind === "turnEnd" ? (
@@ -456,6 +455,7 @@ export function Transcript({
               >
                 <div
                   ref={column}
+                  {...(threadId === undefined ? {} : { "data-transcript-thread": threadId })}
                   className="relative mx-auto flex max-w-[50.2rem] flex-col gap-3 px-4 pt-5 md:px-8 md:pt-8"
                   // The inset is in screen pixels; the column's zoom would scale it.
                   style={{
@@ -1181,16 +1181,15 @@ function EarlierVersion({
   files: number | undefined;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  const reveal = useEffectEvent((event: Event) => {
-    const id = (event as CustomEvent<{ id?: string }>).detail?.id;
-    if (id !== undefined && containsBlock(item, id)) setOpen(true);
-  });
-  useEffect(() => {
-    const listener = (event: Event) => reveal(event);
-    window.addEventListener("cerium:history", listener);
-    return () => window.removeEventListener("cerium:history", listener);
-  }, []);
+  // The window's retained reveal opens the version that holds it, however late the event arrived:
+  // the target reaches here through context rather than another dispatch.
+  const target = use(HistoryReveal);
+  const [lastTarget, setLastTarget] = useState(target);
+  const [open, setOpen] = useState(() => target !== undefined && containsBlock(item, target.id));
+  if (lastTarget !== target) {
+    setLastTarget(target);
+    if (target !== undefined && containsBlock(item, target.id)) setOpen(true);
+  }
   return (
     <Disclosure
       open={open}

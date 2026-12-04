@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest";
-import { act, createElement as element, createRef, useLayoutEffect, useState } from "react";
+import { act, createElement as element, createRef, use, useLayoutEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { vi } from "vite-plus/test";
 
-import { HistoryWindow, HISTORY_EVENT } from "../src/features/transcript/HistoryWindow.tsx";
+import { HistoryReveal, HistoryWindow, HISTORY_EVENT } from "../src/features/transcript/HistoryWindow.tsx";
 import {
   anchorScrollDelta,
   computeWindowRange,
@@ -216,6 +216,44 @@ describe("HistoryWindow component", () => {
       window.dispatchEvent(new CustomEvent(HISTORY_EVENT, { detail: { id: "m:10" } }));
     });
     expect(container.querySelector('[data-history-id="m:10"]')).not.toBeNull();
+  });
+
+  it("retains the reveal target for late-mounted nested windows, then expires it with the pin", async () => {
+    function RevealProbe() {
+      const target = use(HistoryReveal);
+      return element("span", { "data-retained": target?.id ?? "none" });
+    }
+    const items = Array.from({ length: 8 }, (_, i) => ({ id: `m:${i}`, label: `Message ${i}` }));
+    function Harness() {
+      const [viewport] = useState(() => createRef<HTMLDivElement>());
+      return element(
+        "div",
+        { ref: viewport, style: { height: "600px", overflowY: "auto" } },
+        element(HistoryWindow<{ readonly id: string; readonly label: string }>, {
+          items,
+          viewport,
+          following: true,
+          render: () => element(RevealProbe),
+        }),
+      );
+    }
+    await act(async () => root.render(element(Harness)));
+    const retained = () => container.querySelector("[data-retained]")?.getAttribute("data-retained");
+    expect(retained()).toBe("none");
+
+    const viewport = container.firstElementChild as HTMLDivElement;
+    vi.spyOn(viewport, "checkVisibility").mockReturnValue(true);
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(HISTORY_EVENT, { detail: { id: "m:3" } }));
+    });
+    expect(retained()).toBe("m:3");
+
+    // When the navigation pin expires, the retained target goes with it: a row virtualized out and
+    // back later must not reopen what the reveal once asked for.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    });
+    expect(retained()).toBe("none");
   });
 
   it("keeps prepended history still in useArrivals when tailOnly is enabled", async () => {

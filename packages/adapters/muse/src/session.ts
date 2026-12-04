@@ -40,6 +40,7 @@ import {
   serveArgs,
   toMuseEffort,
   toSessionMcp,
+  userMcpIsolationFailure,
 } from "./policy.ts";
 import { MuseTranslator, type WireNotification } from "./translate.ts";
 
@@ -77,13 +78,11 @@ export const toTurnInput = (
   })),
 ];
 
-/** How a session's host differs from an agent's: for completions, the offline checks and the fixture recorder. */
+/** Overrides for offline checks and the fixture recorder. */
 export interface MuseHostOverrides {
   /** `echo` answers every turn without an account, so the whole protocol runs offline. */
   readonly provider?: "echo";
   readonly record?: (frame: RecordedFrame) => void;
-  /** Nothing is saved: the host keeps its sessions in memory (completions). */
-  readonly ephemeral?: boolean;
 }
 
 type Verdict =
@@ -111,6 +110,10 @@ export const startMuseSession = Effect.fn("MuseAdapter.startSession")(function* 
   options: SessionOptions,
   overrides: MuseHostOverrides = {},
 ) {
+  // MSP's session MCP config adds servers; it cannot exclude the host's configured servers.
+  if (!options.includeUserMcpServers) {
+    return yield* userMcpIsolationFailure();
+  }
   const context = yield* Effect.context<never>();
   const run = Effect.runPromiseWith(context);
 
@@ -127,7 +130,6 @@ export const startMuseSession = Effect.fn("MuseAdapter.startSession")(function* 
       access: options.access,
       appendSystemPrompt: options.appendSystemPrompt,
       provider: overrides.provider,
-      ephemeral: overrides.ephemeral,
     }),
     { cwd: options.cwd, capabilities: { requestedCapabilities: ["sessionMcp"], userInputDialogs: false } },
   );
@@ -230,8 +232,7 @@ export const startMuseSession = Effect.fn("MuseAdapter.startSession")(function* 
           workspaceRoot: options.cwd,
           ...(overrides.provider === "echo" ? {} : { modelId: options.model }),
           approvalMode: policy.approvalMode,
-          // A memory-only host has one fixed profile and refuses any other; its serve flags set access.
-          ...(overrides.ephemeral ? {} : { permissionProfile: policy.permissionProfile }),
+          permissionProfile: policy.permissionProfile,
           ...config,
         },
   ).pipe(Effect.mapError(failure(`Muse Code refused \`${verb}\``)));

@@ -41,6 +41,7 @@ import { inspectClaude } from "./models.ts";
 
 const failure = (message: string) => (cause: unknown) =>
   new HarnessFailure({ provider: "claude", message, cause });
+const readConfig = (file: string) => readText(file).pipe(Effect.mapError(failure(`Could not read ${file}`)));
 
 /** Claude Code's own folder, where it keeps its user settings and skills. */
 const configDir = () => process.env["CLAUDE_CONFIG_DIR"] ?? join(homedir(), ".claude");
@@ -180,7 +181,7 @@ export const makeClaudeHub = (
     const path = yield* Path.Path;
     const [global, mcpJson, ...settings] = yield* Effect.forEach(
       [globalFile(), `${project}/.mcp.json`, ...settingsFiles(project)],
-      readText,
+      readConfig,
     );
     const user = yield* readSkillFolders(path.join(configDir(), "skills"), "user");
     // A project in the home folder shares the user's skills folder.
@@ -193,7 +194,7 @@ export const makeClaudeHub = (
   const editLocal = (project: string, edit: (settings: Record<string, unknown>, text: string) => string) =>
     Effect.gen(function* () {
       const file = localSettings(project);
-      const text = yield* readText(file);
+      const text = yield* readConfig(file);
       const parsed = parseJsonc(text);
       if (text.trim() !== "" && !isRecord(parsed)) {
         return yield* new HarnessFailure({
@@ -218,7 +219,7 @@ export const makeClaudeHub = (
     enabled: boolean,
   ) {
     const file = globalFile();
-    const text = yield* readText(file);
+    const text = yield* readConfig(file);
     const global = parseJsonc(text);
     if (!isRecord(global)) {
       return yield* new HarnessFailure({
@@ -338,7 +339,7 @@ export const makeClaudeHub = (
       provided(
         Effect.gen(function* () {
           // Off in a wider file (the user's, the project's shared one) needs an explicit "on" to undo here.
-          const [user, shared] = yield* Effect.forEach(settingsFiles(project).slice(0, 2), readText);
+          const [user, shared] = yield* Effect.forEach(settingsFiles(project).slice(0, 2), readConfig);
           const offElsewhere = [user, shared].some((text) => {
             const parsed = parseJsonc(text ?? "");
             return (

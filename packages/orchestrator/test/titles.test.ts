@@ -97,6 +97,21 @@ describe("thread titles", () => {
     );
   });
 
+  it.live("never names a thread the user already renamed, even to the same title", () => {
+    const fake = makeFakeAdapter("claude", { complete: () => "Generated" });
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator;
+      const { waitFor } = yield* recordEvents;
+      const { thread, lead } = yield* startThread("first line");
+      yield* orchestrator.renameThread(thread.id, "first line");
+      yield* orchestrator.sendUserMessage(lead.id, "first line of a long message");
+      yield* waitFor((events) => events.find((event) => event.payload._tag === "TurnInput"));
+      yield* Effect.sleep(Duration.millis(50));
+      assert.lengthOf(fake.completions, 0);
+      assert.strictEqual(yield* titleOf(thread.id), "first line");
+    }).pipe(Effect.provide(testLayer([fake.adapter], { catalog: everyHarness })), Effect.scoped);
+  });
+
   it.effect("keeps the name the user gave while the title was being made", () => {
     const started = Promise.withResolvers<void>();
     const fake = makeFakeAdapter("claude", { complete: () => "Generated", completeDuration: "50 millis" });
@@ -110,10 +125,10 @@ describe("thread titles", () => {
       const { thread, lead } = yield* startThread("first line");
       yield* orchestrator.sendUserMessage(lead.id, "first line of a long message");
       yield* Effect.promise(() => started.promise);
-      yield* orchestrator.renameThread(thread.id, "Mine");
+      yield* orchestrator.renameThread(thread.id, "first line");
       yield* TestClock.adjust("50 millis");
       assert.lengthOf(fake.completions, 1);
-      assert.strictEqual(yield* titleOf(thread.id), "Mine");
+      assert.strictEqual(yield* titleOf(thread.id), "first line");
     }).pipe(Effect.provide(testLayer([adapter], { catalog: everyHarness })), Effect.scoped);
   });
 

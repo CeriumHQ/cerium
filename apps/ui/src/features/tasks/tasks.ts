@@ -255,14 +255,16 @@ export const deleteTask = (tasks: TaskStore, id: string, now: number): TaskStore
 export const reconcileTasks = (
   local: TaskStore,
   cloud: ReadonlyArray<TaskEntry>,
+  attempted: ReadonlySet<string> = new Set(),
 ): { readonly take: ReadonlyArray<TaskEntry>; readonly send: ReadonlyArray<TaskEntry> } => {
   const inCloud = new Map(cloud.map((entry) => [entry.id, entry.updatedAt]));
   const take = cloud.filter((entry) => entry.updatedAt > (local[entry.id]?.updatedAt ?? 0));
   const send = Object.values(local).filter(
     (entry) =>
       entry.updatedAt > (inCloud.get(entry.id) ?? 0) &&
-      // A task deleted before it was ever shared has nothing to tell.
-      (entry.task !== undefined || inCloud.has(entry.id)) &&
+      // A task deleted before it was ever shared has nothing to tell — unless a write of it was
+      // attempted and may have landed: then its deletion still has to reach the cloud.
+      (entry.task !== undefined || inCloud.has(entry.id) || attempted.has(entry.id)) &&
       jsonBytes(entry.task ?? null) <= MAX_TASK_BYTES,
   );
   return { take, send };

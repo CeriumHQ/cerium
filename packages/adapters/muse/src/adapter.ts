@@ -8,11 +8,18 @@ import {
 import { Context, Effect, FileSystem, Layer, Path, Stream } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 
+import { completeWithMuse } from "./complete.ts";
 import { forkMuseSession } from "./fork.ts";
 import { makeMuseHub } from "./hub.ts";
 import { INSTALL_HINT, LOGIN_COMMAND, museManifest } from "./manifest.ts";
 import { listMuseModels } from "./models.ts";
-import { limitInstructions, limitNotice, sandboxInstructions, sandboxNotice } from "./policy.ts";
+import {
+  limitInstructions,
+  limitNotice,
+  sandboxInstructions,
+  sandboxNotice,
+  userMcpIsolationFailure,
+} from "./policy.ts";
 import { probeMuse } from "./probe.ts";
 import { listMuseSessions, readMuseSession } from "./sessions.ts";
 import { listMuseSkills } from "./skills.ts";
@@ -62,6 +69,7 @@ export class MuseAdapter extends Context.Service<MuseAdapter, HarnessAdapter>()(
       );
 
       const startSession = Effect.fn("MuseAdapter.startSession")(function* (options: SessionOptions) {
+        if (!options.includeUserMcpServers) return yield* userMcpIsolationFailure();
         const { executablePath: executable, setup, limit } = yield* ready;
         const { startMuseSession } = yield* Effect.promise(() => import("./session.ts"));
         // Commands in this mode would fail, until the sandbox is set up or for as long as Muse can't
@@ -101,14 +109,7 @@ export class MuseAdapter extends Context.Service<MuseAdapter, HarnessAdapter>()(
           ),
         listModels: ready.pipe(Effect.flatMap((status) => listMuseModels(status.executablePath))),
         usage: ready.pipe(Effect.flatMap((status) => readMuseUsage(status.executablePath))),
-        complete: (request) =>
-          ready.pipe(
-            Effect.flatMap((status) =>
-              Effect.promise(() => import("./complete.ts")).pipe(
-                Effect.flatMap(({ completeWithMuse }) => completeWithMuse(status.executablePath, request)),
-              ),
-            ),
-          ),
+        complete: completeWithMuse,
         listSessions: ready.pipe(Effect.flatMap((status) => listMuseSessions(status.executablePath))),
         readSession: (session) =>
           ready.pipe(Effect.flatMap((status) => readMuseSession(status.executablePath, session))),

@@ -1,5 +1,17 @@
 import { GitError } from "@cerium/rpc";
-import { Cache, Context, Duration, Effect, Fiber, Layer, Path, Schedule, Semaphore, Stream } from "effect";
+import {
+  Cache,
+  Context,
+  Duration,
+  Effect,
+  Fiber,
+  Layer,
+  Option,
+  Path,
+  Schedule,
+  Semaphore,
+  Stream,
+} from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 // Cerium's one way to run the user's own git: it finds the repository a folder is in, runs git there
@@ -198,6 +210,19 @@ export class Git extends Context.Service<
       args: ReadonlyArray<string>,
       options: ChangeOptions,
     ): Effect.Effect<GitResult, GitError>;
+    /**
+     * Runs `effect` with the turn for changing `repository`'s shared refs and index. The body must
+     * run git unlocked with `run` (or its own runner), never `change`, which would wait on itself.
+     */
+    withChange<A, E, R>(
+      repository: Pick<Repository, "commonDir">,
+      effect: Effect.Effect<A, E, R>,
+    ): Effect.Effect<A, E, R>;
+    /** Like `withChange`, except it doesn't wait: the answer is none when another change holds the turn. */
+    tryWithChange<A, E, R>(
+      repository: Pick<Repository, "commonDir">,
+      effect: Effect.Effect<A, E, R>,
+    ): Effect.Effect<Option.Option<A>, E, R>;
     /** Where `cwd` sits in a git repository; undefined outside one, or when git isn't there. */
     repository(cwd: string): Effect.Effect<Repository | undefined>;
     /** Where `cwd` sits in a git repository, failing outside one. */
@@ -305,7 +330,7 @@ export class Git extends Context.Service<
         return found;
       });
 
-      /** One turn at a time per repository's git folder, which holds its index. */
+      /** One turn per common Git directory: linked worktrees have separate indexes but share refs and the stash. */
       const turns = new Map<string, Semaphore.Semaphore>();
       const turnOf = (key: string) => {
         let semaphore = turns.get(key);
@@ -336,12 +361,23 @@ export class Git extends Context.Service<
             times: 8,
           }),
         );
-        return yield* where === undefined ? patient : turnOf(where.gitDir).withPermits(1)(patient);
+        return yield* where === undefined ? patient : withChange(where, patient);
       });
+
+      const withChange = <A, E, R>(
+        repository: Pick<Repository, "commonDir">,
+        effect: Effect.Effect<A, E, R>,
+      ) => turnOf(repository.commonDir).withPermits(1)(effect);
+      const tryWithChange = <A, E, R>(
+        repository: Pick<Repository, "commonDir">,
+        effect: Effect.Effect<A, E, R>,
+      ) => turnOf(repository.commonDir).withPermitsIfAvailable(1)(effect);
 
       return Git.of({
         run,
         change,
+        withChange,
+        tryWithChange,
         repository,
         requireRepository,
         forget: (cwd) => Cache.invalidate(repositories, path.resolve(cwd)),
