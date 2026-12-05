@@ -8,12 +8,21 @@ import { countStatus, worktreeSlug } from "../src/worktree.ts";
 import { git, closed, setup, TestLayer } from "./worktree.fixture.ts";
 
 describe("worktreeSlug", () => {
-  it("names a worktree after the first words of its thread's title", () => {
-    expect(worktreeSlug("Fix the login flow on Windows")).toBe("fix-the-login-flow-on-windows");
+  it("names a worktree after the first words of its thread's title that say something", () => {
+    expect(worktreeSlug("Fix the login flow on Windows")).toBe("fix-login-flow-on-windows");
     expect(worktreeSlug("I would like you to create a worktree per thread feature")).toBe(
-      "i-would-like-you-to-create-a",
+      "create-worktree-per-thread",
     );
+    expect(worktreeSlug("Look into this, fix it and then push your fix to a PR")).toBe("fix-push-pr");
+    expect(
+      worktreeSlug("I want you to look into some performance issues that I have been running into"),
+    ).toBe("performance-issues");
+    expect(worktreeSlug("I don't like how we name our worktrees")).toBe("dont-name-worktrees");
     expect(worktreeSlug("Café: ünïcode & `symbols`!")).toBe("cafe-unicode-symbols");
+  });
+
+  it("keeps a first line's own words when every one is filler", () => {
+    expect(worktreeSlug("Can you look into this?")).toBe("can-you-look-into-this");
   });
 
   it("falls back to a name for a title with nothing to name it by", () => {
@@ -115,12 +124,12 @@ describe("Worktrees", () => {
     }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 
-  it.effect("renames a worktree's branch after its generated title without moving its folder", () =>
+  it.effect("renames a worktree's branch to a generated name without moving its folder", () =>
     Effect.gen(function* () {
       const { repo, worktrees } = yield* setup;
       const made = yield* worktrees.create(repo, "I don't like how we name our worktrees");
-      const renamed = yield* worktrees.rename(made.worktree, "Automatic worktree names");
-      assert.strictEqual(renamed.branch, "cerium/automatic-worktree-names");
+      const renamed = yield* worktrees.rename(made.worktree, "feat/automatic-worktree-names");
+      assert.strictEqual(renamed.branch, "feat/automatic-worktree-names");
       assert.strictEqual(renamed.root, made.worktree.root);
       assert.strictEqual((yield* git(renamed.root, "branch", "--show-current")).trim(), renamed.branch);
       assert.strictEqual((yield* git(repo, "branch", "--list", made.worktree.branch)).trim(), "");
@@ -128,7 +137,7 @@ describe("Worktrees", () => {
       // A branch only planned so far is taken too, so its checkout can't collide with the rename.
       yield* worktrees.plan(repo, "Better branch names");
       const second = yield* worktrees.create(repo, "Another raw first line");
-      const next = yield* worktrees.rename(second.worktree, "Better branch names");
+      const next = yield* worktrees.rename(second.worktree, "cerium/better-branch-names");
       assert.strictEqual(next.branch, "cerium/better-branch-names-2");
 
       // A published branch keeps the name its remote and pull request know.
@@ -139,7 +148,7 @@ describe("Worktrees", () => {
         `branch.${published.worktree.branch}.merge`,
         `refs/heads/${published.worktree.branch}`,
       );
-      const kept = yield* worktrees.rename(published.worktree, "A better name");
+      const kept = yield* worktrees.rename(published.worktree, "fix/a-better-name");
       assert.strictEqual(kept.branch, published.worktree.branch);
     }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );

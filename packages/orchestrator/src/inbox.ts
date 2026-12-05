@@ -39,8 +39,8 @@ export const makeInbox = (ctx: OrchestratorContext, sessions: AgentSessions, rew
   const { liveLead } = sessions;
   const { rewind } = rewinding;
 
-  /** Gives a worktree planned with the message's first line the branch its generated title names. */
-  const renameProvisionalBranch = (threadId: ThreadId, branch: string, title: string) =>
+  /** Gives a worktree planned with the message's first line the branch a quick model named for its change. */
+  const renameProvisionalBranch = (threadId: ThreadId, branch: string, named: string) =>
     Effect.gen(function* () {
       const making = checkouts.get(threadId);
       if (making !== undefined) {
@@ -52,7 +52,7 @@ export const makeInbox = (ctx: OrchestratorContext, sessions: AgentSessions, rew
           const thread = yield* store.getThread(threadId).pipe(Effect.mapError(unavailable));
           const worktree = Option.isSome(thread) ? thread.value.worktree : undefined;
           if (worktree?.managed !== true || worktree.branch !== branch) return;
-          const renamed = yield* worktrees.rename(worktree, title);
+          const renamed = yield* worktrees.rename(worktree, named);
           if (renamed.branch === worktree.branch) return;
           yield* updateThread(threadId, { worktree: renamed });
           threadWorktrees.set(threadId, renamed);
@@ -72,25 +72,29 @@ export const makeInbox = (ctx: OrchestratorContext, sessions: AgentSessions, rew
   ) =>
     Effect.gen(function* () {
       const { threadId, provider, model } = lead.info;
-      const title = yield* titles.name({
+      const input = {
         agentId: lead.info.id,
         text,
         attachments: attachments.map((attachment) => attachment.name),
         lead: { provider, model },
-      });
-      if (Option.isNone(title)) return;
-      const renamed = yield* inThread(threadId)(
+      };
+      // A branch names the change, not the conversation, so it gets its own name rather than the title's.
+      const [title, branch] = yield* Effect.all(
+        [titles.name(input), naming.worktreeBranch === undefined ? Effect.succeedNone : titles.branch(input)],
+        { concurrency: 2 },
+      );
+      yield* inThread(threadId)(
         Effect.gen(function* () {
-          if (untitled.get(threadId) !== naming) return false;
+          if (Option.isNone(title) || untitled.get(threadId) !== naming) return;
           const thread = yield* store.getThread(threadId).pipe(Effect.mapError(unavailable));
-          if (Option.isNone(thread) || thread.value.title !== naming.title) return false;
+          if (Option.isNone(thread) || thread.value.title !== naming.title) return;
           yield* updateThread(threadId, { title: title.value });
           yield* emit(lead, { _tag: "ThreadRenamed", title: title.value });
-          return true;
         }),
       );
-      if (renamed && naming.worktreeBranch !== undefined) {
-        yield* renameProvisionalBranch(threadId, naming.worktreeBranch, title.value);
+      // The branch is the worktree's, so a thread the user renamed still gets one that names its change.
+      if (naming.worktreeBranch !== undefined && Option.isSome(branch)) {
+        yield* renameProvisionalBranch(threadId, naming.worktreeBranch, branch.value);
       }
     }).pipe(
       Effect.catchCause((cause) => Effect.logWarning("Couldn't name a thread", cause)),

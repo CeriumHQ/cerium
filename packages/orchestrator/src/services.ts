@@ -111,11 +111,11 @@ export class Worktrees extends Context.Service<
       options?: { readonly copyIgnored?: boolean },
     ): Effect.Effect<ReadonlyArray<string>, WorktreeError>;
     /**
-     * Renames a managed worktree's branch after `name`, keeping its folder where it is, and resolves
-     * with the worktree updated. Used when a thread's generated title improves on the provisional
-     * branch its worktree was planned with.
+     * Renames a managed worktree's branch to `branch` (with a number when it's taken), keeping its
+     * folder where it is, and resolves with the worktree updated. Used when a generated branch name
+     * improves on the provisional one its worktree was planned with.
      */
-    rename(worktree: ThreadWorktree, name: string): Effect.Effect<ThreadWorktree, WorktreeError>;
+    rename(worktree: ThreadWorktree, branch: string): Effect.Effect<ThreadWorktree, WorktreeError>;
     /** What the worktree holds that its base doesn't. */
     changes(worktree: ThreadWorktree): Effect.Effect<WorktreeChanges, WorktreeError>;
     /**

@@ -33,14 +33,37 @@ export const DEFAULT_INCLUDE: ReadonlyArray<string> = [".env", ".env.*"];
 /** Names Windows reserves for devices, which no folder may have. */
 const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/;
 
-/** A short folder and branch name from a thread's title: its first words, lowercase, joined by hyphens. */
+/**
+ * Words a request opens with or leans on that say nothing of its task: "I want you to look into" or
+ * "can you please". A first line names its worktree by the words left.
+ */
+const FILLER = new Set(
+  (
+    "i im id ive we were us our me my you your youre can could would will should please pls hey hi so just" +
+    " like want wanna need lets let go ahead look looking into at take some a an the this that these those" +
+    " it its to of for with that and then also there here is are be was been have has had running all" +
+    " they them their if ones what why how do does"
+  ).split(" "),
+);
+
+/** The most words of a first line a worktree's name keeps. */
+const MAX_SLUG_WORDS = 5;
+
+/**
+ * A short folder and branch name from a thread's first line: its first words that say something,
+ * lowercase, joined by hyphens. A line of only filler keeps its own words.
+ */
 export const worktreeSlug = (title: string): string => {
-  const words =
+  const all =
     title
       .normalize("NFKD")
       .replaceAll(/\p{M}/gu, "")
       .toLowerCase()
+      // A contraction is one word: "don't" is "dont", not "don" and "t".
+      .replaceAll(/(?<=[a-z])['’](?=[a-z])/gu, "")
       .match(/[a-z0-9]+/g) ?? [];
+  const meaningful = [...new Set(all.filter((word) => !FILLER.has(word)))];
+  const words = (meaningful.length > 0 ? meaningful : all).slice(0, MAX_SLUG_WORDS);
   let slug = "";
   for (const word of words) {
     const next = slug === "" ? word : `${slug}-${word}`;
@@ -526,22 +549,20 @@ export const worktreesLayer = (options: { readonly directory: string }) =>
             Effect.ensuring(Effect.sync(() => planned.delete(worktree.root))),
           ),
 
-        rename: Effect.fn("Worktrees.rename")(function* (worktree, name) {
+        rename: Effect.fn("Worktrees.rename")(function* (worktree, wanted) {
           if (worktree.managed !== true) {
             return yield* new WorktreeError({ message: "Only a worktree Cerium manages can be renamed." });
           }
           const toplevel = yield* toplevelOf(worktree.project);
-          const slug = worktreeSlug(name);
+          yield* gitOk(toplevel, ["check-ref-format", "--branch", wanted], "That branch name isn't valid.");
           let attempt = 1;
-          let picked = slug;
-          let branch = `${BRANCH_PREFIX}${picked}`;
+          let branch = wanted;
           while (
             branch !== worktree.branch &&
             ([...planned.values()].includes(branch) || (yield* hasBranch(toplevel, branch)))
           ) {
             attempt++;
-            picked = `${slug}-${attempt}`;
-            branch = `${BRANCH_PREFIX}${picked}`;
+            branch = `${wanted}-${attempt}`;
           }
           if (branch === worktree.branch) return worktree;
           if (!(yield* hasBranch(toplevel, worktree.branch))) {

@@ -4,7 +4,15 @@ import { assert, describe, it } from "@effect/vitest";
 import { Duration, Effect, Layer } from "effect";
 import { TestClock } from "effect/testing";
 
-import { cleanTitle, Orchestrator, UserSettings, Worktrees, type CatalogEntry } from "../src/index.ts";
+import {
+  BRANCH_INSTRUCTIONS,
+  cleanBranch,
+  cleanTitle,
+  Orchestrator,
+  UserSettings,
+  Worktrees,
+  type CatalogEntry,
+} from "../src/index.ts";
 import { recordEvents, testLayer } from "./fakes.ts";
 
 const entry = (provider: CatalogEntry["provider"], model: string): CatalogEntry => ({
@@ -42,11 +50,6 @@ const titleOf = (threadId: ThreadId) =>
 /** Worktrees that exist only in memory, recording what their branches are renamed after. */
 const fakeWorktrees = (renames: Array<string>) => {
   let count = 0;
-  const slug = (name: string) =>
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "");
   return Layer.succeed(Worktrees, {
     plan: (project, _name, choice) =>
       Effect.sync(() => {
@@ -64,10 +67,10 @@ const fakeWorktrees = (renames: Array<string>) => {
         };
       }),
     checkOut: () => Effect.succeed([]),
-    rename: (worktree, name) =>
+    rename: (worktree, branch) =>
       Effect.sync(() => {
-        renames.push(name);
-        return { ...worktree, branch: `cerium/${slug(name)}` };
+        renames.push(branch);
+        return { ...worktree, branch };
       }),
     changes: () => Effect.succeed({ uncommitted: 0, unmerged: 0 }),
     remove: () => Effect.void,
@@ -101,6 +104,30 @@ describe("cleanTitle", () => {
     const title = cleanTitle("word ".repeat(30)) ?? "";
     assert.isAtMost(title.length, 80);
     assert.isTrue(title.endsWith("word"));
+  });
+});
+
+describe("cleanBranch", () => {
+  it("keeps a typed branch, lowercase and at most five words", () => {
+    assert.strictEqual(cleanBranch("fix/worktree-branch-names"), "fix/worktree-branch-names");
+    assert.strictEqual(cleanBranch("`Branch: feat/Thread Drafts`\nBecause…"), "feat/thread-drafts");
+    assert.strictEqual(
+      cleanBranch("refactor/one-two-three-four-five-six"),
+      "refactor/one-two-three-four-five",
+    );
+    assert.strictEqual(cleanBranch("chore/don't-copy-env"), "chore/dont-copy-env");
+  });
+
+  it("prefixes an untyped name with cerium/", () => {
+    assert.strictEqual(cleanBranch("Automatic worktree names"), "cerium/automatic-worktree-names");
+    assert.strictEqual(cleanBranch("wip/login-redirect"), "cerium/wip-login-redirect");
+  });
+
+  it("refuses a name of only the workflow, or none", () => {
+    assert.isUndefined(cleanBranch("fix/fixing-a-bug-and-opening-pr"));
+    assert.isUndefined(cleanBranch("Look into the issue"));
+    assert.isUndefined(cleanBranch("none"));
+    assert.isUndefined(cleanBranch(""));
   });
 });
 
@@ -145,8 +172,13 @@ describe("thread titles", () => {
     );
   });
 
-  it.live("renames a provisional worktree branch after the generated title", () => {
-    const fake = makeFakeAdapter("claude", { complete: () => "Automatic worktree names" });
+  it.live("renames a provisional worktree branch to one named for its change, not its title", () => {
+    const fake = makeFakeAdapter("claude", {
+      complete: (request) =>
+        request.instructions === BRANCH_INSTRUCTIONS
+          ? "feat/automatic-worktree-names"
+          : "Fixing a bug and opening PR",
+    });
     const renames: Array<string> = [];
     return Effect.gen(function* () {
       const orchestrator = yield* Orchestrator;
@@ -162,8 +194,9 @@ describe("thread titles", () => {
 
       yield* orchestrator.sendUserMessage(lead.id, "I don't like how we name our worktrees");
       yield* waitFor((events) => events.find((event) => event.payload._tag === "ThreadRenamed"));
-      assert.strictEqual(yield* worktreeBranchOf(thread.id), "cerium/automatic-worktree-names");
-      assert.deepStrictEqual(renames, ["Automatic worktree names"]);
+      assert.strictEqual(yield* worktreeBranchOf(thread.id), "feat/automatic-worktree-names");
+      assert.deepStrictEqual(renames, ["feat/automatic-worktree-names"]);
+      assert.strictEqual(yield* titleOf(thread.id), "Fixing a bug and opening PR");
     }).pipe(
       Effect.provide(testLayer([fake.adapter], { catalog: everyHarness, worktrees: fakeWorktrees(renames) })),
       Effect.scoped,

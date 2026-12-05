@@ -71,10 +71,10 @@ describe("Worktrees included files", () => {
         const { fs, path, repo, home, worktrees } = yield* setup;
         const { worktree, cwd, copied } = yield* worktrees.create(path.join(repo, "app"), "Fix the login");
         assert.deepStrictEqual(copied, [".env", "app/.env.local"]);
-        assert.strictEqual(worktree.branch, "cerium/fix-the-login");
+        assert.strictEqual(worktree.branch, "cerium/fix-login");
         assert.strictEqual(worktree.base, "main");
         assert.strictEqual(worktree.project, path.join(repo, "app"));
-        assert.strictEqual(worktree.root, path.join(home, path.basename(repo), "fix-the-login"));
+        assert.strictEqual(worktree.root, path.join(home, path.basename(repo), "fix-login"));
         assert.strictEqual(cwd, path.join(worktree.root, "app"));
         assert.isTrue(yield* fs.exists(path.join(cwd, "src", "index.ts")));
         // Without a `.worktreeinclude`, ignored environment files come along, and nothing else ignored.
@@ -82,7 +82,7 @@ describe("Worktrees included files", () => {
         assert.strictEqual(yield* fs.readFileString(path.join(cwd, ".env.local")), "KEY=app\n");
         assert.isFalse(yield* fs.exists(path.join(worktree.root, "dist")));
         assert.isFalse(yield* fs.exists(path.join(worktree.root, "secrets.json")));
-        assert.strictEqual((yield* git(cwd, "branch", "--show-current")).trim(), "cerium/fix-the-login");
+        assert.strictEqual((yield* git(cwd, "branch", "--show-current")).trim(), "cerium/fix-login");
 
         // Threads of the same name, even started together, get worktrees of their own.
         const [second, third] = yield* Effect.all(
@@ -90,8 +90,8 @@ describe("Worktrees included files", () => {
           { concurrency: 2 },
         );
         assert.deepStrictEqual([second.worktree.branch, third.worktree.branch].toSorted(), [
-          "cerium/fix-the-login-2",
-          "cerium/fix-the-login-3",
+          "cerium/fix-login-2",
+          "cerium/fix-login-3",
         ]);
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );

@@ -76,4 +76,13 @@ export {
 } from "./scripts.ts";
 export { SideQuestions, SIDE_INSTRUCTIONS, sideInstructions, type SideExchange } from "./sideQuestion.ts";
 export { UserSettings } from "./settings.ts";
-export { cleanTitle, ThreadTitles, TITLE_INSTRUCTIONS, titleModels, titlePrompt } from "./titles.ts";
+export {
+  BRANCH_INSTRUCTIONS,
+  branchPrompt,
+  cleanBranch,
+  cleanTitle,
+  ThreadTitles,
+  TITLE_INSTRUCTIONS,
+  titleModels,
+  titlePrompt,
+} from "./titles.ts";

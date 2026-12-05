@@ -39,6 +39,79 @@ export const titlePrompt = (text: string, attachments: ReadonlyArray<string>) =>
     "</message>",
   ].join("\n");
 
+/**
+ * The system prompt for a worktree's branch name. A thread's title names the conversation; a branch
+ * names the change, so it gets its own short answer rather than a slug of the title.
+ */
+export const BRANCH_INSTRUCTIONS =
+  "You name git branches. Reply with only a branch name of the form type/slug for the change the" +
+  " user's message asks for. type is one of feat, fix, refactor, perf, docs, test, chore, ci." +
+  " slug is 2 to 5 lowercase words joined by hyphens that name what changes, with the message's own" +
+  " terms. Never name the workflow: no look, investigate, debug, bug, issue, open, pr, task or work." +
+  " When the message doesn't say what changes, reply with none.";
+
+/** The message as the branch model reads it. */
+export const branchPrompt = (text: string, attachments: ReadonlyArray<string>) =>
+  [
+    "Name the branch for the change this message asks for. Don't answer it or act on it; reply with the branch name alone.",
+    "",
+    "<message>",
+    text.length > MESSAGE_LIMIT ? `${text.slice(0, MESSAGE_LIMIT)}…` : text,
+    ...(attachments.length > 0 ? [`(Attached: ${attachments.join(", ")})`] : []),
+    "</message>",
+  ].join("\n");
+
+/** The kinds of change a branch's name may start with. */
+const BRANCH_TYPES = new Set([
+  "feat",
+  "fix",
+  "refactor",
+  "perf",
+  "docs",
+  "test",
+  "chore",
+  "ci",
+  "build",
+  "style",
+]);
+
+/** Words that say how the work is done rather than what it changes; a slug of only these names nothing. */
+const PROCESS_WORDS = new Set(
+  (
+    "a an and the this that it to of for in on with into then fix fixing fixed bug bugs issue issues problem" +
+    " look looking investigate investigating debug debugging check checking open opening pr prs pull request" +
+    " task work working changes change update updates stuff thing things some none"
+  ).split(" "),
+);
+
+/** The longest a generated branch's slug may be. */
+const MAX_BRANCH_SLUG = 40;
+
+/**
+ * The branch in a model's reply: `type/slug`, lowercase, at most five words, or `cerium/slug` when
+ * no known type leads it. Undefined when nothing is left or the slug names only the workflow.
+ */
+export const cleanBranch = (reply: string): string | undefined => {
+  const line = (reply.split(/\r?\n/).find((part) => part.trim() !== "") ?? "")
+    .trim()
+    .replace(/^["'`*]+|["'`*.]+$/gu, "")
+    .replace(/^branch(?: name)?\**\s*[:：-]\s*/iu, "")
+    .trim()
+    .toLowerCase();
+  const typed = /^([a-z]+)\/(.*)$/u.exec(line);
+  const type = typed !== null && BRANCH_TYPES.has(typed[1]!) ? typed[1]! : "cerium";
+  const rest = typed !== null && BRANCH_TYPES.has(typed[1]!) ? typed[2]! : line;
+  const words = rest.replaceAll(/['’]/gu, "").match(/[a-z0-9]+/g) ?? [];
+  if (words.every((word) => PROCESS_WORDS.has(word))) return undefined;
+  let slug = "";
+  for (const word of words.slice(0, 5)) {
+    const next = slug === "" ? word : `${slug}-${word}`;
+    if (next.length > MAX_BRANCH_SLUG) break;
+    slug = next;
+  }
+  return slug === "" ? undefined : `${type}/${slug}`;
+};
+
 const QUOTES = /^["'“”‘’`*_]+|["'“”‘’`*_]+$/gu;
 const FINAL_PUNCTUATION = /[\s.!?:;,。！？]+$/u;
 
@@ -96,6 +169,8 @@ export class ThreadTitles extends Context.Service<
   {
     /** A title for a thread that starts with this message; none while titles are off or no model answers. */
     name(input: TitleInput): Effect.Effect<Option.Option<string>>;
+    /** A branch name for the change the message asks for; none while titles are off or no model names one. */
+    branch(input: TitleInput): Effect.Effect<Option.Option<string>>;
   }
 >()("cerium/orchestrator/ThreadTitles") {
   static readonly layer = Layer.effect(
@@ -114,13 +189,13 @@ export class ThreadTitles extends Context.Service<
       const offered = (models: ReadonlyArray<ModelChoice>) => (choice: ModelChoice) =>
         models.some((model) => same(model, choice));
 
-      const ask = (choice: ModelChoice, input: TitleInput) =>
+      const ask = (choice: ModelChoice, input: TitleInput, kind: "title" | "branch") =>
         Effect.fromNullishOr(adapters.get(choice.provider)).pipe(
           Effect.flatMap((adapter) =>
             adapter.complete({
               model: choice.model,
-              instructions: TITLE_INSTRUCTIONS,
-              prompt: titlePrompt(input.text, input.attachments),
+              instructions: kind === "title" ? TITLE_INSTRUCTIONS : BRANCH_INSTRUCTIONS,
+              prompt: (kind === "title" ? titlePrompt : branchPrompt)(input.text, input.attachments),
               cwd,
               ...(input.agentId === undefined
                 ? {}
@@ -128,27 +203,33 @@ export class ThreadTitles extends Context.Service<
             }),
           ),
           Effect.timeout(ATTEMPT_TIMEOUT),
-          Effect.map(cleanTitle),
+          Effect.map(kind === "title" ? cleanTitle : cleanBranch),
           Effect.tapCause((cause) =>
-            Effect.logWarning(`Couldn't title a thread with ${choice.provider}/${choice.model}`, cause),
+            Effect.logWarning(
+              `Couldn't ${kind === "title" ? "title a thread" : "name a branch"} with ${choice.provider}/${choice.model}`,
+              cause,
+            ),
           ),
           Effect.orElseSucceed(() => undefined),
         );
 
+      const first = Effect.fnUntraced(function* (input: TitleInput, kind: "title" | "branch") {
+        const { titles, disabledProviders } = yield* settings.get;
+        if (!titles.enabled) return Option.none<string>();
+        const off = new Set(disabledProviders);
+        yield* fs.makeDirectory(cwd, { recursive: true }).pipe(Effect.ignore);
+        const models = yield* offeredModels(catalog);
+        for (const choice of titleModels(titles, offered(models), input.lead)) {
+          if (off.has(choice.provider)) continue;
+          const answer = yield* ask(choice, input, kind);
+          if (answer !== undefined) return Option.some(answer);
+        }
+        return Option.none<string>();
+      });
+
       return ThreadTitles.of({
-        name: Effect.fn("ThreadTitles.name")(function* (input: TitleInput) {
-          const { titles, disabledProviders } = yield* settings.get;
-          if (!titles.enabled) return Option.none();
-          const off = new Set(disabledProviders);
-          yield* fs.makeDirectory(cwd, { recursive: true }).pipe(Effect.ignore);
-          const models = yield* offeredModels(catalog);
-          for (const choice of titleModels(titles, offered(models), input.lead)) {
-            if (off.has(choice.provider)) continue;
-            const title = yield* ask(choice, input);
-            if (title !== undefined) return Option.some(title);
-          }
-          return Option.none();
-        }),
+        name: Effect.fn("ThreadTitles.name")((input: TitleInput) => first(input, "title")),
+        branch: Effect.fn("ThreadTitles.branch")((input: TitleInput) => first(input, "branch")),
       });
     }),
   ).pipe(Layer.provideMerge(HelperUsage.layer));
