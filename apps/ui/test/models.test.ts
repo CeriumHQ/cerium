@@ -244,6 +244,24 @@ describe("partitionHarnesses", () => {
       disabled: ["claude", "codex"],
     });
   });
+
+  it("treats tooOld installs as disabled even if auth were LoggedIn", () => {
+    const statuses: ReadonlyArray<HarnessStatus> = [
+      {
+        _tag: "HarnessInstalled",
+        provider: "antigravity",
+        executablePath: "/usr/bin/agy",
+        version: "1.4.8",
+        versionStatus: "tooOld",
+        updateCommand: "agy update",
+        auth: { _tag: "LoggedIn" },
+      },
+    ];
+    expect(partitionHarnesses(["antigravity"], statuses, [])).toEqual({
+      enabled: [],
+      disabled: ["antigravity"],
+    });
+  });
 });
 
 describe("effort router key warnings", () => {

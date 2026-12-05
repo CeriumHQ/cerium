@@ -187,6 +187,15 @@ describe.skipIf(process.platform === "win32")("Antigravity adapter over ACP", ()
     Effect.runPromise(
       Effect.gen(function* () {
         const old = yield* fixture("agy-old");
+        const oldStatus = yield* old.adapter.probe;
+        expect(oldStatus).toMatchObject({
+          _tag: "HarnessInstalled",
+          versionStatus: "tooOld",
+          updateCommand: "agy update",
+        });
+        expect(oldStatus._tag === "HarnessInstalled" ? oldStatus.auth : undefined).toEqual({
+          _tag: "LoggedOut",
+        });
         expect(yield* Effect.flip(old.adapter.listModels)).toMatchObject({ reason: "versionTooOld" });
         const loggedOut = yield* fixture("agy-logged-out");
         expect(yield* loggedOut.adapter.probe).toMatchObject({

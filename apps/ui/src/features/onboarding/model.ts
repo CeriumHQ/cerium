@@ -68,7 +68,9 @@ export type Readiness = "ready" | "attention" | "missing" | "unknown";
 export const harnessReadiness = (status: HarnessStatus | undefined): Readiness => {
   if (status === undefined) return "unknown";
   if (status._tag === "HarnessMissing") return "missing";
-  return status.auth._tag === "LoggedOut" || status.setup !== undefined ? "attention" : "ready";
+  return status.versionStatus === "tooOld" || status.auth._tag === "LoggedOut" || status.setup !== undefined
+    ? "attention"
+    : "ready";
 };
 
 /** Whether the welcome asks for a harness: once the harnesses are known, and none of them can run. */

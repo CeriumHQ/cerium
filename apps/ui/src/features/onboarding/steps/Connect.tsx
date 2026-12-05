@@ -113,6 +113,9 @@ function InstalledCard({
   const flows = useHarnessFlows(status, onChanged);
   const readiness = harnessReadiness(status);
   const { auth, setup } = status;
+  const tooOld = status.versionStatus === "tooOld";
+  const canSignIn =
+    !tooOld && auth._tag === "LoggedOut" && (auth.browserLogin === true || auth.loginCommand !== undefined);
   const pill =
     "flex h-7.5 items-center rounded-full bg-accent px-3.5 text-meta font-medium text-accent-fg transition-opacity hover:opacity-90";
   return (
@@ -121,18 +124,26 @@ function InstalledCard({
         provider={status.provider}
         readiness={readiness}
         detail={
-          auth._tag === "LoggedOut"
-            ? "Not signed in"
-            : setup
-              ? "Needs setup"
-              : `${accountLabel(auth)} · ${status.version}`
+          tooOld
+            ? `v${status.version} · Update required`
+            : auth._tag === "LoggedOut"
+              ? "Not signed in"
+              : setup
+                ? "Needs setup"
+                : `${accountLabel(auth)} · ${status.version}`
         }
         action={
-          auth._tag === "LoggedOut" ? (
+          tooOld ? (
+            status.updateCommand === undefined ? null : (
+              <Button onClick={flows.update} className={pill}>
+                Update
+              </Button>
+            )
+          ) : canSignIn ? (
             <Button onClick={flows.signIn} className={pill}>
               Sign in
             </Button>
-          ) : setup ? (
+          ) : auth._tag === "LoggedOut" ? null : setup ? (
             <Button onClick={flows.setUp} className={pill}>
               Set up
             </Button>

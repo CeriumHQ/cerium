@@ -34,7 +34,10 @@ export const isHarnessEnabled = (
   status: HarnessStatus | undefined,
   disabled: ReadonlySet<ProviderId>,
 ): boolean =>
-  status?._tag === "HarnessInstalled" && status.auth._tag === "LoggedIn" && !disabled.has(status.provider);
+  status?._tag === "HarnessInstalled" &&
+  status.versionStatus !== "tooOld" &&
+  status.auth._tag === "LoggedIn" &&
+  !disabled.has(status.provider);
 
 const disabledRank = (status: HarnessStatus | undefined): number => {
   if (status?._tag !== "HarnessInstalled") return 2;

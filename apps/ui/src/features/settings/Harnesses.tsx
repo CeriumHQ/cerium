@@ -236,6 +236,7 @@ export function useHarnessFlows(status: Installed, onChanged: () => void) {
   return {
     signIn: () =>
       auth._tag === "LoggedOut" && auth.browserLogin === true ? setFlow("browserSignIn") : run("login"),
+    update: () => run("update"),
     setUp: () => setFlow("setup"),
     dialogs: (
       <>
@@ -259,6 +260,14 @@ export function useHarnessFlows(status: Installed, onChanged: () => void) {
             onFinished={onChanged}
           />
         )}
+        <CommandDialog
+          started={running("update")}
+          onClose={() => setFlow(undefined)}
+          title={`Update ${name}`}
+          description={`${name}'s own updater runs below.`}
+          command={status.updateCommand}
+          onFinished={onChanged}
+        />
         {setup === undefined ? null : (
           <SetupDialog open={flow === "setup"} onOpenChange={close} status={status} setup={setup} />
         )}
@@ -343,7 +352,9 @@ function InstalledRow({
   const update = stored?.state === "updated" && status.version !== stored.from ? undefined : stored;
   const [outputShown, setOutputShown] = useState(false);
   const newer = status.latestVersion;
+  const tooOld = status.versionStatus === "tooOld";
   const signedOut = auth._tag === "LoggedOut";
+  const canSignIn = signedOut && !tooOld && (auth.browserLogin === true || auth.loginCommand !== undefined);
   const version = (
     <span className="font-mono tabular-nums">
       {newer === undefined ? `v${status.version}` : `v${status.version} → v${newer}`}
@@ -354,13 +365,13 @@ function InstalledRow({
       <ToolRow
         mark={<ProviderLogo provider={provider} size={16} />}
         name={harnessName[provider]}
-        dim={signedOut || !use.on}
+        dim={tooOld || signedOut || !use.on}
         tone={
-          update?.state === "failed" || (update === undefined && use.on && (signedOut || setup))
+          update?.state === "failed" || (update === undefined && use.on && (tooOld || signedOut || setup))
             ? "attention"
             : "quiet"
         }
-        toggle={<UseSwitch name={harnessName[provider]} use={use} runnable={!signedOut} />}
+        toggle={<UseSwitch name={harnessName[provider]} use={use} runnable={!tooOld && !signedOut} />}
         detail={
           update?.state === "running" ? (
             <span className="inline-flex items-center gap-1.5">
@@ -374,6 +385,8 @@ function InstalledRow({
             </span>
           ) : update?.state === "failed" ? (
             "Update failed"
+          ) : tooOld ? (
+            `v${status.version} · Update required`
           ) : signedOut ? (
             "Not signed in"
           ) : setup ? (
@@ -395,14 +408,21 @@ function InstalledRow({
                   <RowButton onClick={() => updates.start(provider, status.version)}>Try again</RowButton>
                 )}
               </>
-            ) : update === undefined && newer !== undefined && status.updateCommand !== undefined ? (
-              <RowButton onClick={() => updates.start(provider, status.version)}>Update</RowButton>
+            ) : update === undefined &&
+              (newer !== undefined || tooOld) &&
+              status.updateCommand !== undefined ? (
+              <RowButton
+                tone={tooOld ? "primary" : "neutral"}
+                onClick={() => updates.start(provider, status.version)}
+              >
+                Update
+              </RowButton>
             ) : null}
-            {signedOut ? (
+            {canSignIn ? (
               <RowButton tone="primary" onClick={flows.signIn}>
                 Sign in
               </RowButton>
-            ) : setup ? (
+            ) : !tooOld && !signedOut && setup ? (
               <RowButton tone="primary" onClick={flows.setUp}>
                 Set up
               </RowButton>

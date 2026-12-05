@@ -51,7 +51,7 @@ export const discoverAntigravity = Effect.fn("Antigravity.discover")(function* (
     return {
       status: {
         ...installed,
-        auth: loggedOut,
+        auth: { _tag: "LoggedOut" },
         versionStatus: "tooOld",
         updateCommand: "agy update",
         limit: {

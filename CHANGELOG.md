@@ -31,6 +31,7 @@ All notable changes to Cerium are recorded here. The format follows
 
 ### Fixed
 
+- Outdated Antigravity CLI installs (before 1.5.0, which added `agy acp --login`) now show **Update required** with an **Update** button that runs `agy update` in Settings → Harnesses and the welcome flow, instead of offering **Sign in** and failing with `flags provided but not defined: -login`.
 - Agents spawned on Antigravity or Muse Code start again instead of failing with "cannot start a session with the user's MCP configuration disabled". Those harnesses always load the MCP servers you set up in them, so their workers now get them too.
 - Sending a message, opening work details, and scrolling a long transcript no longer force layout or repaint work on every animation frame.
 - Permission prompts stay open when OpenCode cannot send an answer, and background Muse completions no longer run with the user's MCP servers.

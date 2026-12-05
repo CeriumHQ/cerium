@@ -194,7 +194,7 @@ export const Handlers = MachineRpcs.toLayer(
           const newer = newerRelease(status.version, Option.getOrUndefined(latest));
           return {
             ...status,
-            versionStatus: "supported",
+            versionStatus: status.versionStatus ?? "supported",
             ...(newer === undefined ? {} : { latestVersion: newer }),
             ...(source?.updateCommand === undefined ? {} : { updateCommand: source.updateCommand }),
           };
@@ -485,7 +485,7 @@ export const Handlers = MachineRpcs.toLayer(
               ? status.auth._tag === "LoggedOut"
                 ? status.auth.loginCommand
                 : undefined
-              : adapter.manifest.releases?.updateCommand;
+              : (status.updateCommand ?? adapter.manifest.releases?.updateCommand);
           if (command === undefined) {
             return yield* new CeriumError({
               message:
