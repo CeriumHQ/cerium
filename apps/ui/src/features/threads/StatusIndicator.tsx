@@ -81,8 +81,9 @@ export function ThreadMark({
             lookup={thread.elsewhere === undefined}
           />
         ) : provider !== undefined ? (
-          <span className="text-fg-secondary">
-            <ProviderLogo provider={provider} size={tile - 2} />
+          // A thread with no project keeps the project badge's tile, holding its harness.
+          <span className="grid size-full place-items-center rounded-[5px] border border-line-subtle bg-surface-raised text-fg-secondary">
+            <ProviderLogo provider={provider} size={Math.round(tile * 0.6)} />
           </span>
         ) : (
           <span className="size-full rounded-[5px] border border-line-subtle bg-surface-raised" />

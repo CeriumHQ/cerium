@@ -241,7 +241,7 @@ export function InboxCard({
           {digest ? (
             <>
               <DigestLine digest={digest} />
-              {thread.project ? <> · {thread.project}</> : null}
+              <> · {thread.project ?? "No project"}</>
               {group ? <> · {group.tally}</> : null}
             </>
           ) : status ? (
@@ -251,12 +251,12 @@ export function InboxCard({
               >
                 {asks[status]}
               </span>
-              {thread.project ? " · " : ""}
+              {" · "}
             </>
           ) : null}
           {digest ? null : (
             <>
-              {thread.project}
+              {thread.project ?? "No project"}
               {thread.worktree ? (
                 <>
                   {" · "}
