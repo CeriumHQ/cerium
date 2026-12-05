@@ -74,6 +74,12 @@ export const CapabilityManifest = Schema.Struct({
     readOnlyMode: Schema.Boolean,
   }),
   mcpInjection: Schema.Boolean,
+  /**
+   * Whether a session can leave out the MCP servers the user configured in the harness itself.
+   * `alwaysLoaded`: the harness loads them into every session, so Cerium doesn't ask it not to.
+   * Absent means `excludable`.
+   */
+  userMcpServers: Schema.optionalKey(Schema.Literals(["excludable", "alwaysLoaded"])),
   nativeSubagents: Schema.Literals(["disableable", "notDisableable"]),
   usageReporting: Schema.Literals(["tokensAndCost", "tokens", "none"]),
   /** The harness compacts a session's conversation when asked (`AgentSession.compact`). */

@@ -25,6 +25,8 @@ export const museManifest: CapabilityManifest = {
   // `approval/requested` notifications answered with `approval/decide`.
   permissions: { approvals: "protocol", readOnlyMode: true },
   mcpInjection: true,
+  // MSP's session MCP config adds servers; it cannot exclude the host's configured ones.
+  userMcpServers: "alwaysLoaded",
   // `run.subagent_delegation_mode="off"` hides the native subagent tools, `run.workflow_trigger_mode="off"`
   // removes the `workflow` tool, and `agents.execution_capacity=1` leaves the root no child slot.
   nativeSubagents: "disableable",

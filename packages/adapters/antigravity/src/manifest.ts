@@ -30,6 +30,8 @@ export const antigravityManifest: CapabilityManifest = {
   // Plan mode adds planning instructions. It does not enforce Cerium's read-only boundary.
   permissions: { approvals: "protocol", readOnlyMode: false },
   mcpInjection: true,
+  // `agy acp` reads the user's MCP configuration and takes no flag or session option to skip it.
+  userMcpServers: "alwaysLoaded",
   nativeSubagents: "notDisableable",
   usageReporting: "tokens",
   defaultConcurrency: 4,

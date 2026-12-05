@@ -31,6 +31,7 @@ All notable changes to Cerium are recorded here. The format follows
 
 ### Fixed
 
+- Agents spawned on Antigravity or Muse Code start again instead of failing with "cannot start a session with the user's MCP configuration disabled". Those harnesses always load the MCP servers you set up in them, so their workers now get them too.
 - Sending a message, opening work details, and scrolling a long transcript no longer force layout or repaint work on every animation frame.
 - Permission prompts stay open when OpenCode cannot send an answer, and background Muse completions no longer run with the user's MCP servers.
 - Task sync catches up after reconnecting, and signing out or saving desktop preferences reports what couldn't be saved.

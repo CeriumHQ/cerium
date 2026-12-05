@@ -60,6 +60,8 @@ export const makeFakeAdapter = (
     readonly limit?: (turn: number) => Omit<LimitReached, "_tag"> | undefined;
     /** Whether the manifest takes images (default false). */
     readonly images?: boolean;
+    /** What the manifest says about leaving out the user's MCP servers (default: absent, excludable). */
+    readonly userMcpServers?: CapabilityManifest["userMcpServers"];
     /** How long each session takes to start. */
     readonly startDuration?: Duration.Input;
     /** How many of the first sessions fail to start, as a logged-out harness would. */
@@ -98,6 +100,7 @@ export const makeFakeAdapter = (
     input: { images: options.images ?? false },
     permissions: { approvals: "callback", readOnlyMode: true },
     mcpInjection: true,
+    ...(options.userMcpServers === undefined ? {} : { userMcpServers: options.userMcpServers }),
     nativeSubagents: "disableable",
     usageReporting: "tokens",
     ...(options.compact === undefined ? {} : { compact: true }),
