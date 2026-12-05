@@ -1,11 +1,14 @@
 # Cerium
 
-> Open-source Agentic Development Environment (ADE) for Windows, macOS, Linux, local browsers, and phones. Run Claude Code, Codex, Cursor, OpenCode, Muse Code, Antigravity, GitHub Copilot, Grok Build, and Devin together inside one thread on the coding subscriptions you already pay for, with zero proxy and zero API markup.
+> Open-source Agentic Development Environment (ADE) for Windows, macOS, Linux, local browsers, and phones. Run reusable cross-harness Teams across Claude Code, Codex, Cursor, OpenCode, Muse Code, Antigravity, GitHub Copilot, Grok Build, and Devin in one thread, let the Effort Router pick each turn's reasoning effort automatically, and give all nine harnesses accessibility-first desktop Computer Use—on the coding subscriptions you already pay for, with zero proxy and zero API markup.
 
 - Website: https://cerium.nonlooped.xyz/
 - Downloads: https://cerium.nonlooped.xyz/downloads/
 - Remote access: https://cerium.nonlooped.xyz/remote/
 - Guides: https://cerium.nonlooped.xyz/guides/
+- Guide: Run a team of coding agents from one model menu: https://cerium.nonlooped.xyz/guides/teams/
+- Guide: Let every turn pick its own reasoning effort: https://cerium.nonlooped.xyz/guides/effort-router/
+- Guide: Desktop computer use for every coding agent: https://cerium.nonlooped.xyz/guides/universal-computer-use/
 - Guide: Run Claude Code and Codex together: https://cerium.nonlooped.xyz/guides/claude-code-and-codex/
 - Guide: One workspace for all your coding agents: https://cerium.nonlooped.xyz/guides/multi-agent-ade/
 - Guide: Keep going in Codex when Claude Code hits a limit: https://cerium.nonlooped.xyz/guides/claude-code-to-codex-rate-limit/
@@ -18,14 +21,15 @@
 
 ## What makes Cerium different
 
-- **Cross-harness delegation in one thread**: Instead of isolating agents in separate tabs, Cerium injects a local MCP bus so a lead agent (for example Claude Code) can delegate tests to Codex, docs to OpenCode, and read-only reviews to Cursor inside a single conversation, with scoped permissions and live inspectable transcripts.
+- **Teams**: Define reusable, named role-to-model rosters in `Settings → Teams` across all 9 installed local harnesses, with per-role reasoning effort, speed, guidance, and an optional read-only review flag. Pick a Team straight from the composer's model menu instead of a single model; its lead orchestrates the whole roster inside one thread on one checkout with standing delegation approval, keeps specialist context across follow-ups, and enforces read-only review roles before reporting back.
+- **Effort Router**: Set an agent's reasoning effort to Auto in `Settings → Capabilities → Effort router`. Before each turn, a fast decision model (`typesafe/jev-1.13` via OpenRouter's Decisions API, ~$0.042/M input tokens, output free, using your own locally stored OpenRouter key) reads only your message, the last two exchanges, pending todos, and lightweight previous-turn facts—never file contents, tool output, or system prompts. Prompt-cache safe, recovery-aware (never drops effort right after a failed turn), with graceful fallback to your baseline level on low confidence or timeout, optional Auto or Lead's level routing for spawned subagents, full per-turn footer visibility, and monthly spend tracking.
+- **Universal Computer Use**: Turn on `Settings → Capabilities → Computer use` to give all 9 Cerium harnesses desktop computer use via `agent-desktop` (auto-installed on demand with SHA-256 verification on macOS, Windows, and Linux). Operates desktop apps through OS accessibility-tree snapshots and element refs by default without hijacking your physical mouse or keyboard; separate opt-in `Mouse and keyboard` toggle serialized so parallel agents never collide, live per-agent labeled on-screen cursors, confirmation prompts unless running on Auto/Full access, and a live "Using your computer" composer tray with elapsed time and one-click instant Stop.
 - **Cross-lab diff review**: Have a model from another lab review a patch before committing. Findings quote exact diff lines and return to the lead agent in one click.
+- **Automations and CI recovery**: Start threads on schedules, GitHub events, or failing CI checks, pulling failed logs, fixing the break in a fresh git worktree, and pushing the patch.
 - **Mid-task rate-limit failover**: When a provider subscription hits its usage cap mid-refactor, switch harnesses in the same thread without losing conversation history, file edits, or plan.
 - **Interactive HTML artifacts**: Agents render live interactive charts, timelines, and simulators inline. Users adjust controls and send chosen values straight back into the thread.
-- **Automations and CI recovery**: Start threads on schedules, GitHub events, or failing CI checks, pulling failed logs, fixing the break in a fresh git worktree, and pushing the patch.
 - **Git worktrees, PRs, and turn checkpoints**: Durable git worktrees per thread, inline diff staging/commits, GitHub PR and issue workflows, and turn-level checkpoints that rewind conversation and files together.
-- **Terminals, inspectable browser preview, and computer use**: Per-thread terminals, an inspectable browser preview agents can drive, and opt-in cross-harness desktop computer use.
-- **One Hub across every harness**: Manage MCP servers, skills, and shared project instructions in one place, fork threads at any turn, ask private `/btw` side questions, dictate locally with on-device Whisper, and import existing sessions from eight local CLIs.
+- **One Hub, terminals, and browser preview**: Manage MCP servers, skills, and shared project instructions in one place for all 9 harnesses, alongside per-thread terminals, an inspectable browser preview agents can drive, turn forks, private `/btw` side questions, local on-device Whisper dictation, and session import from eight local CLIs.
 - **Desktop app, local browser UI, and 24/7 phone control**: Install the desktop app on Windows 11, macOS (Apple silicon), or Linux (`.deb`, `.rpm`, AppImage), run `npx @ceriumhq/host ui` or `cerium-host ui` in your local browser with no account, or run `cerium-host` as a background service and drive it from your phone.
 
 ## Supported local harnesses

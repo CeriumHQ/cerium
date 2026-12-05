@@ -6,7 +6,7 @@
     <title>Guides | Cerium</title>
     <meta
       name="description"
-      content="Short, visual guides to using Claude Code, Codex, and other coding agents together in Cerium."
+      content="Short, visual guides to Cerium: Teams of coding agents, the Effort Router, Universal Computer Use, and running Claude Code, Codex, and more together."
     />
     <meta name="theme-color" content="#1b1a18" />
     <meta property="og:type" content="website" />
@@ -14,7 +14,7 @@
     <meta property="og:title" content="Guides | Cerium" />
     <meta
       property="og:description"
-      content="Short, visual guides to using Claude Code, Codex, and other coding agents together in Cerium."
+      content="Short, visual guides to Cerium: Teams of coding agents, the Effort Router, Universal Computer Use, and running Claude Code, Codex, and more together."
     />
     <meta property="og:site_name" content="Cerium" />
     <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
@@ -24,7 +24,7 @@
     <meta name="twitter:title" content="Guides | Cerium" />
     <meta
       name="twitter:description"
-      content="Short, visual guides to using Claude Code, Codex, and other coding agents together in Cerium."
+      content="Short, visual guides to Cerium: Teams of coding agents, the Effort Router, Universal Computer Use, and running Claude Code, Codex, and more together."
     />
     <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -41,30 +41,48 @@
             {
               "@type": "ListItem",
               "position": 1,
+              "url": "https://cerium.nonlooped.xyz/guides/teams/",
+              "name": "Run a team of coding agents from one model menu"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "url": "https://cerium.nonlooped.xyz/guides/effort-router/",
+              "name": "Let every turn pick its own reasoning effort"
+            },
+            {
+              "@type": "ListItem",
+              "position": 3,
+              "url": "https://cerium.nonlooped.xyz/guides/universal-computer-use/",
+              "name": "Desktop computer use for every coding agent"
+            },
+            {
+              "@type": "ListItem",
+              "position": 4,
               "url": "https://cerium.nonlooped.xyz/guides/claude-code-and-codex/",
               "name": "Claude Code and Codex in one thread"
             },
             {
               "@type": "ListItem",
-              "position": 2,
+              "position": 5,
               "url": "https://cerium.nonlooped.xyz/guides/multi-agent-ade/",
               "name": "One workspace for all your coding agents"
             },
             {
               "@type": "ListItem",
-              "position": 3,
+              "position": 6,
               "url": "https://cerium.nonlooped.xyz/guides/claude-code-to-codex-rate-limit/",
               "name": "Keep going in Codex when Claude Code hits a limit"
             },
             {
               "@type": "ListItem",
-              "position": 4,
+              "position": 7,
               "url": "https://cerium.nonlooped.xyz/guides/codex-review-claude-code-diffs/",
               "name": "Have Codex review Claude Code's changes before you commit"
             },
             {
               "@type": "ListItem",
-              "position": 5,
+              "position": 8,
               "url": "https://cerium.nonlooped.xyz/guides/fix-failing-github-actions-ci-worktree/",
               "name": "Auto-fix failing GitHub Actions in a clean worktree"
             }
@@ -106,10 +124,93 @@
     <main class="guides page wrap">
       <section class="page-head" aria-labelledby="guides-title">
         <h1 class="display page-title" id="guides-title">Guides</h1>
-        <p class="lede">Quick walkthroughs for running your coding agents together in Cerium.</p>
+        <p class="lede">
+          Quick walkthroughs for Teams, the Effort Router, Universal Computer Use, and running your coding
+          agents together.
+        </p>
       </section>
 
       <ul class="guides-list" aria-label="All guides">
+        <li>
+          <article class="guide-card pane">
+            <div class="guide-cover" data-crop="settings" aria-hidden="true">
+              <img
+                src="/src/media/app/teams-cerium.webp"
+                width="1184"
+                height="642"
+                alt=""
+                data-shot="teams"
+              />
+            </div>
+            <div class="guide-card-body">
+              <p class="meta"><span class="meta-topic">Feature</span><span>3 min read</span></p>
+              <h2 class="subtitle">
+                <a href="/guides/teams/">Run a team of coding agents from one model menu</a>
+              </h2>
+              <p>
+                Save a named roster mapping each role to any model across nine harnesses, then pick it like a
+                single model.
+              </p>
+              <span class="guide-card-more" aria-hidden="true">
+                Read guide
+                <svg class="arrow-on"><use href="/icons.svg#arrow-down" /></svg>
+              </span>
+            </div>
+          </article>
+        </li>
+        <li>
+          <article class="guide-card pane">
+            <div class="guide-cover" data-crop="zoom" style="--x: -60%; --y: -31%" aria-hidden="true">
+              <img
+                src="/src/media/app/effort-thread-cerium.webp"
+                width="2880"
+                height="1920"
+                alt=""
+                data-shot="effort-thread"
+              />
+            </div>
+            <div class="guide-card-body">
+              <p class="meta"><span class="meta-topic">Feature</span><span>3 min read</span></p>
+              <h2 class="subtitle">
+                <a href="/guides/effort-router/">Let every turn pick its own reasoning effort</a>
+              </h2>
+              <p>
+                Auto effort reads the turn—never your files—and picks how hard to think for pennies a month.
+              </p>
+              <span class="guide-card-more" aria-hidden="true">
+                Read guide
+                <svg class="arrow-on"><use href="/icons.svg#arrow-down" /></svg>
+              </span>
+            </div>
+          </article>
+        </li>
+        <li>
+          <article class="guide-card pane">
+            <div class="guide-cover" data-crop="zoom" style="--x: -61%; --y: -19%" aria-hidden="true">
+              <img
+                src="/src/media/app/computer-thread-cerium.webp"
+                width="2880"
+                height="1920"
+                alt=""
+                data-shot="computer-thread"
+              />
+            </div>
+            <div class="guide-card-body">
+              <p class="meta"><span class="meta-topic">Feature</span><span>3 min read</span></p>
+              <h2 class="subtitle">
+                <a href="/guides/universal-computer-use/">Desktop computer use for every coding agent</a>
+              </h2>
+              <p>
+                Give all nine harnesses accessibility-first desktop control without hijacking your mouse or
+                keyboard.
+              </p>
+              <span class="guide-card-more" aria-hidden="true">
+                Read guide
+                <svg class="arrow-on"><use href="/icons.svg#arrow-down" /></svg>
+              </span>
+            </div>
+          </article>
+        </li>
         <li>
           <article class="guide-card pane">
             <div class="guide-cover" aria-hidden="true">
@@ -273,6 +374,9 @@
             <h2>Guides</h2>
             <ul>
               <li><a href="/guides/" aria-current="page">All guides</a></li>
+              <li><a href="/guides/teams/">Teams</a></li>
+              <li><a href="/guides/effort-router/">Effort Router</a></li>
+              <li><a href="/guides/universal-computer-use/">Universal Computer Use</a></li>
               <li><a href="/guides/claude-code-and-codex/">Claude Code + Codex</a></li>
               <li><a href="/guides/claude-code-to-codex-rate-limit/">Rate-limit failover</a></li>
               <li><a href="/guides/codex-review-claude-code-diffs/">Codex diff review</a></li>

@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en" data-palette="cerium" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Universal Computer Use for All Nine Coding Agents | Cerium</title>
+    <meta
+      name="description"
+      content="Give Claude Code, Codex, Cursor, OpenCode, and five more coding agents desktop computer use in Cerium, accessibility-first so your mouse and keyboard stay yours, with one-click Stop."
+    />
+    <meta name="theme-color" content="#1b1a18" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://cerium.nonlooped.xyz/guides/universal-computer-use/" />
+    <meta property="og:title" content="Universal Computer Use for All Nine Coding Agents | Cerium" />
+    <meta
+      property="og:description"
+      content="Every Cerium harness can see and operate desktop apps through the accessibility tree, with optional real mouse and keyboard input, labeled cursors per agent, and an always-visible Stop."
+    />
+    <meta property="og:site_name" content="Cerium" />
+    <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Universal Computer Use for All Nine Coding Agents | Cerium" />
+    <meta
+      name="twitter:description"
+      content="Desktop computer use for all nine coding agents in Cerium, accessibility-first by default."
+    />
+    <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href="https://cerium.nonlooped.xyz/guides/universal-computer-use/" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": "Desktop computer use for every coding agent",
+        "description": "How Cerium gives all nine coding harnesses desktop computer use through agent-desktop, operating apps via the accessibility tree by default, with opt-in mouse and keyboard, per-agent cursors, confirmations, and instant Stop.",
+        "url": "https://cerium.nonlooped.xyz/guides/universal-computer-use/",
+        "image": "https://cerium.nonlooped.xyz/og.jpg",
+        "dateModified": "2026-12-06",
+        "publisher": {
+          "@type": "Organization",
+          "name": "Cerium",
+          "url": "https://cerium.nonlooped.xyz/"
+        }
+      }
+    </script>
+    <script>
+      try {
+        const saved = localStorage.getItem("cerium-site:palette");
+        if (saved) document.documentElement.dataset.palette = saved;
+      } catch {}
+    </script>
+    <script type="module" src="/src/guide.ts"></script>
+  </head>
+  <body>
+    <header class="bar" data-bar>
+      <a class="brand" href="/" aria-label="Cerium home">
+        <svg aria-hidden="true"><use href="/icons.svg#mark-cerium" /></svg>
+        <span>cerium</span>
+      </a>
+      <nav aria-label="Site">
+        <a class="hide-narrow" href="/#thread">How it works</a>
+        <a class="hide-narrow" href="/#harnesses">Harnesses</a>
+        <a class="hide-narrow" href="/guides/" aria-current="true">Guides</a>
+        <a class="hide-narrow" href="/remote/">Remote</a>
+        <a href="/downloads/">Download</a>
+        <a class="hide-narrow" href="https://github.com/CeriumHQ/cerium">GitHub</a>
+        <a class="button button-solid" href="/app/">Open web app</a>
+      </nav>
+    </header>
+
+    <main class="guide">
+      <header class="g-head">
+        <a class="g-back" href="/guides/">
+          <svg class="arrow-back" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
+          <span>All guides</span>
+        </a>
+        <p class="meta">
+          <span class="meta-topic">Feature</span>
+          <span>3 min read</span>
+        </p>
+        <h1 class="display g-title">Desktop computer use for every coding agent</h1>
+        <p class="lede">
+          Turn computer use on once and any of your nine agents can see and operate desktop apps. They work
+          through the accessibility tree first, so your mouse and keyboard stay yours.
+        </p>
+      </header>
+
+      <figure class="g-hero">
+        <div class="frame">
+          <img
+            src="/src/media/app/computer-thread-cerium.webp"
+            width="2880"
+            height="1920"
+            fetchpriority="high"
+            data-shot="computer-thread"
+            alt="Codex on GPT-6 Luna looking at Safari and Figma through accessibility snapshots, editing tokens.css, and reloading Safari to re-check header contrast, with no physical pointer input."
+          />
+        </div>
+        <figcaption>
+          Codex compares Safari against a Figma frame, fixes the failing contrast token, and reloads Safari to
+          check again, all without touching your pointer.
+        </figcaption>
+      </figure>
+
+      <div class="g-article">
+        <section class="g-section" aria-labelledby="every-title">
+          <h2 class="subtitle" id="every-title">Every harness, not one provider</h2>
+          <p>
+            Computer use isn't tied to one lab's model. Claude Code, Codex, Cursor, OpenCode, Muse Code,
+            Antigravity, GitHub Copilot, Grok Build, and Devin all get the same desktop tools, so the agent
+            that wrote the change can check it in the app that shows it.
+          </p>
+          <p>
+            It runs on <code>agent-desktop</code>, which Cerium installs for you on macOS, Windows, and Linux
+            and verifies with a SHA-256 checksum before first use.
+          </p>
+        </section>
+
+        <section class="g-section" aria-labelledby="a11y-title">
+          <h2 class="subtitle" id="a11y-title">Accessibility first</h2>
+          <p>
+            By default, agents read and operate apps through the operating system's accessibility tree:
+            structured snapshots of each window, with references to its buttons, fields, and menus. They can
+            press, type into, and inspect those elements without moving your pointer or stealing your
+            keyboard, so you can keep working while they do.
+          </p>
+          <ul class="g-points">
+            <li>
+              <h3>Look at an app</h3>
+              <p>A structured snapshot of the window, so the agent knows what's on screen and where.</p>
+            </li>
+            <li>
+              <h3>Screenshot it</h3>
+              <p>A picture when the layout or color matters, as in the contrast check above.</p>
+            </li>
+            <li>
+              <h3>Use the computer</h3>
+              <p>Act on the elements the snapshot found, such as reloading Safari or switching a theme.</p>
+            </li>
+          </ul>
+        </section>
+
+        <figure class="g-media">
+          <div class="g-stage">
+            <div class="frame">
+              <img
+                src="/src/media/app/computer-cerium.webp"
+                width="1184"
+                height="383"
+                loading="lazy"
+                data-shot="computer"
+                alt="The Computer use settings: Let agents use this computer is on, Mouse and keyboard is off so agents act through apps' accessibility only, and a button to open the system's accessibility settings."
+              />
+            </div>
+          </div>
+          <figcaption>
+            Computer use in Settings → Capabilities: on, with Mouse and keyboard off, so agents act through
+            apps' accessibility only.
+          </figcaption>
+        </figure>
+
+        <section class="g-section" aria-labelledby="input-title">
+          <h2 class="subtitle" id="input-title">Real mouse and keyboard, when you choose</h2>
+          <p>
+            Some apps don't expose enough to the accessibility tree. For those, turn on
+            <strong>Mouse and keyboard</strong> and agents can move the real pointer and type. Parallel agents
+            take turns with it, one action at a time, and each shows its own labeled cursor on screen so you
+            can see who is doing what.
+          </p>
+        </section>
+
+        <section class="g-section" aria-labelledby="control-title">
+          <h2 class="subtitle" id="control-title">Stay in control</h2>
+          <ul class="g-points">
+            <li>
+              <h3>Asks first</h3>
+              <p>Agents ask before acting in an app unless they run on Auto or Full access.</p>
+            </li>
+            <li>
+              <h3>Live composer tray</h3>
+              <p>
+                While an agent is active, a live <strong>Using your computer</strong> tray above the composer
+                tracks elapsed time.
+              </p>
+            </li>
+            <li>
+              <h3>One-click Stop</h3>
+              <p>Press <strong>Stop</strong> in that tray to halt computer use immediately.</p>
+            </li>
+          </ul>
+        </section>
+
+        <section class="g-section" aria-labelledby="setup-title">
+          <h2 class="subtitle" id="setup-title">Turn it on</h2>
+          <ol class="g-steps">
+            <li>
+              <h3>Allow it</h3>
+              <p>
+                In <strong>Settings → Capabilities → Computer use</strong>, turn on
+                <strong>Let agents use this computer</strong>.
+              </p>
+            </li>
+            <li>
+              <h3>Grant accessibility on macOS</h3>
+              <p>Click <strong>Open System Settings</strong> and allow Cerium under Accessibility.</p>
+            </li>
+            <li>
+              <h3>Ask any agent to check its work</h3>
+              <p>
+                For example:
+                <em
+                  >compare the header in Safari against the Figma frame and fix the token if it misses WCAG
+                  AA</em
+                >.
+              </p>
+            </li>
+          </ol>
+        </section>
+
+        <footer class="g-end">
+          <div class="g-cta pane">
+            <div class="g-cta-copy">
+              <h2 class="subtitle">Try it in Cerium</h2>
+              <p>Free, open source, and works with the coding CLIs already on your machine.</p>
+            </div>
+            <div class="g-cta-actions">
+              <a class="button button-solid" href="/downloads/" data-download>
+                <svg aria-hidden="true" data-system-mark><use href="/icons.svg#arrow-down" /></svg>
+                <span data-download-label>Download Cerium</span>
+              </a>
+              <a class="button button-glass" href="/downloads/#headless">
+                <svg aria-hidden="true"><use href="/icons.svg#mark-terminal" /></svg>
+                <span>Run in browser</span>
+              </a>
+            </div>
+          </div>
+          <a class="g-next pane" href="/guides/claude-code-and-codex/">
+            <span>
+              <small>Next guide</small>
+              <b>Claude Code and Codex in one thread</b>
+            </span>
+            <svg class="arrow-on" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
+          </a>
+        </footer>
+      </div>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot-inner">
+        <div class="foot-about">
+          <a class="brand" href="/" aria-label="Cerium home">
+            <svg aria-hidden="true"><use href="/icons.svg#mark-cerium" /></svg>
+            <span>cerium</span>
+          </a>
+          <p>
+            Cerium is an independent project, not affiliated with or endorsed by Anthropic, OpenAI, Meta,
+            Anysphere, Anomaly, Google, GitHub, xAI, or Cognition.
+          </p>
+        </div>
+        <nav class="foot-links" aria-label="Footer">
+          <div>
+            <h2>Product</h2>
+            <ul>
+              <li><a href="/downloads/">Downloads</a></li>
+              <li><a href="/downloads/#headless">Browser UI &amp; CLI</a></li>
+              <li><a href="/remote/">Remote access</a></li>
+              <li><a href="/app/">Open web app</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/CHANGELOG.md">Changelog</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Guides</h2>
+            <ul>
+              <li><a href="/guides/">All guides</a></li>
+              <li><a href="/guides/teams/">Teams</a></li>
+              <li><a href="/guides/effort-router/">Effort Router</a></li>
+              <li>
+                <a href="/guides/universal-computer-use/" aria-current="page">Universal Computer Use</a>
+              </li>
+              <li><a href="/guides/claude-code-and-codex/">Claude Code + Codex</a></li>
+              <li><a href="/guides/claude-code-to-codex-rate-limit/">Rate-limit failover</a></li>
+              <li><a href="/guides/codex-review-claude-code-diffs/">Codex diff review</a></li>
+              <li><a href="/guides/fix-failing-github-actions-ci-worktree/">Auto-fix failing CI</a></li>
+              <li><a href="/guides/multi-agent-ade/">Multi-agent ADE</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Source</h2>
+            <ul>
+              <li><a href="https://github.com/CeriumHQ/cerium">GitHub</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/LICENSE">Apache 2.0 license</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/SECURITY.md">Security</a></li>
+              <li><a href="/THIRD_PARTY_NOTICES.txt">Third-party notices</a></li>
+              <li><a href="/privacy/">Privacy</a></li>
+              <li><a href="/terms/">Terms</a></li>
+            </ul>
+          </div>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

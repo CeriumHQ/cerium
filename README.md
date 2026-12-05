@@ -8,11 +8,11 @@
   <img src=".github/media/wordmark-light.svg" alt="Cerium" width="380" />
 </picture>
 
-<h2>Stop babysitting coding agent tabs.<br />Put them on the same team.</h2>
+<h2>Stop babysitting coding agent tabs.<br />Pick a team instead of a model.</h2>
 
 <p>
-  <strong>Cerium</strong> is a free, open-source Agentic Development Environment (ADE) where
-  <strong>Claude Code, Codex, Cursor, OpenCode, GitHub Copilot, Devin</strong>, and three more local harnesses work together inside <strong>one thread</strong>, using the subscriptions you already pay for, with zero proxy and zero API markup.
+  <strong>Cerium</strong> is a free, open-source Agentic Development Environment (ADE) for
+  <strong>Claude Code, Codex, Cursor, OpenCode, GitHub Copilot, Devin</strong>, and three more local harnesses. Run reusable cross-harness <strong>Teams</strong> in one thread, let the <strong>Effort Router</strong> pick each turn's reasoning effort automatically, and give all nine harnesses desktop <strong>Computer Use</strong>—using the subscriptions you already pay for, with zero proxy and zero API markup.
 </p>
 
 <p>
@@ -50,41 +50,47 @@ npx @ceriumhq/host ui
 
 ## Why people switch to Cerium
 
-You already pay for Claude, ChatGPT/Codex, Cursor, or Copilot. Yet every other multi-agent tool still locks each agent inside its own tab, leaving you to copy-paste diffs, re-explain context, and lose your afternoon the second a provider rate-limits you.
+You already pay for Claude, ChatGPT/Codex, Cursor, or Copilot. Other tools stop at giving each agent its own tab—leaving you to re-explain who does what every prompt, babysit reasoning-effort toggles, and stay trapped inside the terminal.
 
-Cerium puts every local CLI you already own into one coordinated workspace:
+Cerium puts all nine local harnesses into one coordinated workspace:
 
-### 1. Ask once. Ship with a cross-lab team.
+### 1. Teams: a whole roster, picked like a model.
 
-Tell Claude Code to build a feature, have Codex write the tests, let OpenCode update the docs, and assign Cursor a read-only timing audit, all **inside the same thread**. Helpers coordinate over a local MCP bus with scoped permissions, and every subagent's live transcript stays one click away.
+Define reusable, named teams once in **Settings → Teams** (for example, _Ship it_: Planning, Design, Copy & Docs, Final Review). Map each role to any model across your 9 installed local harnesses—with its own reasoning effort, speed, guidance, and optional read-only review flag.
 
-### 2. Stop letting a model grade its own homework.
+Pick a Team straight from the composer's model menu instead of a single model. Its lead orchestrates the whole roster inside **one thread** on **one checkout** with standing delegation approval—no repetitive spawn prompts, no re-explaining roles every turn. Specialists keep their context across follow-ups, and read-only reviewers audit the checkout before the lead reports back ([Teams guide](https://cerium.nonlooped.xyz/guides/teams/)).
 
-A model reviewing its own patch misses the exact edge cases it missed while writing it. One click sends Claude's diff to Codex (or any rival lab) before you commit. Every finding quotes the exact diff lines and goes straight back to the lead agent in one click.
+### 2. Effort Router: automatic reasoning effort for every turn.
 
-### 3. Hit a rate limit at 90% done? Keep going.
+Set an agent's reasoning effort to **Auto** in **Settings → Capabilities → Effort router** and stop babysitting effort toggles or burning quota running quick lookups at `high`/`max`.
 
-Anthropic's usage cap shouldn't wipe out your momentum. Switch to Codex, Cursor, OpenCode, or Copilot mid-thread, and your full history, file edits, and active plan carry straight over.
+Before each turn, a fast decision model (`typesafe/jev-1.13` via OpenRouter's Decisions API, ~$0.042/M input tokens, output free—pennies a month on your own locally stored OpenRouter key) reads only your message, the last two exchanges, pending todos, and lightweight previous-turn facts—never file contents, tool output, or system prompts. Built-in safeguards keep it out of your way: **prompt-cache safe** (never switches mid-session on models whose prompt cache resets on effort change), **recovery-aware** (never drops effort right after a failed turn), and graceful fallback to your baseline level on low confidence or timeout. Route spawned subagents on **Auto** or **Lead's level**, inspect each pick's confidence, latency, and cost in the turn footer, and track monthly spend in Settings ([Effort Router guide](https://cerium.nonlooped.xyz/guides/effort-router/)).
 
-### 4. Stop reading walls of markdown.
+### 3. Universal Computer Use: desktop control for all 9 harnesses.
 
-When a table or wall of text isn't enough, agents render live interactive HTML charts, timelines, and simulators straight inside the conversation. Drag controls to test real tradeoffs, then click one button to send your chosen numbers back to the thread.
+Turn on **Settings → Capabilities → Computer use** once and **every one of Cerium's 9 harnesses** can inspect and operate desktop apps—not locked to a single provider. Powered by `agent-desktop`, auto-installed on demand with SHA-256 verification across macOS, Windows, and Linux.
+
+- **Accessibility-first by default:** Agents inspect windows through the OS accessibility tree (structured snapshots and element refs) without hijacking your physical mouse or keyboard.
+- **Opt-in real input:** Turn on **Mouse and keyboard** only when an app needs physical pointer or key events—serialized so parallel agents never collide.
+- **Visible and interruptible:** Live per-agent labeled on-screen cursors, confirmation prompts unless running on Auto or Full access, and a live **Using your computer** composer tray with elapsed time and one-click instant **Stop** ([Computer Use guide](https://cerium.nonlooped.xyz/guides/universal-computer-use/)).
+
+### 4. Built for how you actually work all day.
+
+|                                |                                                                                                                                                                                                                                                                                          |
+| :----------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Cross-lab diff review**      | Stop letting a model grade its own homework. Send Claude's patch to Codex (or any rival lab) before you commit; every finding quotes exact diff lines and goes back to the lead in one click ([diff review guide](https://cerium.nonlooped.xyz/guides/codex-review-claude-code-diffs/)). |
+| **Automations & CI auto-fix**  | Trigger fresh git-worktree threads on schedules, GitHub events, or the moment a check fails—pulling failed logs, fixing the break, and pushing the patch ([CI auto-fix guide](https://cerium.nonlooped.xyz/guides/fix-failing-github-actions-ci-worktree/)).                             |
+| **Interactive HTML artifacts** | When a table or wall of markdown isn't enough, agents render live interactive HTML charts, timelines, and simulators inline. Drag controls to test real tradeoffs, then click one button to send your chosen numbers straight back to the thread.                                        |
+| **Rate-limit failover**        | Hit a usage cap at 90% done? Switch to Codex, Cursor, OpenCode, or Copilot mid-thread, and your full history, file edits, and active plan carry straight over ([failover guide](https://cerium.nonlooped.xyz/guides/claude-code-to-codex-rate-limit/)).                                  |
+| **Worktrees & checkpoints**    | Every thread can run in its own isolated git worktree with inline staging, commits, and PR workflows. Rewind conversation and files together in one click.                                                                                                                               |
+| **Phone & remote control**     | Leave Cerium running on your desktop, Mac mini, or VPS. Approve tool calls, review cross-lab diffs, and run a touch terminal from any browser, with push alerts and offline reply queueing ([how remote works](https://cerium.nonlooped.xyz/remote/)).                                   |
+| **One Hub across all 9**       | Manage MCP servers, skills, and project instructions once for every harness—alongside per-thread shells, an inspectable browser preview agents can drive, session import from 8 local CLIs, turn forks, `/btw` side questions, and local on-device Whisper dictation.                    |
 
 <p align="center">
   <img src=".github/media/demo-artifact.webp" alt="Dragging live sliders inside an interactive Cerium HTML artifact to tune queue rate-limit count, interval, and concurrency in real time" width="100%" />
 </p>
 
-### 5. Built for how you actually work all day.
-
-|                                        |                                                                                                                                                                                                                                                        |
-| :------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Fix broken CI while you're away**    | Trigger fresh git-worktree threads on schedules, GitHub events, or the moment a check fails, pulling failed logs, fixing the break, and pushing the patch.                                                                                             |
-| **Steer your machine from your phone** | Leave Cerium running on your desktop, Mac mini, or VPS. Approve tool calls, review cross-lab diffs, and run a touch terminal from any browser, with push alerts and offline reply queueing ([how remote works](https://cerium.nonlooped.xyz/remote/)). |
-| **Worktrees & turn checkpoints**       | Every thread can run in its own isolated git worktree with inline staging, commits, and PR workflows. Rewind conversation and files together in one click.                                                                                             |
-| **One Hub across every harness**       | Manage MCP servers, skills, and project instructions once for all 9 harnesses. Import existing sessions from 8 local CLIs, fork threads at any turn, ask `/btw` side questions, and dictate locally with on-device Whisper.                            |
-| **Terminals, preview & computer use**  | Per-thread shells, an inspectable browser preview agents can drive (element picking, viewports, light/dark), and opt-in cross-harness computer use with live per-agent cursors.                                                                        |
-
-### 6. Software you actually want open for ten hours a day.
+### 5. Software you actually want open for ten hours a day.
 
 Native frosted acrylic and macOS vibrancy, ten hand-tuned dark and light palettes, split panes, and keyboard-first navigation with zero clutter.
 

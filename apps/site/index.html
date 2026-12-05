@@ -6,7 +6,7 @@
     <title>Cerium | Open-Source Agentic Development Environment (ADE)</title>
     <meta
       name="description"
-      content="Open-source Agentic Development Environment (ADE) and local-first GUI for Claude Code, Codex, Cursor, OpenCode, GitHub Copilot, Devin, and three more local harnesses collaborating inside one thread with cross-lab diff review, mid-task failover, and zero API markup."
+      content="Open-source Agentic Development Environment (ADE) for nine coding agents. Pick a named Team across Claude Code, Codex, Cursor, OpenCode, and more in one thread, let the Effort Router pick each turn's reasoning effort, and give all nine harnesses desktop computer use—on the subscriptions you already pay for."
     />
     <meta name="theme-color" content="#1b1a18" />
     <meta name="msvalidate.01" content="A59A8A30E8BB793D7956D99A11C0A79E" />
@@ -17,7 +17,7 @@
     <meta property="og:title" content="Cerium | Open-Source Agentic Development Environment (ADE)" />
     <meta
       property="og:description"
-      content="Run Claude Code, Codex, Cursor, OpenCode, Copilot, Devin, and more inside one thread, with cross-lab diff review, rate-limit failover, interactive artifacts, and mobile control on your existing subscriptions."
+      content="Pick a Team instead of a model and let its lead run Claude Code, Codex, Cursor, OpenCode, and more in one thread. Effort Router picks each turn's reasoning effort, and all nine harnesses can operate your desktop apps."
     />
     <meta property="og:site_name" content="Cerium" />
     <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
@@ -31,7 +31,7 @@
     <meta name="twitter:title" content="Cerium | Open-Source Agentic Development Environment (ADE)" />
     <meta
       name="twitter:description"
-      content="Run Claude Code, Codex, Cursor, OpenCode, Copilot, Devin, and more inside one thread, with cross-lab diff review, rate-limit failover, interactive artifacts, and zero API markup."
+      content="Teams of coding agents in one thread, an Effort Router that picks each turn's reasoning effort, and desktop computer use for all nine harnesses. Open source, on your existing subscriptions."
     />
     <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -61,11 +61,14 @@
             "downloadUrl": "https://cerium.nonlooped.xyz/downloads/",
             "codeRepository": "https://github.com/CeriumHQ/cerium",
             "featureList": [
+              "Teams: reusable role-to-model rosters across nine coding harnesses, picked from the model menu and run by one lead in one thread",
+              "Effort Router: automatic per-turn reasoning effort chosen by a fast bring-your-own-key decision model",
+              "Universal computer use: accessibility-first desktop control for all nine harnesses, with opt-in mouse and keyboard",
               "Cross-harness delegation in one thread over an injected local MCP bus",
               "Cross-lab diff review before committing",
+              "Automations and automatic CI failure recovery",
               "Mid-task rate-limit failover across coding harnesses",
               "Interactive HTML artifacts rendered inline",
-              "Automations and automatic CI failure recovery",
               "Isolated git worktrees and turn-level checkpoints",
               "Local browser UI via cerium-host ui and 24/7 phone control"
             ],
@@ -112,8 +115,8 @@
           </div>
           <div class="hero-side" data-rise>
             <p class="lede">
-              Claude Code hands tests to Codex, docs to OpenCode, and review to Cursor, all in one thread, on
-              the subscriptions you already pay for.
+              Pick a team instead of a model. Claude plans, Codex tests, OpenCode writes docs, and Cursor
+              reviews, all in one thread, on the subscriptions you already pay for.
             </p>
             <div class="hero-actions">
               <a class="button button-solid" href="/downloads/" data-download>
@@ -142,7 +145,31 @@
                 aria-selected="true"
                 data-tab="thread"
               >
-                Cross-lab thread
+                Teams
+              </button>
+              <button
+                type="button"
+                class="view-tab"
+                role="tab"
+                id="tab-effort-thread"
+                aria-controls="view-effort-thread"
+                aria-selected="false"
+                tabindex="-1"
+                data-tab="effort-thread"
+              >
+                Effort Router
+              </button>
+              <button
+                type="button"
+                class="view-tab"
+                role="tab"
+                id="tab-computer-thread"
+                aria-controls="view-computer-thread"
+                aria-selected="false"
+                tabindex="-1"
+                data-tab="computer-thread"
+              >
+                Computer Use
               </button>
               <button
                 type="button"
@@ -160,19 +187,6 @@
                 type="button"
                 class="view-tab"
                 role="tab"
-                id="tab-failover"
-                aria-controls="view-failover"
-                aria-selected="false"
-                tabindex="-1"
-                data-tab="failover"
-                data-wide-only
-              >
-                Rate-limit failover
-              </button>
-              <button
-                type="button"
-                class="view-tab"
-                role="tab"
                 id="tab-ci-fix"
                 aria-controls="view-ci-fix"
                 aria-selected="false"
@@ -181,18 +195,6 @@
                 data-wide-only
               >
                 CI auto-fix
-              </button>
-              <button
-                type="button"
-                class="view-tab"
-                role="tab"
-                id="tab-home"
-                aria-controls="view-home"
-                aria-selected="false"
-                tabindex="-1"
-                data-tab="home"
-              >
-                Start
               </button>
             </div>
             <div class="swatches" role="radiogroup" aria-label="Theme" data-picker>
@@ -343,7 +345,64 @@
                   height="1920"
                   fetchpriority="high"
                   data-shot="thread"
-                  alt="Cerium thread showing a Claude lead asked to add a rateLimit option; it delegated tests to Codex, docs to OpenCode, and a read-only timing review to Cursor, then summarized each result."
+                  data-shot-alt
+                  alt="The Ship it team at work in the Cerium theme: the Planning lead on Opus 5.5 handed tests to Codex, docs to OpenCode, and a read-only final review to Cursor, then summarized what each role did."
+                />
+              </picture>
+            </figure>
+            <figure
+              class="view"
+              id="view-effort-thread"
+              role="tabpanel"
+              aria-labelledby="tab-effort-thread"
+              data-view="effort-thread"
+              aria-hidden="true"
+              inert
+            >
+              <picture>
+                <source
+                  media="(max-width: 700px)"
+                  srcset="./src/media/app/effort-thread-cerium-phone.webp"
+                  width="1236"
+                  height="2676"
+                  data-shot="effort-thread"
+                  data-phone
+                />
+                <img
+                  src="./src/media/app/effort-thread-cerium.webp"
+                  width="2880"
+                  height="1920"
+                  loading="lazy"
+                  data-shot="effort-thread"
+                  alt="A thread on Auto effort: a quick lookup ran light, then a subtle race fix ran on High, with the hover reading Auto picked High, 91% distribution confidence, 0.5 seconds, $0.000031."
+                />
+              </picture>
+            </figure>
+            <figure
+              class="view"
+              id="view-computer-thread"
+              role="tabpanel"
+              aria-labelledby="tab-computer-thread"
+              data-view="computer-thread"
+              aria-hidden="true"
+              inert
+            >
+              <picture>
+                <source
+                  media="(max-width: 700px)"
+                  srcset="./src/media/app/computer-thread-cerium-phone.webp"
+                  width="1236"
+                  height="2676"
+                  data-shot="computer-thread"
+                  data-phone
+                />
+                <img
+                  src="./src/media/app/computer-thread-cerium.webp"
+                  width="2880"
+                  height="1920"
+                  loading="lazy"
+                  data-shot="computer-thread"
+                  alt="Codex on GPT-6 Luna looking at Safari and Figma through accessibility snapshots, editing tokens.css, and reloading Safari to re-check header contrast, with no physical pointer input."
                 />
               </picture>
             </figure>
@@ -377,24 +436,6 @@
             </figure>
             <figure
               class="view"
-              id="view-failover"
-              role="tabpanel"
-              aria-labelledby="tab-failover"
-              data-view="failover"
-              aria-hidden="true"
-              inert
-            >
-              <img
-                src="./src/media/app/failover-cerium.webp"
-                width="2880"
-                height="1920"
-                loading="lazy"
-                data-shot="failover"
-                alt="A Claude turn hits its 5-hour limit mid-refactor and the thread continues on Codex with GPT-6 Luna, which finishes the change and reports all 38 tests passing."
-              />
-            </figure>
-            <figure
-              class="view"
               id="view-ci-fix"
               role="tabpanel"
               aria-labelledby="tab-ci-fix"
@@ -411,172 +452,262 @@
                 alt="A thread started by a failed CI run on main: the agent found a backoff test waiting on real timers, switched it to fake timers, and all 37 tests pass."
               />
             </figure>
-            <figure
-              class="view"
-              id="view-home"
-              role="tabpanel"
-              aria-labelledby="tab-home"
-              data-view="home"
-              aria-hidden="true"
-              inert
-            >
-              <picture>
-                <source
-                  media="(max-width: 700px)"
-                  srcset="./src/media/app/home-cerium-phone.webp"
-                  width="1236"
-                  height="2676"
-                  data-shot="home"
-                  data-phone
-                />
-                <img
-                  src="./src/media/app/home-cerium.webp"
-                  width="2880"
-                  height="1920"
-                  loading="lazy"
-                  data-shot="home"
-                  data-shot-alt
-                  alt="Cerium as it opens, in the Cerium theme: its threads on the left and a new thread asking what to work on."
-                />
-              </picture>
-            </figure>
           </div>
 
           <ol class="how">
             <li>
-              <b>Ask one lead</b>
+              <b>Pick a team</b>
               <span
-                >Start a thread with any agent you already use, in its own isolated branch if you like.</span
+                >Choose a saved roster from the model menu. Its lead runs each role on the model you mapped it
+                to, across any of your nine harnesses.</span
               >
             </li>
             <li>
-              <b>It staffs a cross-lab team</b>
+              <b>Each turn finds its effort</b>
               <span
-                >Your lead brings in specialists from other labs for tests, docs, or reviews, each with scoped
-                permissions.</span
+                >On Auto, quick lookups stay light and subtle fixes think hard—picked per turn for pennies a
+                month.</span
               >
             </li>
             <li>
-              <b>Watch, review, ship</b>
+              <b>Reach past the editor, then ship</b>
               <span
-                >Follow every helper live in the same thread, then let a rival model review the diff before
-                you commit.</span
+                >Agents edit your checkout, verify their work in desktop apps, and a rival lab reviews the
+                diff before you commit.</span
               >
             </li>
           </ol>
         </div>
       </section>
 
-      <!-- What a team does that one agent can't, each drawn as the app draws it. -->
-      <section class="band moves" aria-labelledby="moves-title">
+      <!-- The three things Cerium leads with, each shown by the setting that turns it on. -->
+      <section class="band moves" id="features" aria-labelledby="moves-title">
         <div class="wrap">
           <div class="head">
-            <h2 class="title" id="moves-title">What one agent can't do alone</h2>
+            <h2 class="title" id="moves-title">Where Cerium goes further</h2>
             <p class="lede">
-              Tune tradeoffs with live controls instead of prose, catch blind spots with a rival model, and
-              recover broken CI before you open your laptop.
+              Staff a thread with a named team, let every turn choose its own reasoning effort, and give all
+              nine harnesses desktop computer use—not just one provider's.
             </p>
           </div>
 
-          <div class="bento">
-            <article class="cell cell-artifact">
-              <div class="cell-copy">
-                <h3 class="subtitle">Interactive artifacts, not walls of markdown</h3>
+          <div class="pillars">
+            <article class="pillar pillar-teams" aria-labelledby="teams-title">
+              <div class="pillar-copy">
+                <h3 class="pillar-title" id="teams-title">Teams</h3>
+                <p class="pillar-line">A whole roster, picked like a model.</p>
                 <p>
-                  When prose isn't enough, agents answer with live HTML charts, timelines, and simulators
-                  inline. This one runs: drag a slider, then send the numbers you chose back to the thread.
+                  Save named rosters that map each role to any model across your nine harnesses—with its own
+                  effort, speed, and guidance. Pick one from the model menu and its lead runs the roster in
+                  one thread, on one checkout, with standing delegation approval.
+                </p>
+                <ul class="pillar-facts">
+                  <li>Any model from any installed harness, per role</li>
+                  <li>Read-only reviewers that can't touch the checkout</li>
+                  <li>Specialists keep their context across follow-ups</li>
+                </ul>
+                <p class="pillar-foot">
+                  <a class="link" href="/guides/teams/">Read the Teams guide</a>
+                  <span>In Settings → Teams</span>
                 </p>
               </div>
-              <div class="artifact pane" data-artifact>
-                <div class="knobs">
-                  <label>
-                    <span>count<output data-out="count">6</output></span>
-                    <input type="range" min="1" max="12" value="6" data-knob="count" />
-                  </label>
-                  <label>
-                    <span>interval<output data-out="interval">60 ms</output></span>
-                    <input type="range" min="20" max="200" step="10" value="60" data-knob="interval" />
-                  </label>
-                  <label>
-                    <span>concurrency<output data-out="concurrency">6</output></span>
-                    <input type="range" min="1" max="8" value="6" data-knob="concurrency" />
-                  </label>
-                </div>
-                <dl class="stats">
-                  <div>
-                    <dt>24 jobs done in</dt>
-                    <dd><b data-stat="total">254</b> ms</dd>
-                    <dd data-stat="free">234 ms unlimited</dd>
-                  </div>
-                  <div>
-                    <dt>Peak starts per window</dt>
-                    <dd><b data-stat="peak">6</b> of <span data-stat="count">6</span></dd>
-                    <dd class="ok">within limit</dd>
-                  </div>
-                  <div>
-                    <dt>Max queue wait</dt>
-                    <dd><b data-stat="wait">209</b> ms</dd>
-                    <dd data-stat="last">job 24, queued at 0 ms</dd>
-                  </div>
-                </dl>
-                <svg
-                  class="chart"
-                  data-chart
-                  role="img"
-                  aria-label="Timeline of 24 jobs starting under the rate limit"
-                ></svg>
-                <p class="legend">
-                  <span class="l-run">Running</span><span class="l-start">Job start</span
-                  ><span class="l-free">Unlimited finish</span>
-                </p>
-              </div>
-            </article>
-
-            <article class="cell cell-review">
-              <div class="cell-copy">
-                <h3 class="subtitle">Have another lab review the diff</h3>
-                <p>
-                  Models miss their own blind spots. Point Codex at a patch Claude wrote; each finding quotes
-                  the exact lines and goes back to the lead in one click.
-                </p>
-              </div>
-              <figure class="cell-shot">
+              <figure class="pillar-stage">
                 <img
-                  src="./src/media/app/review-cerium.webp"
-                  width="1478"
-                  height="1089"
-                  data-shot="review"
-                  alt="GPT-6 Luna on Codex reviewing three files changed by a Claude turn, with two findings quoting lines of src/queue.ts."
+                  src="./src/media/app/teams-cerium.webp"
+                  width="1184"
+                  height="642"
+                  loading="lazy"
+                  data-shot="teams"
+                  alt="The Ship it team in Settings: Planning leads on Opus 5.5 High, Design runs Claude Opus 5.5 Medium on Devin, Copy and Docs runs Gemini 4 Neon Medium on Antigravity, and a read-only Final Review runs Grok 4.7 High."
                 />
               </figure>
             </article>
 
-            <article class="cell cell-auto">
-              <div class="cell-copy">
-                <h3 class="subtitle">Automations that fix failing CI</h3>
+            <article class="pillar pillar-effort" aria-labelledby="effort-title">
+              <div class="pillar-copy">
+                <h3 class="pillar-title" id="effort-title">Effort Router</h3>
+                <p class="pillar-line">The right reasoning effort for every turn.</p>
                 <p>
-                  Start threads on a schedule, on GitHub events, or the moment a check fails. Cerium reads the
-                  logs, fixes the break in a fresh worktree, and pushes.
+                  Set effort to Auto and a fast decision model reads only the turn, the last two exchanges,
+                  open todos, and previous-turn facts—never file contents or tool output—for pennies a month
+                  on your own OpenRouter key.
+                </p>
+                <ul class="pillar-facts">
+                  <li>Prompt-cache safe: holds steady when a switch would reset the cache</li>
+                  <li>Recovery-aware: never drops effort right after a failed turn</li>
+                  <li>Hover any turn to inspect the pick, confidence, latency, and cost</li>
+                </ul>
+                <p class="pillar-foot">
+                  <a class="link" href="/guides/effort-router/">Read the Effort Router guide</a>
+                  <span>In Settings → Capabilities</span>
                 </p>
               </div>
-              <figure class="cell-shot">
+              <figure class="pillar-stage">
                 <img
-                  src="./src/media/app/automation-cerium.webp"
-                  width="880"
-                  height="1444"
-                  data-shot="automation"
-                  alt="Fix failing CI automation triggered when CI fails, using a fresh worktree per run on Opus 5.5 with cross-lab review enabled."
+                  src="./src/media/app/effort-cerium.webp"
+                  width="1184"
+                  height="525"
+                  loading="lazy"
+                  data-shot="effort"
+                  alt="The Effort router settings: Pick effort automatically is on, agents a lead starts use Auto, an OpenRouter key ending 9f4a, $0.04 spent this month and $0.23 estimated by month end."
                 />
+                <p
+                  class="pillar-tip"
+                  aria-label="A turn's hover: Auto picked High, 91% distribution confidence, 0.5 seconds, $0.000031."
+                >
+                  <b>Auto picked High</b>
+                  <span>91% distribution confidence · 0.5 s · $0.000031</span>
+                </p>
+              </figure>
+            </article>
+
+            <article class="pillar pillar-computer" aria-labelledby="computer-title">
+              <div class="pillar-copy">
+                <h3 class="pillar-title" id="computer-title">Universal Computer Use</h3>
+                <p class="pillar-line">Every harness can use your desktop.</p>
+                <p>
+                  All nine harnesses can inspect and operate desktop apps, not just one provider's. They work
+                  through the OS accessibility tree by default, so your mouse and keyboard stay yours unless
+                  you turn on real input.
+                </p>
+                <ul class="pillar-facts">
+                  <li>Live labeled on-screen cursor for each agent</li>
+                  <li>Asks first unless running on Auto or Full access</li>
+                  <li>Always-visible composer tray with one-click Stop</li>
+                </ul>
+                <p class="pillar-foot">
+                  <a class="link" href="/guides/universal-computer-use/">Read the Computer Use guide</a>
+                  <span>In Settings → Capabilities</span>
+                </p>
+              </div>
+              <figure class="pillar-stage">
+                <img
+                  src="./src/media/app/computer-cerium.webp"
+                  width="1184"
+                  height="383"
+                  loading="lazy"
+                  data-shot="computer"
+                  alt="The Computer use settings: Let agents use this computer is on, Mouse and keyboard is off so agents act through apps' accessibility only, and a button to open the system's accessibility settings."
+                />
+                <ul class="pillar-marks" aria-label="Harnesses with computer use">
+                  <li class="tile m-claude" title="Claude Code">
+                    <svg aria-hidden="true"><use href="/icons.svg#mark-claude" /></svg
+                    ><span class="sr-only">Claude Code</span>
+                  </li>
+                  <li class="tile m-openai" title="Codex">
+                    <svg aria-hidden="true"><use href="/icons.svg#mark-openai" /></svg
+                    ><span class="sr-only">Codex</span>
+                  </li>
+                  <li class="tile m-cursor" title="Cursor">
+                    <svg aria-hidden="true"><use href="/icons.svg#mark-cursor" /></svg
+                    ><span class="sr-only">Cursor</span>
+                  </li>
+                  <li class="tile m-opencode" title="OpenCode">
+                    <svg aria-hidden="true"><use href="/icons.svg#mark-opencode" /></svg
+                    ><span class="sr-only">OpenCode</span>
+                  </li>
+                  <li class="tile m-meta" title="Muse Code">
+                    <svg aria-hidden="true"><use href="/icons.svg#mark-meta" /></svg
+                    ><span class="sr-only">Muse Code</span>
+                  </li>
+                  <li class="tile m-antigravity" title="Antigravity">
+                    <svg aria-hidden="true"><use href="/icons.svg#mark-antigravity" /></svg
+                    ><span class="sr-only">Antigravity</span>
+                  </li>
+                  <li class="tile m-copilot" title="GitHub Copilot">
+                    <svg aria-hidden="true"><use href="/icons.svg#mark-copilot" /></svg
+                    ><span class="sr-only">GitHub Copilot</span>
+                  </li>
+                  <li class="tile m-grok" title="Grok Build">
+                    <svg aria-hidden="true"><use href="/icons.svg#mark-grok" /></svg
+                    ><span class="sr-only">Grok Build</span>
+                  </li>
+                  <li class="tile m-devin" title="Devin">
+                    <svg aria-hidden="true"><use href="/icons.svg#mark-devin" /></svg
+                    ><span class="sr-only">Devin</span>
+                  </li>
+                </ul>
               </figure>
             </article>
           </div>
 
+          <article class="cell cell-artifact">
+            <div class="cell-copy">
+              <h3 class="subtitle">Interactive artifacts, not walls of markdown</h3>
+              <p>
+                When prose isn't enough, agents answer with live HTML charts, timelines, and simulators
+                inline. This one runs: drag a slider, then send the numbers you chose back to the thread.
+              </p>
+            </div>
+            <div class="artifact pane" data-artifact>
+              <div class="knobs">
+                <label>
+                  <span>count<output data-out="count">6</output></span>
+                  <input type="range" min="1" max="12" value="6" data-knob="count" />
+                </label>
+                <label>
+                  <span>interval<output data-out="interval">60 ms</output></span>
+                  <input type="range" min="20" max="200" step="10" value="60" data-knob="interval" />
+                </label>
+                <label>
+                  <span>concurrency<output data-out="concurrency">6</output></span>
+                  <input type="range" min="1" max="8" value="6" data-knob="concurrency" />
+                </label>
+              </div>
+              <dl class="stats">
+                <div>
+                  <dt>24 jobs done in</dt>
+                  <dd><b data-stat="total">254</b> ms</dd>
+                  <dd data-stat="free">234 ms unlimited</dd>
+                </div>
+                <div>
+                  <dt>Peak starts per window</dt>
+                  <dd><b data-stat="peak">6</b> of <span data-stat="count">6</span></dd>
+                  <dd class="ok">within limit</dd>
+                </div>
+                <div>
+                  <dt>Max queue wait</dt>
+                  <dd><b data-stat="wait">209</b> ms</dd>
+                  <dd data-stat="last">job 24, queued at 0 ms</dd>
+                </div>
+              </dl>
+              <svg
+                class="chart"
+                data-chart
+                role="img"
+                aria-label="Timeline of 24 jobs starting under the rate limit"
+              ></svg>
+              <p class="legend">
+                <span class="l-run">Running</span><span class="l-start">Job start</span
+                ><span class="l-free">Unlimited finish</span>
+              </p>
+            </div>
+          </article>
+
           <ul class="perks">
+            <li>
+              <b>Cross-lab diff review</b>
+              <span
+                >Point Codex at a patch Claude wrote; each finding quotes the exact lines and goes back to the
+                lead in one click.
+                <a class="link" href="/guides/codex-review-claude-code-diffs/">Diff review guide</a></span
+              >
+            </li>
+            <li>
+              <b>Automations &amp; CI auto-fix</b>
+              <span
+                >Start threads on a schedule, on GitHub events, or when a check fails, fixed in a fresh
+                worktree.
+                <a class="link" href="/guides/fix-failing-github-actions-ci-worktree/"
+                  >CI auto-fix guide</a
+                ></span
+              >
+            </li>
             <li>
               <b>Rate-limit failover</b>
               <span
-                >Hit a cap mid-refactor and the thread carries on in another agent, history and plan
-                intact.</span
+                >Hit a cap mid-refactor and the thread carries on in another agent, history and plan intact.
+                <a class="link" href="/guides/claude-code-to-codex-rate-limit/">Failover guide</a></span
               >
             </li>
             <li>
@@ -586,7 +717,7 @@
               >
             </li>
             <li>
-              <b>Phone &amp; web control</b>
+              <b>Phone &amp; remote control</b>
               <span
                 >Steer your desktop or server from any browser, with push alerts and mobile diff review.
                 <a class="link" href="/remote/">How remote works</a></span
@@ -725,6 +856,9 @@
             <h2>Guides</h2>
             <ul>
               <li><a href="/guides/">All guides</a></li>
+              <li><a href="/guides/teams/">Teams</a></li>
+              <li><a href="/guides/effort-router/">Effort Router</a></li>
+              <li><a href="/guides/universal-computer-use/">Universal Computer Use</a></li>
               <li><a href="/guides/claude-code-and-codex/">Claude Code + Codex</a></li>
               <li><a href="/guides/claude-code-to-codex-rate-limit/">Rate-limit failover</a></li>
               <li><a href="/guides/codex-review-claude-code-diffs/">Codex diff review</a></li>

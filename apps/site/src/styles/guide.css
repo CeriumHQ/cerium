@@ -97,15 +97,17 @@
   list-style: none;
 }
 
-.guides-list > li:nth-child(-n + 2) {
-  grid-column: span 3;
-}
-
-.guides-list > li:nth-child(n + 3) {
+/* The three features Cerium leads with across the top, then two workflow guides, then three how-tos. */
+.guides-list > li {
   grid-column: span 2;
 }
 
-.guides-list > li:nth-child(n + 3) .guide-card .subtitle {
+.guides-list > li:nth-child(4),
+.guides-list > li:nth-child(5) {
+  grid-column: span 3;
+}
+
+.guides-list > li:not(:nth-child(4), :nth-child(5)) .guide-card .subtitle {
   font-size: clamp(1.125rem, 0.98rem + 0.45vw, 1.3125rem);
   line-height: 1.22;
 }
@@ -185,6 +187,31 @@
   border-width: 1px 1px 0;
 }
 
+/* A cover that zooms on one moment of a transcript; each card sets where (--x, --y). */
+.guide-cover[data-crop="zoom"] {
+  padding: 0;
+}
+
+.guide-cover[data-crop="zoom"] img {
+  width: 180%;
+  margin: var(--y, 0) 0 0 var(--x, 0);
+  border: 0;
+  border-radius: 0;
+}
+
+/* A whole settings card, centred on the cover's light with room on every side. */
+.guide-cover[data-crop="settings"] {
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+}
+
+.guide-cover[data-crop="settings"] img {
+  width: 100%;
+  border-radius: 0.625rem;
+  border-width: 1px;
+}
+
 .guide-cover[data-crop="panel"] {
   padding: 1.25rem 1.75rem 0;
 }
@@ -200,6 +227,8 @@
 }
 
 .guide-card:hover .guide-cover[data-crop="transcript"] img,
+.guide-card:hover .guide-cover[data-crop="settings"] img,
+.guide-card:hover .guide-cover[data-crop="zoom"] img,
 .guide-card:hover .guide-cover[data-crop="card"] img,
 .guide-card:hover .guide-cover[data-crop="panel"] img {
   translate: 0 -0.375rem;
@@ -625,8 +654,9 @@
   .guides-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .guides-list > li:nth-child(-n + 2),
-  .guides-list > li:nth-child(n + 3) {
+  .guides-list > li,
+  .guides-list > li:nth-child(4),
+  .guides-list > li:nth-child(5) {
     grid-column: auto;
   }
 }

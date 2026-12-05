@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://cerium.nonlooped.xyz/</loc>
-    <lastmod>2026-11-30</lastmod>
+    <lastmod>2026-12-06</lastmod>
   </url>
   <url>
     <loc>https://cerium.nonlooped.xyz/downloads/</loc>
@@ -14,7 +14,19 @@
   </url>
   <url>
     <loc>https://cerium.nonlooped.xyz/guides/</loc>
-    <lastmod>2026-12-01</lastmod>
+    <lastmod>2026-12-06</lastmod>
+  </url>
+  <url>
+    <loc>https://cerium.nonlooped.xyz/guides/effort-router/</loc>
+    <lastmod>2026-12-06</lastmod>
+  </url>
+  <url>
+    <loc>https://cerium.nonlooped.xyz/guides/teams/</loc>
+    <lastmod>2026-12-06</lastmod>
+  </url>
+  <url>
+    <loc>https://cerium.nonlooped.xyz/guides/universal-computer-use/</loc>
+    <lastmod>2026-12-06</lastmod>
   </url>
   <url>
     <loc>https://cerium.nonlooped.xyz/guides/claude-code-and-codex/</loc>

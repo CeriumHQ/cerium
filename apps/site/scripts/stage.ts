@@ -20,6 +20,7 @@ import type {
   EventId,
   EventPayload,
   ProviderId,
+  Team,
   ThreadId,
   ThreadInfo,
 } from "@cerium/protocol";
@@ -150,6 +151,7 @@ const thread = (
   ago: number,
   started = ago + 5,
   worktreeInfo?: ThreadInfo["worktree"],
+  team?: Team,
 ) => {
   const id = `thr_${staged.length + 1}` as ThreadId;
   const entry: Staged = {
@@ -159,6 +161,7 @@ const thread = (
       mode: "work",
       cwd,
       ...(worktreeInfo === undefined ? {} : { worktree: worktreeInfo }),
+      ...(team === undefined ? {} : { team }),
       createdAt: now - minutes(started),
       updatedAt: now - minutes(ago),
     },
@@ -174,6 +177,7 @@ const thread = (
     parentId?: AgentId,
     startedAgo = started,
     initial: readonly [ProviderId, string] = [provider, model],
+    autoEffort?: boolean,
   ) => {
     const agentId = `agt_${staged.length}_${entry.agents.length + 1}` as AgentId;
     entry.agents.push({
@@ -184,6 +188,7 @@ const thread = (
       provider,
       model,
       ...(parentId === undefined ? { effort: "high" as const } : {}),
+      ...(autoEffort === true ? { autoEffort: true } : {}),
       access,
       state: "idle",
       createdAt: now - minutes(startedAgo),
@@ -266,6 +271,85 @@ const SNAPSHOTS = { before: "snap1", after: "snap2" };
 const LUNA = ["codex", "GPT-6 Luna"] as const;
 const PICKLE = ["opencode", "Big Pickle"] as const;
 const SOL = ["cursor", "GPT-5.6 Sol"] as const;
+
+const THREAD_TEAM: Team = {
+  id: "team_ship_it_thread",
+  name: "Ship it",
+  lead: "role_plan",
+  roles: [
+    {
+      id: "role_plan",
+      name: "Planning",
+      guidance: "Breaks the task into steps and implements the core change",
+      provider: "claude",
+      model: OPUS[1],
+      effort: "high",
+    },
+    {
+      id: "role_tests",
+      name: "Tests",
+      guidance: "Writes unit and edge-case coverage for changed modules",
+      provider: "codex",
+      model: LUNA[1],
+      effort: "high",
+    },
+    {
+      id: "role_docs",
+      name: "Docs",
+      guidance: "Updates README, guides, and inline examples",
+      provider: "opencode",
+      model: PICKLE[1],
+    },
+    {
+      id: "role_review",
+      name: "Final Review",
+      guidance: "Audits the shared checkout before the lead reports back",
+      provider: "cursor",
+      model: SOL[1],
+      review: true,
+    },
+  ],
+};
+
+// Uses harnesses installed on the capture host so Settings → Teams renders ready without warnings.
+const SETTINGS_TEAM: Team = {
+  id: "team_ship_it",
+  name: "Ship it",
+  lead: "role_plan",
+  roles: [
+    {
+      id: "role_plan",
+      name: "Planning",
+      guidance: "Breaks the task into steps and settles interfaces first",
+      provider: "claude",
+      model: "opus",
+      effort: "high",
+    },
+    {
+      id: "role_design",
+      name: "Design",
+      guidance: "Layout, components, and visual polish",
+      provider: "devin",
+      model: "claude-opus-5-5-medium",
+    },
+    {
+      id: "role_copy",
+      name: "Copy & Docs",
+      guidance: "Product copy, empty states, and guides",
+      provider: "antigravity",
+      model: "gemini-4-neon",
+      effort: "medium",
+    },
+    {
+      id: "role_review",
+      name: "Final Review",
+      guidance: "Reviews the shared checkout before the lead reports back",
+      provider: "grok",
+      model: "grok-4.7",
+      review: true,
+    },
+  ],
+};
 
 settled(
   "Fix shorten() id collisions",
@@ -481,9 +565,180 @@ const repaired = (() => {
   return id;
 })();
 
-// The thread the site shows: a lead hands three jobs to three other harnesses and reports.
+// A thread on Auto effort where the Effort Router scales reasoning effort turn by turn.
 {
-  const { id: threadId, agent } = thread("Add rate limiting to jobs", tinyqueue, 0, 5);
+  const { agent } = thread("Fix window boundary race", tinyqueue, 12, 18);
+  const lead = agent("lead", ...OPUS, "auto", undefined, 18, OPUS, true);
+
+  // Turn 1: straightforward code lookup -> routed to Low.
+  lead.event({
+    _tag: "EffortRouted",
+    effort: "low",
+    confidence: 0.94,
+    ms: 280,
+    costUsd: 0.000012,
+    taskType: "execute",
+  });
+  lead.event({
+    _tag: "TurnInput",
+    turnId: "turn1",
+    items: [{ _tag: "FromUser", text: "Where is `#drain()` called in `src/queue.ts`?" }],
+  });
+  lead.tool(
+    "Grep",
+    { pattern: "#drain", path: "src/queue.ts" },
+    "src/queue.ts:21\nsrc/queue.ts:44\nsrc/queue.ts:66",
+  );
+  lead.event(
+    {
+      _tag: "MessageCompleted",
+      messageId: "m1",
+      text: "`#drain()` is called in three places in `src/queue.ts`: `add()` (line 21), the slot timer callback (line 44), and the job completion `finally` block (line 66).",
+    },
+    4_200,
+  );
+  lead.event({ _tag: "UsageReported", inputTokens: 18_400, outputTokens: 210, costUsd: 0.02 });
+  lead.event({ _tag: "TurnCompleted", stopReason: "completed" });
+
+  // Turn 2: subtle race condition diagnosis & fix -> routed to High.
+  lead.event(
+    {
+      _tag: "EffortRouted",
+      effort: "high",
+      confidence: 0.91,
+      ms: 540,
+      costUsd: 0.000031,
+      taskType: "investigate",
+    },
+    30_000,
+  );
+  lead.event({
+    _tag: "TurnInput",
+    turnId: "turn2",
+    items: [
+      {
+        _tag: "FromUser",
+        text: "A burst landing on the exact interval boundary drops a slot. Trace the race in `#drain()` and fix it without breaking priority ordering.",
+      },
+    ],
+  });
+  lead.tool("Read", { file_path: "src/queue.ts" }, queueTs);
+  lead.tool(
+    "Edit",
+    {
+      file_path: "src/queue.ts",
+      old_string: "    if (started <= edge) {",
+      new_string: "    if (started < edge) {",
+    },
+    "The file has been updated.",
+  );
+  lead.event({ _tag: "FileChanged", path: "src/queue.ts", change: "modified" });
+  lead.tool("Bash", { command: "bun test", description: "Run the suite" }, " 44 pass\n 0 fail", 5_100);
+  lead.event(
+    {
+      _tag: "MessageCompleted",
+      messageId: "m2",
+      text: "Found it — `#drain()` evicted timestamps with `started <= edge` while scheduling the next wake-up for `edge`, so a job finishing on the exact millisecond boundary counted in both windows and skipped a priority slot. Tightened the check to `started < edge` and re-ran all 44 tests.",
+    },
+    28_000,
+  );
+  lead.event({ _tag: "UsageReported", inputTokens: 96_000, outputTokens: 2_900, costUsd: 0.14 });
+  lead.event({ _tag: "ContextReported", tokens: 68_000, window: 1_000_000 });
+  lead.event({ _tag: "TurnCompleted", stopReason: "completed" });
+  // Additional historical routing spend this month so Settings → Capabilities shows realistic monthly usage.
+  lead.event({ _tag: "EffortRouted", effort: "low", confidence: 0.93, ms: 260, costUsd: 0.038 }, 0);
+}
+
+// A Universal Computer Use thread led by Codex (proving any harness can drive desktop apps via accessibility).
+{
+  const { agent } = thread("Verify dark-mode contrast in Safari & Figma", linkpad, 5, 9);
+  const lead = agent("lead", ...LUNA, "auto", undefined, 9, LUNA);
+  lead.event({
+    _tag: "TurnInput",
+    turnId: "turn1",
+    items: [
+      {
+        _tag: "FromUser",
+        text: "Compare the header contrast in Safari against the Figma frame, fix the token if it misses WCAG AA, and re-verify in Safari.",
+      },
+    ],
+  });
+  lead.tool(
+    "mcp__cerium__computer_read",
+    { command: "snapshot", args: { app: "Safari" } },
+    'Window: Linkpad — Localhost\n  e11 heading "Shorten links fast"\n  e14 button "Theme: Ink"',
+    620,
+  );
+  lead.tool(
+    "mcp__cerium__computer_read",
+    { command: "screenshot", args: { app: "Safari" } },
+    "Screenshot, 1440×900 pixels, display scale 2.",
+    840,
+  );
+  lead.tool(
+    "mcp__cerium__computer_read",
+    { command: "snapshot", args: { app: "Figma" } },
+    "Frame: Header / Ink\n  secondary-text: #a8a49c (contrast 6.4:1)",
+    710,
+  );
+  lead.tool(
+    "Edit",
+    {
+      file_path: "src/tokens.css",
+      old_string: "  --fg-secondary: #74706a;",
+      new_string: "  --fg-secondary: #a8a49c;",
+    },
+    "The file has been updated.",
+  );
+  lead.event({ _tag: "FileChanged", path: "src/tokens.css", change: "modified" });
+  lead.tool(
+    "mcp__cerium__computer_act",
+    {
+      description: "Reload Safari and switch to the Ink theme to re-check header contrast",
+      physical: false,
+      steps: [
+        { command: "press", args: { combo: "Command+R", app: "Safari" } },
+        { command: "click", args: { ref_id: "e14" } },
+      ],
+    },
+    "All steps succeeded via accessibility tree.",
+    1_150,
+  );
+  lead.tool(
+    "mcp__cerium__computer_read",
+    { command: "screenshot", args: { app: "Safari" } },
+    "Screenshot, 1440×900 pixels, display scale 2.",
+    820,
+  );
+  lead.event(
+    {
+      _tag: "MessageCompleted",
+      messageId: "m1",
+      text: "Updated `--fg-secondary` in `src/tokens.css` from `#74706a` (3.9:1) to `#a8a49c` (6.4:1) to match the Figma frame, reloaded Safari, and verified the Ink theme via accessibility snapshot and screenshot — no physical pointer input needed.",
+    },
+    24_000,
+  );
+  lead.event({ _tag: "UsageReported", inputTokens: 84_000, outputTokens: 1_900 });
+  lead.event({ _tag: "ContextReported", tokens: 52_000, window: 400_000 });
+  lead.event({ _tag: "TurnCompleted", stopReason: "completed" });
+  lead.event({
+    _tag: "TurnFilesChanged",
+    turnId: "turn1",
+    ...SNAPSHOTS,
+    files: [{ path: "src/tokens.css", change: "modified", added: 1, removed: 1, via: "edit" }],
+  });
+}
+
+// The thread the site shows: a reusable Team ("Ship it") hands three roles to three other harnesses.
+{
+  const { id: threadId, agent } = thread(
+    "Add rate limiting to jobs",
+    tinyqueue,
+    0,
+    5,
+    undefined,
+    THREAD_TEAM,
+  );
   const lead = agent("lead", ...OPUS, "auto");
   const plan = (done: number) =>
     lead.event({
@@ -509,7 +764,7 @@ const repaired = (() => {
     items: [
       {
         _tag: "FromUser",
-        text: "Add a `rateLimit` option to `queue.add()`. Have Codex write the tests, OpenCode the docs, and Cursor review the timing. Build it yourself.",
+        text: "Add a `rateLimit` option to `queue.add()` with tests, docs, and a final timing review.",
       },
     ],
   });
@@ -535,14 +790,14 @@ const repaired = (() => {
   const helpers = (
     [
       [
-        "tests",
+        "Tests",
         ...LUNA,
         "acceptEdits",
         "Write tests for the new rateLimit option in test/ratelimit.test.ts.",
       ],
-      ["docs", ...PICKLE, "acceptEdits", "Document the rateLimit option in README.md."],
+      ["Docs", ...PICKLE, "acceptEdits", "Document the rateLimit option in README.md."],
       [
-        "timing-review",
+        "Final Review",
         ...SOL,
         "readOnly",
         "Review the window arithmetic of rateLimit in src/queue.ts. Change nothing.",
@@ -610,9 +865,9 @@ const repaired = (() => {
       _tag: "TurnInput",
       turnId: "turn2",
       items: [
-        { _tag: "ChildFinishedTurn", agentId: docs.id, role: "docs", text: told.docs },
-        { _tag: "ChildFinishedTurn", agentId: tests.id, role: "tests", text: told.tests },
-        { _tag: "ChildFinishedTurn", agentId: review.id, role: "timing-review", text: told.review },
+        { _tag: "ChildFinishedTurn", agentId: docs.id, role: "Docs", text: told.docs },
+        { _tag: "ChildFinishedTurn", agentId: tests.id, role: "Tests", text: told.tests },
+        { _tag: "ChildFinishedTurn", agentId: review.id, role: "Final Review", text: told.review },
       ],
     },
     95_000,
@@ -792,7 +1047,12 @@ await Effect.runPromise(
     yield* store.writeProjectScripts(tinyqueue, { setup: "bun install" });
     yield* store.writeProjectScripts(tinyqueueAbort, { setup: "bun install" });
     yield* store.writeProjectScripts(tinyqueueCi, { setup: "bun install" });
-    yield* store.writeSettings({ limits: { onLimit: "failover" } });
+    yield* store.writeSettings({
+      limits: { onLimit: "failover" },
+      effortRouter: { enabled: true, children: "router" },
+      computerUse: { enabled: true, physicalInput: false },
+      teams: { teams: [SETTINGS_TEAM] },
+    });
     for (const { thread, agents, events } of staged) {
       yield* store.createThread(thread);
       for (const agent of agents) yield* store.createAgent(agent);
@@ -800,5 +1060,7 @@ await Effect.runPromise(
     }
   }).pipe(Effect.provide(Store.layer({ filename: join(dir, "cerium.db") }))),
 );
+// Showcase key file so Settings → Capabilities → Effort router renders its enabled state & monthly spend.
+writeFileSync(join(dir, "effort-router.json"), "sk-or-v1-showcase-9f4a", { mode: 0o600 });
 writeFileSync(join(dir, "staged-at"), new Date(now + 20_000).toISOString());
 console.log(`Staged ${staged.length} threads in ${dir}.`);

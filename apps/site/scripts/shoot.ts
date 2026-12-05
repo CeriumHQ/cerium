@@ -30,17 +30,22 @@ const only = process.env["CERIUM_SHOTS"]
 const clock = readFileSync(join(dir, "staged-at"), "utf8").trim();
 
 const THREAD = "click=Add rate limiting to jobs";
+const EFFORT_THREAD = "click=Fix window boundary race";
+const COMPUTER_THREAD = "click=Verify dark-mode contrast in Safari & Figma";
 const FAILOVER = "click=Refactor retry scheduler";
 const CI_FIX = "click=Fix failing CI on main";
 const REVIEWED = "click=Add AbortSignal cancellation";
 /** The pointer leaves what it clicked for an empty part of the sidebar, so nothing is drawn hovered. */
-const REST = ["hover=@190,780", "sleep=1200"];
+const REST = ["hover=@190,910", "sleep=1200"];
 /** One element's picture: a JSON step, since a selector may hold an `=`. */
 const crop = (selector: string, name: string) => JSON.stringify({ action: "shot", selector, value: name });
 /** A turn's changed files with the review under them. */
 const REVIEW = 'section:has(> section[aria-label^="Review by"])';
 const SOURCE_CONTROL = 'aside:has(button[aria-label="Review"])';
 const LIMITS = 'div:has(> [data-setting="limit-policy"])';
+const TEAMS_CARD = 'div:has(> div > input[aria-label="Team name"])';
+const EFFORT_ROUTER = 'div:has(> [data-setting="effort-router-enabled"])';
+const COMPUTER_USE = 'div:has(> [data-setting="computer-use-enabled"])';
 
 const DESKTOP = "1440x960";
 const PHONE = "412x892";
@@ -54,10 +59,47 @@ const shots = (
   const mainSteps: Array<string> = [];
   if (include("home")) mainSteps.push(`shot=home-${palette}`);
   if (include("thread")) mainSteps.push(THREAD, ...REST, `shot=thread-${palette}`);
+  if (include("effort-thread"))
+    mainSteps.push(
+      EFFORT_THREAD,
+      "sleep=800",
+      "hover=High effort",
+      "sleep=600",
+      `shot=effort-thread-${palette}`,
+    );
+  if (include("computer-thread"))
+    mainSteps.push(COMPUTER_THREAD, "sleep=800", "click=Worked", ...REST, `shot=computer-thread-${palette}`);
   if (include("failover")) mainSteps.push(FAILOVER, ...REST, `shot=failover-${palette}`);
   if (include("ci-fix")) mainSteps.push(CI_FIX, ...REST, `shot=ci-fix-${palette}`);
   if (include("review")) mainSteps.push(REVIEWED, ...REST, crop(REVIEW, `review-${palette}`));
   if (mainSteps.length > 0) plan.push([DESKTOP, 2, ...mainSteps]);
+
+  if (include("teams")) {
+    plan.push([
+      DESKTOP,
+      2,
+      "click=Settings",
+      "sleep=900",
+      "click=Teams",
+      "sleep=1200",
+      "hover=@500,720",
+      "sleep=400",
+      crop(TEAMS_CARD, `teams-${palette}`),
+    ]);
+  }
+  if (include("effort") || include("computer")) {
+    const capSteps: Array<string> = [
+      "click=Settings",
+      "sleep=900",
+      "click=Capabilities",
+      "sleep=1200",
+      "hover=@500,720",
+      "sleep=400",
+    ];
+    if (include("effort")) capSteps.push(crop(EFFORT_ROUTER, `effort-${palette}`));
+    if (include("computer")) capSteps.push(crop(COMPUTER_USE, `computer-${palette}`));
+    plan.push(["1440x1200", 2, ...capSteps]);
+  }
 
   if (include("source-control")) {
     plan.push([
@@ -104,6 +146,20 @@ const shots = (
     if (include("home-phone")) phoneSteps.push(`shot=home-${palette}-phone`);
     if (include("thread-phone")) phoneSteps.push(THREAD, "sleep=1500", `shot=thread-${palette}-phone`);
     plan.push([PHONE, 3, ...phoneSteps]);
+  }
+  if (include("effort-thread-phone")) {
+    plan.push([PHONE, 3, EFFORT_THREAD, "sleep=1500", `shot=effort-thread-${palette}-phone`]);
+  }
+  if (include("computer-thread-phone")) {
+    plan.push([
+      PHONE,
+      3,
+      COMPUTER_THREAD,
+      "sleep=1000",
+      "click=Worked",
+      "sleep=800",
+      `shot=computer-thread-${palette}-phone`,
+    ]);
   }
   if (include("review-phone")) {
     // A taller phone, so the whole review shows below the thread's header.

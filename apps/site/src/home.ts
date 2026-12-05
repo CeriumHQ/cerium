@@ -48,8 +48,8 @@ void document.fonts.load('1em "Anybody Variable"').then(enter, enter);
 
 startArtifact(document.querySelector<HTMLElement>("[data-artifact]")!);
 
-// The hero's window: one view of the app at a time, crossfading. Two views have no phone capture, so
-// a phone's tablist leaves them out and falls back to the thread when the window narrows onto one.
+// The hero's window: one view of the app at a time, crossfading. CI auto-fix has no phone capture, so
+// a phone's tablist leaves it out and falls back to the team thread when the window narrows onto it.
 const tabs = [...document.querySelectorAll<HTMLButtonElement>("[data-views] [role='tab']")];
 const views = [...document.querySelectorAll<HTMLElement>("[data-view]")];
 const narrow = matchMedia("(max-width: 700px)");

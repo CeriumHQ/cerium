@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en" data-palette="cerium" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Effort Router: Automatic Reasoning Effort for Every Turn | Cerium</title>
+    <meta
+      name="description"
+      content="Set a coding agent's reasoning effort to Auto and Cerium's Effort Router picks the right level before each turn, on your own OpenRouter key for pennies a month, without reading file contents."
+    />
+    <meta name="theme-color" content="#1b1a18" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://cerium.nonlooped.xyz/guides/effort-router/" />
+    <meta property="og:title" content="Effort Router: Automatic Reasoning Effort for Every Turn | Cerium" />
+    <meta
+      property="og:description"
+      content="A fast decision model reads only the new turn, the last two exchanges, open todos, and previous-turn facts—never file contents—then picks how hard your agent should think. Prompt-cache safe, recovery-aware, and transparent per turn."
+    />
+    <meta property="og:site_name" content="Cerium" />
+    <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Effort Router: Automatic Reasoning Effort for Every Turn | Cerium" />
+    <meta
+      name="twitter:description"
+      content="Auto effort in Cerium: the right reasoning level for every turn, for pennies a month on your own key."
+    />
+    <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href="https://cerium.nonlooped.xyz/guides/effort-router/" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": "Let every turn pick its own reasoning effort",
+        "description": "How Cerium's Effort Router chooses reasoning effort per turn with a bring-your-own-key OpenRouter decision model, what it reads and never reads, and how it protects prompt caches and failed-turn recovery.",
+        "url": "https://cerium.nonlooped.xyz/guides/effort-router/",
+        "image": "https://cerium.nonlooped.xyz/og.jpg",
+        "dateModified": "2026-12-06",
+        "publisher": {
+          "@type": "Organization",
+          "name": "Cerium",
+          "url": "https://cerium.nonlooped.xyz/"
+        }
+      }
+    </script>
+    <script>
+      try {
+        const saved = localStorage.getItem("cerium-site:palette");
+        if (saved) document.documentElement.dataset.palette = saved;
+      } catch {}
+    </script>
+    <script type="module" src="/src/guide.ts"></script>
+  </head>
+  <body>
+    <header class="bar" data-bar>
+      <a class="brand" href="/" aria-label="Cerium home">
+        <svg aria-hidden="true"><use href="/icons.svg#mark-cerium" /></svg>
+        <span>cerium</span>
+      </a>
+      <nav aria-label="Site">
+        <a class="hide-narrow" href="/#thread">How it works</a>
+        <a class="hide-narrow" href="/#harnesses">Harnesses</a>
+        <a class="hide-narrow" href="/guides/" aria-current="true">Guides</a>
+        <a class="hide-narrow" href="/remote/">Remote</a>
+        <a href="/downloads/">Download</a>
+        <a class="hide-narrow" href="https://github.com/CeriumHQ/cerium">GitHub</a>
+        <a class="button button-solid" href="/app/">Open web app</a>
+      </nav>
+    </header>
+
+    <main class="guide">
+      <header class="g-head">
+        <a class="g-back" href="/guides/">
+          <svg class="arrow-back" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
+          <span>All guides</span>
+        </a>
+        <p class="meta">
+          <span class="meta-topic">Feature</span>
+          <span>3 min read</span>
+        </p>
+        <h1 class="display g-title">Let every turn pick its own reasoning effort</h1>
+        <p class="lede">
+          Set an agent's effort to Auto and Cerium decides how hard it thinks before each turn: light for a
+          lookup, high for a subtle race, for pennies a month on your own key.
+        </p>
+      </header>
+
+      <figure class="g-hero">
+        <div class="frame">
+          <img
+            src="/src/media/app/effort-thread-cerium.webp"
+            width="2880"
+            height="1920"
+            fetchpriority="high"
+            data-shot="effort-thread"
+            alt="A thread on Auto effort: a quick lookup about where drain is called, then a subtle window boundary race fixed on High, with the hover reading Auto picked High, 91% distribution confidence, 0.5 seconds, $0.000031."
+          />
+        </div>
+        <figcaption>
+          Turn one was a quick lookup. Turn two was a subtle race, so Auto picked High; hover any turn to see
+          the pick, its confidence, how long it took, and what it cost.
+        </figcaption>
+      </figure>
+
+      <div class="g-article">
+        <section class="g-section" aria-labelledby="pick-title">
+          <h2 class="subtitle" id="pick-title">How a pick is made</h2>
+          <p>
+            Before each turn, a fast decision model, <code>typesafe/jev-1.13</code> through OpenRouter's
+            Decisions API, reads a short summary of where the thread stands and returns the effort the turn
+            needs. The agent then runs at that level.
+          </p>
+          <ul class="g-points">
+            <li>
+              <h3>What it reads</h3>
+              <ul>
+                <li>The message you just sent</li>
+                <li>The last two exchanges</li>
+                <li>Pending todos</li>
+                <li>Lightweight facts about the previous turn</li>
+              </ul>
+            </li>
+            <li>
+              <h3>What it never sees</h3>
+              <ul>
+                <li>File contents</li>
+                <li>Tool output</li>
+                <li>System prompts</li>
+              </ul>
+            </li>
+          </ul>
+        </section>
+
+        <section class="g-section" aria-labelledby="setup-title">
+          <h2 class="subtitle" id="setup-title">Turn it on</h2>
+          <ol class="g-steps">
+            <li>
+              <h3>Open the Effort router</h3>
+              <p>
+                Go to <strong>Settings → Capabilities → Effort router</strong> and turn on
+                <strong>Pick effort automatically</strong>.
+              </p>
+            </li>
+            <li>
+              <h3>Add your OpenRouter key</h3>
+              <p>Stored locally on your machine and sent only to OpenRouter—Cerium shows where it's saved.</p>
+            </li>
+            <li>
+              <h3>Choose Auto for an agent</h3>
+              <p>Set the agent's reasoning effort to <strong>Auto</strong> in the composer.</p>
+            </li>
+            <li>
+              <h3>Decide for the agents a lead starts</h3>
+              <p>
+                Pick <strong>Auto</strong> to route each subagent's turns too, or
+                <strong>Lead's level</strong>
+                to have them match their lead.
+              </p>
+            </li>
+          </ol>
+        </section>
+
+        <figure class="g-media">
+          <div class="g-stage">
+            <div class="frame">
+              <img
+                src="/src/media/app/effort-cerium.webp"
+                width="1184"
+                height="525"
+                loading="lazy"
+                data-shot="effort"
+                alt="The Effort router settings: Pick effort automatically is on, agents a lead starts use Auto, an OpenRouter key ending 9f4a, $0.04 spent this month and $0.23 estimated by month end."
+              />
+            </div>
+          </div>
+          <figcaption>
+            The Effort router in Settings → Capabilities: Auto for agents a lead starts, a key ending 9f4a,
+            and four cents spent so far this month.
+          </figcaption>
+        </figure>
+
+        <section class="g-section" aria-labelledby="cost-title">
+          <h2 class="subtitle" id="cost-title">Pennies a month</h2>
+          <p>
+            The decision model costs about <strong>$0.042 per million input tokens</strong>, and its output is
+            free. Each pick reads only a short summary of the thread, so a busy month lands in cents. The card
+            tracks what you've spent this month and estimates where it will end.
+          </p>
+        </section>
+
+        <section class="g-section" aria-labelledby="guard-title">
+          <h2 class="subtitle" id="guard-title">Built not to get in the way</h2>
+          <ul class="g-points">
+            <li>
+              <h3>Prompt-cache safe</h3>
+              <p>
+                On models whose prompt cache resets when effort changes, it won't switch mid-session, so you
+                don't pay to rebuild the cache.
+              </p>
+            </li>
+            <li>
+              <h3>Recovery-aware</h3>
+              <p>It never lowers effort right after a failed turn, when the agent needs it most.</p>
+            </li>
+            <li>
+              <h3>Graceful fallback</h3>
+              <p>
+                On low confidence or timeout, the turn falls back gracefully to your chosen baseline effort.
+              </p>
+            </li>
+            <li>
+              <h3>Visible per turn</h3>
+              <p>
+                Hover a turn's footer to inspect the pick, confidence, latency, and cost:
+                <strong>Auto picked High · 91% distribution confidence · 0.5 s · $0.000031</strong>.
+              </p>
+            </li>
+          </ul>
+        </section>
+
+        <footer class="g-end">
+          <div class="g-cta pane">
+            <div class="g-cta-copy">
+              <h2 class="subtitle">Try it in Cerium</h2>
+              <p>Free, open source, and works with the coding CLIs already on your machine.</p>
+            </div>
+            <div class="g-cta-actions">
+              <a class="button button-solid" href="/downloads/" data-download>
+                <svg aria-hidden="true" data-system-mark><use href="/icons.svg#arrow-down" /></svg>
+                <span data-download-label>Download Cerium</span>
+              </a>
+              <a class="button button-glass" href="/downloads/#headless">
+                <svg aria-hidden="true"><use href="/icons.svg#mark-terminal" /></svg>
+                <span>Run in browser</span>
+              </a>
+            </div>
+          </div>
+          <a class="g-next pane" href="/guides/universal-computer-use/">
+            <span>
+              <small>Next guide</small>
+              <b>Desktop computer use for every coding agent</b>
+            </span>
+            <svg class="arrow-on" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
+          </a>
+        </footer>
+      </div>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot-inner">
+        <div class="foot-about">
+          <a class="brand" href="/" aria-label="Cerium home">
+            <svg aria-hidden="true"><use href="/icons.svg#mark-cerium" /></svg>
+            <span>cerium</span>
+          </a>
+          <p>
+            Cerium is an independent project, not affiliated with or endorsed by Anthropic, OpenAI, Meta,
+            Anysphere, Anomaly, Google, GitHub, xAI, or Cognition.
+          </p>
+        </div>
+        <nav class="foot-links" aria-label="Footer">
+          <div>
+            <h2>Product</h2>
+            <ul>
+              <li><a href="/downloads/">Downloads</a></li>
+              <li><a href="/downloads/#headless">Browser UI &amp; CLI</a></li>
+              <li><a href="/remote/">Remote access</a></li>
+              <li><a href="/app/">Open web app</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/CHANGELOG.md">Changelog</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Guides</h2>
+            <ul>
+              <li><a href="/guides/">All guides</a></li>
+              <li><a href="/guides/teams/">Teams</a></li>
+              <li><a href="/guides/effort-router/" aria-current="page">Effort Router</a></li>
+              <li><a href="/guides/universal-computer-use/">Universal Computer Use</a></li>
+              <li><a href="/guides/claude-code-and-codex/">Claude Code + Codex</a></li>
+              <li><a href="/guides/claude-code-to-codex-rate-limit/">Rate-limit failover</a></li>
+              <li><a href="/guides/codex-review-claude-code-diffs/">Codex diff review</a></li>
+              <li><a href="/guides/fix-failing-github-actions-ci-worktree/">Auto-fix failing CI</a></li>
+              <li><a href="/guides/multi-agent-ade/">Multi-agent ADE</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Source</h2>
+            <ul>
+              <li><a href="https://github.com/CeriumHQ/cerium">GitHub</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/LICENSE">Apache 2.0 license</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/SECURITY.md">Security</a></li>
+              <li><a href="/THIRD_PARTY_NOTICES.txt">Third-party notices</a></li>
+              <li><a href="/privacy/">Privacy</a></li>
+              <li><a href="/terms/">Terms</a></li>
+            </ul>
+          </div>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

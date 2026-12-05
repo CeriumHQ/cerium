@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en" data-palette="cerium" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Teams: Reusable Rosters of Coding Agents in One Thread | Cerium</title>
+    <meta
+      name="description"
+      content="Save a named roster that maps each role to any model across nine coding harnesses, then pick it from Cerium's model menu. Its lead runs the whole team in one thread on one checkout."
+    />
+    <meta name="theme-color" content="#1b1a18" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://cerium.nonlooped.xyz/guides/teams/" />
+    <meta property="og:title" content="Teams: Reusable Rosters of Coding Agents in One Thread | Cerium" />
+    <meta
+      property="og:description"
+      content="Define roles like Planning, Design, Copy &amp; Docs, and Final Review once, map each to any model on Claude Code, Codex, Cursor, OpenCode, and more, and pick the team from the model menu."
+    />
+    <meta property="og:site_name" content="Cerium" />
+    <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Teams: Reusable Rosters of Coding Agents in One Thread | Cerium" />
+    <meta
+      name="twitter:description"
+      content="Pick a Team instead of a model: one lead runs your saved roster of coding agents in one Cerium thread."
+    />
+    <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="canonical" href="https://cerium.nonlooped.xyz/guides/teams/" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "headline": "Run a team of coding agents from one model menu",
+        "description": "How to define reusable role-to-model rosters in Cerium Teams, pick a team from the composer's model menu, and let its lead run the roster in one thread with standing approval and read-only reviewers.",
+        "url": "https://cerium.nonlooped.xyz/guides/teams/",
+        "image": "https://cerium.nonlooped.xyz/og.jpg",
+        "dateModified": "2026-12-06",
+        "publisher": {
+          "@type": "Organization",
+          "name": "Cerium",
+          "url": "https://cerium.nonlooped.xyz/"
+        }
+      }
+    </script>
+    <script>
+      try {
+        const saved = localStorage.getItem("cerium-site:palette");
+        if (saved) document.documentElement.dataset.palette = saved;
+      } catch {}
+    </script>
+    <script type="module" src="/src/guide.ts"></script>
+  </head>
+  <body>
+    <header class="bar" data-bar>
+      <a class="brand" href="/" aria-label="Cerium home">
+        <svg aria-hidden="true"><use href="/icons.svg#mark-cerium" /></svg>
+        <span>cerium</span>
+      </a>
+      <nav aria-label="Site">
+        <a class="hide-narrow" href="/#thread">How it works</a>
+        <a class="hide-narrow" href="/#harnesses">Harnesses</a>
+        <a class="hide-narrow" href="/guides/" aria-current="true">Guides</a>
+        <a class="hide-narrow" href="/remote/">Remote</a>
+        <a href="/downloads/">Download</a>
+        <a class="hide-narrow" href="https://github.com/CeriumHQ/cerium">GitHub</a>
+        <a class="button button-solid" href="/app/">Open web app</a>
+      </nav>
+    </header>
+
+    <main class="guide">
+      <header class="g-head">
+        <a class="g-back" href="/guides/">
+          <svg class="arrow-back" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
+          <span>All guides</span>
+        </a>
+        <p class="meta">
+          <span class="meta-topic">Feature</span>
+          <span>3 min read</span>
+        </p>
+        <h1 class="display g-title">Run a team of coding agents from one model menu</h1>
+        <p class="lede">
+          Save a roster once, with each role on the model that does it best, then pick the team the way you'd
+          pick a single model. Its lead runs the roster in one thread, on one checkout.
+        </p>
+      </header>
+
+      <figure class="g-hero">
+        <div class="frame">
+          <img
+            src="/src/media/app/thread-cerium.webp"
+            width="2880"
+            height="1920"
+            fetchpriority="high"
+            data-shot="thread"
+            alt="The Ship it team on one task: the Planning lead on Opus 5.5 hands tests to Codex, docs to OpenCode, and a read-only final review to Cursor, then reports what each role did."
+          />
+        </div>
+        <figcaption>
+          Ship it in the composer, on one task: the lead builds the change, Codex writes the tests, OpenCode
+          updates the README, and Cursor reviews without editing a line.
+        </figcaption>
+      </figure>
+
+      <div class="g-article">
+        <section class="g-section" aria-labelledby="roster-title">
+          <h2 class="subtitle" id="roster-title">Define a roster once</h2>
+          <p>
+            Open <strong>Settings → Teams</strong> and name a team, such as <em>Ship it</em>. Define the roles
+            you keep asking for by hand—Planning, Design, Copy &amp; Docs, and Final Review—in your own words,
+            map each one to a model, and mark one role as the lead.
+          </p>
+          <ul class="g-points">
+            <li>
+              <h3>Any model, any harness</h3>
+              <p>
+                Each role can use any model on any of your nine installed harnesses, so Planning can sit on
+                Claude while Copy &amp; Docs runs Gemini on Antigravity.
+              </p>
+            </li>
+            <li>
+              <h3>Tuned per role</h3>
+              <p>
+                Every role carries its own reasoning effort, speed, and a line of guidance that tells the
+                specialist what it's there for.
+              </p>
+            </li>
+            <li>
+              <h3>Read-only reviewers</h3>
+              <p>
+                Flag a role as read-only review and it can inspect the checkout and report findings without
+                touching a file.
+              </p>
+            </li>
+          </ul>
+        </section>
+
+        <figure class="g-media">
+          <div class="g-stage">
+            <div class="frame">
+              <img
+                src="/src/media/app/teams-cerium.webp"
+                width="1184"
+                height="642"
+                loading="lazy"
+                data-shot="teams"
+                alt="The Ship it team in Settings: Planning leads on Opus 5.5 High, Design runs Claude Opus 5.5 Medium on Devin, Copy and Docs runs Gemini 4 Neon Medium on Antigravity, and a read-only Final Review runs Grok 4.7 High."
+              />
+            </div>
+          </div>
+          <figcaption>
+            Ship it in Settings → Teams: four roles across four harnesses, each with its own model and effort,
+            and Final Review kept read-only.
+          </figcaption>
+        </figure>
+
+        <section class="g-section" aria-labelledby="pick-title">
+          <h2 class="subtitle" id="pick-title">Pick the team, not a model</h2>
+          <p>
+            Teams sit right in the composer's model menu, beside every single model you can run. Choosing one
+            puts the team's chip in the composer, and the thread starts on its lead.
+          </p>
+          <ol class="g-steps">
+            <li>
+              <h3>Open the model menu</h3>
+              <p>Click the model name in the composer of a new or existing thread.</p>
+            </li>
+            <li>
+              <h3>Choose a team</h3>
+              <p>
+                Pick <strong>Ship it</strong> or any roster you saved. The chip shows its harnesses at a
+                glance.
+              </p>
+            </li>
+            <li>
+              <h3>Send the task once</h3>
+              <p>
+                The lead plans the work and hands each part to the role you mapped for it. Their edits,
+                commands, and replies stream into the same timeline.
+              </p>
+            </li>
+          </ol>
+        </section>
+
+        <section class="g-section" aria-labelledby="approval-title">
+          <h2 class="subtitle" id="approval-title">Standing approval on one checkout</h2>
+          <p>
+            Picking a team is the approval. The lead doesn't stop to ask before each handoff, and you don't
+            retype who does what every turn: the roster is the standing instruction.
+          </p>
+          <p>
+            Every role works in the thread's one checkout, so there are no branches to merge afterwards, and
+            specialists keep their context from turn to turn. Ask for a follow-up and the same Tests agent
+            picks it up, already knowing what it wrote.
+          </p>
+        </section>
+
+        <section class="g-section" aria-labelledby="review-title">
+          <h2 class="subtitle" id="review-title">End on a read-only review</h2>
+          <p>
+            A final reviewer from another lab catches what the builder's own model glosses over. Put it on a
+            different harness than your lead, flag it read-only, and it audits the shared checkout before the
+            lead reports back. In the thread above, Cursor found two real bugs in the window arithmetic
+            without editing anything.
+          </p>
+          <p>
+            For a one-off second opinion outside a team, see
+            <a class="link" href="/guides/codex-review-claude-code-diffs/">Codex diff review</a>.
+          </p>
+        </section>
+
+        <footer class="g-end">
+          <div class="g-cta pane">
+            <div class="g-cta-copy">
+              <h2 class="subtitle">Try it in Cerium</h2>
+              <p>Free, open source, and works with the coding CLIs already on your machine.</p>
+            </div>
+            <div class="g-cta-actions">
+              <a class="button button-solid" href="/downloads/" data-download>
+                <svg aria-hidden="true" data-system-mark><use href="/icons.svg#arrow-down" /></svg>
+                <span data-download-label>Download Cerium</span>
+              </a>
+              <a class="button button-glass" href="/downloads/#headless">
+                <svg aria-hidden="true"><use href="/icons.svg#mark-terminal" /></svg>
+                <span>Run in browser</span>
+              </a>
+            </div>
+          </div>
+          <a class="g-next pane" href="/guides/effort-router/">
+            <span>
+              <small>Next guide</small>
+              <b>Let every turn pick its own reasoning effort</b>
+            </span>
+            <svg class="arrow-on" aria-hidden="true"><use href="/icons.svg#arrow-down" /></svg>
+          </a>
+        </footer>
+      </div>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot-inner">
+        <div class="foot-about">
+          <a class="brand" href="/" aria-label="Cerium home">
+            <svg aria-hidden="true"><use href="/icons.svg#mark-cerium" /></svg>
+            <span>cerium</span>
+          </a>
+          <p>
+            Cerium is an independent project, not affiliated with or endorsed by Anthropic, OpenAI, Meta,
+            Anysphere, Anomaly, Google, GitHub, xAI, or Cognition.
+          </p>
+        </div>
+        <nav class="foot-links" aria-label="Footer">
+          <div>
+            <h2>Product</h2>
+            <ul>
+              <li><a href="/downloads/">Downloads</a></li>
+              <li><a href="/downloads/#headless">Browser UI &amp; CLI</a></li>
+              <li><a href="/remote/">Remote access</a></li>
+              <li><a href="/app/">Open web app</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/CHANGELOG.md">Changelog</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Guides</h2>
+            <ul>
+              <li><a href="/guides/">All guides</a></li>
+              <li><a href="/guides/teams/" aria-current="page">Teams</a></li>
+              <li><a href="/guides/effort-router/">Effort Router</a></li>
+              <li><a href="/guides/universal-computer-use/">Universal Computer Use</a></li>
+              <li><a href="/guides/claude-code-and-codex/">Claude Code + Codex</a></li>
+              <li><a href="/guides/claude-code-to-codex-rate-limit/">Rate-limit failover</a></li>
+              <li><a href="/guides/codex-review-claude-code-diffs/">Codex diff review</a></li>
+              <li><a href="/guides/fix-failing-github-actions-ci-worktree/">Auto-fix failing CI</a></li>
+              <li><a href="/guides/multi-agent-ade/">Multi-agent ADE</a></li>
+            </ul>
+          </div>
+          <div>
+            <h2>Source</h2>
+            <ul>
+              <li><a href="https://github.com/CeriumHQ/cerium">GitHub</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/LICENSE">Apache 2.0 license</a></li>
+              <li><a href="https://github.com/CeriumHQ/cerium/blob/main/SECURITY.md">Security</a></li>
+              <li><a href="/THIRD_PARTY_NOTICES.txt">Third-party notices</a></li>
+              <li><a href="/privacy/">Privacy</a></li>
+              <li><a href="/terms/">Terms</a></li>
+            </ul>
+          </div>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>
