@@ -59,6 +59,15 @@ runs:
         path: ${{ steps.react-compiler-cache.outputs.file }}
         key: ${{ steps.react-compiler-cache.outputs.save-key }}
 
+    # A site-only build has no web UI of its own, so the check serves the newest released one.
+    - name: Fetch released web UI builds
+      if: inputs.mode == 'site'
+      shell: bash
+      run: bun run --cwd apps/relay builds
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}
+
     # Bundles the Worker and lists its assets as a deploy would, without deploying, so a Worker that
     # doesn't build or an asset larger than Cloudflare serves fails here instead of at publishing.
     - name: Check the relay deploys
