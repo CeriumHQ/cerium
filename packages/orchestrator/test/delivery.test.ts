@@ -94,6 +94,19 @@ describe("message requests", () => {
     }).pipe(Effect.provide(testLayer([fake.adapter])), Effect.scoped);
   });
 
+  it.live("gives children the user's MCP servers on a harness that always loads them", () => {
+    const fake = makeFakeAdapter("claude", { userMcpServers: "alwaysLoaded" });
+    return Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator;
+      const { waitFor } = yield* recordEvents;
+      const { lead } = yield* start(orchestrator);
+      const child = yield* orchestrator.spawn(lead.id, { model: "scout", role: "one", prompt: "inspect" });
+      if (child._tag !== "Spawned") throw new Error("Expected a child");
+      const session = yield* waitFor(() => fake.sessions[1]);
+      assert.isTrue(session.options.includeUserMcpServers);
+    }).pipe(Effect.provide(testLayer([fake.adapter], { catalog: [scout] })), Effect.scoped);
+  });
+
   it.live(
     "renders a private assignment as a task and prevents workers messaging their lead or siblings",
     () => {

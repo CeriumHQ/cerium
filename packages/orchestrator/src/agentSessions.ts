@@ -213,8 +213,12 @@ export const makeAgentSessions = (ctx: OrchestratorContext, turns: Turns, worksp
               ...(resume === undefined ? {} : { resume }),
               access: info.access,
               mcpServers: isHelper(info) ? {} : { [bus.serverName]: busSpec },
+              // Children leave the user's servers out unless asked, where the harness can.
               includeUserMcpServers:
-                !isHelper(info) && (info.parentId === undefined || options.includeUserMcpServers === true),
+                !isHelper(info) &&
+                (info.parentId === undefined ||
+                  options.includeUserMcpServers === true ||
+                  adapter.manifest.userMcpServers === "alwaysLoaded"),
               trustedMcpServers: [bus.serverName],
               appendSystemPrompt: rt.instructions,
             })
