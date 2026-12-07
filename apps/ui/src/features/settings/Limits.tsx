@@ -40,6 +40,7 @@ import {
   resetLabel,
   resetMoment,
   spendLabel,
+  usedLabel,
 } from "./usageModel.ts";
 
 /** Ticks twice a minute, so "Resets in 4 min" and the time bands keep up. */
@@ -483,12 +484,12 @@ function Meter({
     meter.resetsAt !== undefined ? (
       <Tooltip label={resetMoment(meter.resetsAt, meter.resetDayOnly)} side="bottom">
         <span className="min-w-0 truncate">
-          {provider === "codex" && !reached ? `${meter.usedPercent}% used · ` : null}
+          {provider === "codex" && !reached ? `${usedLabel(meter)} · ` : null}
           {resetLabel(meter.resetsAt, now, meter.resetDayOnly)}
         </span>
       </Tooltip>
     ) : (
-      <span className="min-w-0 truncate">{spent ?? `${Math.round(meter.usedPercent)}% used`}</span>
+      <span className="min-w-0 truncate">{spent ?? usedLabel(meter)}</span>
     );
   const statusLine = status ? (
     status.tip ? (

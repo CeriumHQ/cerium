@@ -34,6 +34,9 @@ export const lastResetOf = (usage: ProviderUsage, now: number): number | undefin
   return start < now ? start : undefined;
 };
 
+/** How much of a meter is used, rounded for display. */
+export const usedLabel = (meter: UsageMeter): string => `${Math.round(meter.usedPercent)}% used`;
+
 /** What would be left now at an even pace through the window, from 0 to 100. */
 export const evenLeft = (pace: Pace): number => Math.round(100 - pace.elapsed);
 

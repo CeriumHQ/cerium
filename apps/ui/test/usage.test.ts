@@ -12,6 +12,7 @@ import {
   resetLabel,
   runsOutLabel,
   spendLabel,
+  usedLabel,
 } from "../src/features/settings/usageModel.ts";
 
 const meter = (usedPercent: number, extra: object = {}) => ({ label: "Weekly", usedPercent, ...extra });
@@ -23,6 +24,7 @@ describe("usage meters", () => {
     expect(leftLabel(meter(100))).toBe("Limit reached");
     expect(leftLabel(meter(130))).toBe("Limit reached");
     expect(leftPercent(meter(130))).toBe(0);
+    expect(usedLabel(meter(25.333))).toBe("25% used");
   });
 
   it("follows the harness's grading, except past the limit", () => {
