@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 
 import {
   evenLeft,
+  forecastStatus,
   leftLabel,
   leftPercent,
   litSegments,
@@ -11,6 +12,7 @@ import {
   resetLabel,
   runsOutLabel,
   spendLabel,
+  usedLabel,
 } from "../src/features/settings/usageModel.ts";
 
 const meter = (usedPercent: number, extra: object = {}) => ({ label: "Weekly", usedPercent, ...extra });
@@ -22,6 +24,7 @@ describe("usage meters", () => {
     expect(leftLabel(meter(100))).toBe("Limit reached");
     expect(leftLabel(meter(130))).toBe("Limit reached");
     expect(leftPercent(meter(130))).toBe(0);
+    expect(usedLabel(meter(25.333))).toBe("25% used");
   });
 
   it("follows the harness's grading, except past the limit", () => {
@@ -76,6 +79,20 @@ describe("usage meters", () => {
     expect(paceOf(window(100), now)).toBeUndefined();
     expect(runsOutLabel(now + 0.75 * hour, now)).toBe("Runs out in ~45 min");
     expect(runsOutLabel(now + 50 * hour, now)).toBe("Runs out in ~2 days");
+  });
+
+  it("distinguishes the remaining Codex allowance from its projected exhaustion", () => {
+    const hour = 3_600_000;
+    const now = 10 * hour;
+    const weekly = meter(25, { resetsAt: 168 * hour, windowMinutes: 7 * 24 * 60 });
+    const pace = paceOf(weekly, now);
+    expect(leftLabel(weekly)).toBe("75% left");
+    expect(forecastStatus("codex", pace, now)).toEqual({
+      text: "Runs out in ~1 day at this rate",
+      tip: "Based on average usage since the last reset. 6% of the limit window has elapsed.",
+    });
+    expect(forecastStatus("claude", pace, now)).toEqual({ text: "Runs out in ~1 day" });
+    expect(forecastStatus("codex", undefined, now)).toBeUndefined();
   });
 
   it("measures a meter against an even pace through its window", () => {

@@ -11,7 +11,14 @@ export {
   type Pace,
 } from "@cerium/protocol";
 
-import { leftPercent, type Pace, type ProviderUsage, type UsageMeter } from "@cerium/protocol";
+import {
+  leftPercent,
+  runsOutLabel,
+  type ProviderId,
+  type Pace,
+  type ProviderUsage,
+  type UsageMeter,
+} from "@cerium/protocol";
 
 /**
  * When a subscription's limits last reset, to the minute: the start of its longest window that
@@ -27,6 +34,9 @@ export const lastResetOf = (usage: ProviderUsage, now: number): number | undefin
   return start < now ? start : undefined;
 };
 
+/** How much of a meter is used, rounded for display. */
+export const usedLabel = (meter: UsageMeter): string => `${Math.round(meter.usedPercent)}% used`;
+
 /** What would be left now at an even pace through the window, from 0 to 100. */
 export const evenLeft = (pace: Pace): number => Math.round(100 - pace.elapsed);
 
@@ -36,6 +46,16 @@ export const paceLabel = (meter: UsageMeter, pace: Pace): string => {
   if (spare > 0) return `${spare}% to spare`;
   if (spare < 0) return `${-spare}% over pace`;
   return "On pace";
+};
+
+export const forecastStatus = (provider: ProviderId, pace: Pace | undefined, now: number) => {
+  if (!pace?.fast || pace.runsOutAt === undefined) return undefined;
+  const text = runsOutLabel(pace.runsOutAt, now);
+  if (provider !== "codex") return { text };
+  return {
+    text: `${text} at this rate`,
+    tip: `Based on average usage since the last reset. ${Math.round(pace.elapsed)}% of the limit window has elapsed.`,
+  };
 };
 
 /** How many of a bar's segments stay lit: a meter with anything left keeps at least one. */

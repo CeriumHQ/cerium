@@ -13,6 +13,7 @@ All notable changes to Cerium are recorded here. The format follows
 
 ### Changed
 
+- Codex usage meters show the percentage used alongside the reset time and explain how the current pace affects the estimate.
 - New worktrees get a branch named for the change they make, such as `fix/animation-performance`, instead of the thread's title or its raw first line, and their folders skip filler words like "I want you to look into". The new-worktree form no longer asks for a branch name.
 - **Automatic** thread titles, handoff summaries, commit and pull request drafts, and composer autocomplete's fallback pick from a refreshed set of quick models, one per harness: Claude Haiku, Codex GPT-6 Luna, Cursor Composer 2.5, Muse Spark 1.3 Contributor, Grok 4.7 Fast, Devin's Claude Haiku 5.5, Antigravity's Gemini 4 Hydrogen and OpenCode's free DeepSeek V4.1 Flash. Copilot threads continue to use their own model.
 - Device selection moved out of the window chrome and into a new thread's message box: each new thread picks the computer it runs on, remembers your latest choice, and opening a thread or tab switches to its computer without losing the others' open tabs.
