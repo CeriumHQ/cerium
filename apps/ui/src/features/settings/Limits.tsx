@@ -29,6 +29,7 @@ import { OnLimitRow } from "./General.tsx";
 import { tokenLabel, tokensOf } from "./spendModel.ts";
 import {
   evenLeft,
+  forecastStatus,
   lastResetOf,
   leftLabel,
   litSegments,
@@ -38,7 +39,6 @@ import {
   planName,
   resetLabel,
   resetMoment,
-  runsOutLabel,
   spendLabel,
 } from "./usageModel.ts";
 
@@ -180,7 +180,7 @@ function ProviderCard({ usage, now }: { usage: ProviderUsage; now: number }) {
         </p>
       ) : usage.meters.length === 1 ? (
         <div className="border-t border-line-subtle">
-          <Meter meter={usage.meters[0]!} now={now} wide name={name} credits={credits} />
+          <Meter meter={usage.meters[0]!} now={now} wide provider={usage.provider} credits={credits} />
         </div>
       ) : (
         <ul
@@ -194,7 +194,7 @@ function ProviderCard({ usage, now }: { usage: ProviderUsage; now: number }) {
                 index % COLUMNS !== 0 ? "@lg:border-l" : ""
               } ${index > 0 && index < COLUMNS ? "@lg:border-t-0" : ""}`}
             >
-              <Meter meter={meter} now={now} name={name} credits={credits} />
+              <Meter meter={meter} now={now} provider={usage.provider} credits={credits} />
             </li>
           ))}
         </ul>
@@ -407,14 +407,14 @@ function Meter({
   meter,
   now,
   wide = false,
-  name,
+  provider,
   credits,
 }: {
   meter: UsageMeter;
   now: number;
   /** The harness's only meter, laid across the card's whole row. */
   wide?: boolean;
-  name: string;
+  provider: ProviderId;
   credits: number | undefined;
 }) {
   const pace = paceOf(meter, now);
@@ -426,10 +426,9 @@ function Meter({
   const lit = litSegments(meter, segments);
   const status: { text: string; tip?: string } | undefined =
     reached && credits
-      ? { text: `Use a free reset in ${name} to start again` }
-      : pace?.fast && pace.runsOutAt !== undefined
-        ? { text: runsOutLabel(pace.runsOutAt, now) }
-        : meter.usedPercent === 0
+      ? { text: `Use a free reset in ${harnessName[provider]} to start again` }
+      : (forecastStatus(provider, pace, now) ??
+        (meter.usedPercent === 0
           ? { text: "Unused" }
           : pace
             ? {
@@ -438,7 +437,7 @@ function Meter({
               }
             : meter.resetsAt !== undefined && spent
               ? { text: spent }
-              : undefined;
+              : undefined));
   // The headline is what's left; the words "left" go small beside the amount.
   const amount = leftLabel(meter).replace(/ left$/u, "");
 
@@ -483,7 +482,10 @@ function Meter({
   const reset =
     meter.resetsAt !== undefined ? (
       <Tooltip label={resetMoment(meter.resetsAt, meter.resetDayOnly)} side="bottom">
-        <span className="min-w-0 truncate">{resetLabel(meter.resetsAt, now, meter.resetDayOnly)}</span>
+        <span className="min-w-0 truncate">
+          {provider === "codex" && !reached ? `${meter.usedPercent}% used · ` : null}
+          {resetLabel(meter.resetsAt, now, meter.resetDayOnly)}
+        </span>
       </Tooltip>
     ) : (
       <span className="min-w-0 truncate">{spent ?? `${Math.round(meter.usedPercent)}% used`}</span>
@@ -491,7 +493,9 @@ function Meter({
   const statusLine = status ? (
     status.tip ? (
       <Tooltip label={status.tip} side="bottom">
-        <span className={`min-w-0 truncate ${statusTone[level]}`}>{status.text}</span>
+        <span className={`min-w-0 ${provider === "codex" ? "" : "truncate"} ${statusTone[level]}`}>
+          {status.text}
+        </span>
       </Tooltip>
     ) : (
       <span className={`min-w-0 truncate ${statusTone[level]}`}>{status.text}</span>
@@ -503,7 +507,9 @@ function Meter({
       {headline}
       <div className="flex min-w-0 flex-col gap-2">
         {bar}
-        <div className="flex items-center gap-3 text-meta text-fg-tertiary tabular-nums">
+        <div
+          className={`flex items-center gap-x-3 gap-y-0.5 text-meta text-fg-tertiary tabular-nums ${provider === "codex" ? "flex-wrap" : ""}`}
+        >
           {reset}
           {statusLine ? <span className="ml-auto flex min-w-0 justify-end">{statusLine}</span> : null}
         </div>
