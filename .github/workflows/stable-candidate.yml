@@ -2,7 +2,7 @@ name: Prepare stable candidate
 
 on:
   schedule:
-    - cron: "7 0 * * 2,5" # Tuesday & Friday, 70 minutes before the stable schedule
+    - cron: "7 0 * * 1,3,5" # Monday, Wednesday & Friday, 70 minutes before the stable schedule
 
 # Ad hoc packages can be reused. The preparation workflow receives only a signing-presence boolean.
 
@@ -44,7 +44,14 @@ jobs:
         run: node scripts/stable-candidate.ts prune
         env:
           GH_TOKEN: ${{ github.token }}
+      - id: main-ci
+        name: Check main CI status
+        run: node scripts/release.ts ci-check --branch="$DEFAULT_BRANCH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       - id: plan
+        if: ${{ steps.main-ci.outputs.green == 'true' }}
         run: node scripts/release.ts stable
       - id: draft
         name: Start a private draft after the nightly and two quiet hours
