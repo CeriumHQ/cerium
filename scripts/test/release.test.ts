@@ -10,6 +10,7 @@ import {
   bumpVersion,
   compareVersions,
   formatVersion,
+  mainCiCheck,
   newEntries,
   parseTag,
   releaseNotes,
@@ -462,4 +463,66 @@ it("keeps a stable tag on its existing commit when an earlier nightly is selecte
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
+});
+
+describe("main CI check", () => {
+  const head = "3f9638d7745f3d7ac2c573bce91dc3d16a542448";
+
+  it("passes when the latest push or manual CI run on main succeeded", () => {
+    expect(
+      mainCiCheck([{ event: "push", status: "completed", conclusion: "success", head_sha: head }], head)
+        .green,
+    ).toBe(true);
+    expect(
+      mainCiCheck(
+        [
+          {
+            event: "push",
+            status: "completed",
+            conclusion: "failure",
+            head_sha: head,
+            created_at: "2026-12-07T10:00:00Z",
+          },
+          {
+            event: "workflow_dispatch",
+            status: "completed",
+            conclusion: "success",
+            head_sha: head,
+            created_at: "2026-12-07T11:00:00Z",
+          },
+        ],
+        head,
+      ).green,
+    ).toBe(true);
+  });
+
+  it("skips when main CI failed, is still running, or only has a scheduled catch-up run", () => {
+    expect(
+      mainCiCheck(
+        [
+          {
+            event: "schedule",
+            status: "completed",
+            conclusion: "success",
+            head_sha: head,
+            created_at: "2026-12-07T20:17:00Z",
+          },
+          {
+            event: "push",
+            status: "completed",
+            conclusion: "failure",
+            head_sha: head,
+            created_at: "2026-12-07T10:00:00Z",
+          },
+        ],
+        head,
+      ),
+    ).toEqual({ green: false, reason: "CI for 3f9638d finished with failure" });
+    expect(
+      mainCiCheck([{ event: "push", status: "in_progress", conclusion: null, head_sha: head }], head),
+    ).toEqual({ green: false, reason: "CI for 3f9638d is in_progress" });
+    expect(
+      mainCiCheck([{ event: "push", status: "completed", conclusion: "success", head_sha: "0000000" }], head),
+    ).toEqual({ green: false, reason: "no CI run found for 3f9638d" });
+  });
 });

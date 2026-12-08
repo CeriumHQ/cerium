@@ -5,6 +5,7 @@
 //   node scripts/release.ts nightly --build=<n> [--notes=<file>]
 //   node scripts/release.ts stable [--commit=<sha>] [--version=<x.y.z>] [--notes=<file>]
 //   node scripts/release.ts changelog [--version=<x.y.z>] [--date=<YYYY-MM-DD>] [--file=<path>]
+//   node scripts/release.ts ci-check [--branch=<name>]
 //
 // A nightly covers the commits pushed since the previous release, published as
 // `<next version>-nightly.n<build, padded to six digits>` when one of them changes the app. The
@@ -459,6 +460,63 @@ const syncChangelog = (options: {
   return true;
 };
 
+export interface WorkflowRun {
+  readonly event: string;
+  readonly status: string;
+  readonly conclusion: string | null;
+  readonly head_sha: string;
+  readonly created_at?: string | undefined;
+}
+
+export interface CiCheck {
+  readonly green: boolean;
+  readonly reason: string;
+}
+
+const ciEvents = new Set(["push", "workflow_dispatch"]);
+
+const runTimestamp = (run: WorkflowRun): number => {
+  const parsed = Date.parse(run.created_at ?? "");
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
+/** Whether the latest push or manual CI run on `head` completed successfully. */
+export const mainCiCheck = (runs: readonly WorkflowRun[], head: string): CiCheck => {
+  const short = head.slice(0, 7);
+  const latest = runs
+    .filter((run) => run.head_sha === head && ciEvents.has(run.event))
+    .toSorted((a, b) => runTimestamp(b) - runTimestamp(a))[0];
+  if (latest === undefined) return { green: false, reason: `no CI run found for ${short}` };
+  if (latest.status !== "completed") return { green: false, reason: `CI for ${short} is ${latest.status}` };
+  if (latest.conclusion !== "success") {
+    return { green: false, reason: `CI for ${short} finished with ${latest.conclusion ?? "unknown"}` };
+  }
+  return { green: true, reason: `CI for ${short} passed` };
+};
+
+const checkMainCi = (branch: string): void => {
+  const repo = process.env["GITHUB_REPOSITORY"];
+  if (repo === undefined || repo === "") {
+    throw new Error("GITHUB_REPOSITORY is required for ci-check.");
+  }
+  const head = tryGit("rev-parse", "--verify", `origin/${branch}^{commit}`) ?? git("rev-parse", "HEAD");
+  const raw = execFileSync(
+    "gh",
+    [
+      "api",
+      `repos/${repo}/actions/workflows/ci.yml/runs?branch=${encodeURIComponent(branch)}&head_sha=${head}&per_page=20`,
+    ],
+    { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+  );
+  const { workflow_runs: runs = [] } = JSON.parse(raw) as { workflow_runs?: WorkflowRun[] };
+  const result = mainCiCheck(runs, head);
+  console.log(result.green ? `${result.reason}.` : `Not publishing: ${result.reason}.`);
+  const githubOutput = process.env["GITHUB_OUTPUT"];
+  if (githubOutput !== undefined) {
+    appendFileSync(githubOutput, `green=${result.green}\n`);
+  }
+};
+
 const report = ({ release, skip }: Plan, notesFile: string | undefined) => {
   const publish = release !== undefined && skip === undefined;
   console.log(publish ? `Publishing ${release.title} from ${release.commit}.` : `Not publishing: ${skip}.`);
@@ -494,6 +552,7 @@ if (import.meta.main) {
       notes: { type: "string" },
       date: { type: "string" },
       file: { type: "string" },
+      branch: { type: "string" },
     },
   });
   // Workflows pass empty strings for inputs that weren't given.
@@ -521,9 +580,11 @@ if (import.meta.main) {
       ...(version === undefined ? {} : { version }),
       ...(date === undefined ? {} : { date }),
     });
+  } else if (channel === "ci-check") {
+    checkMainCi(given(values.branch) ?? "main");
   } else {
     throw new Error(
-      "Usage: node scripts/release.ts nightly --build=<n> | stable [--commit=<sha>] [--version=<x.y.z>] | changelog [--version=<x.y.z>] [--date=<YYYY-MM-DD>] [--file=<path>]",
+      "Usage: node scripts/release.ts nightly --build=<n> | stable [--commit=<sha>] [--version=<x.y.z>] | changelog [--version=<x.y.z>] [--date=<YYYY-MM-DD>] [--file=<path>] | ci-check [--branch=<name>]",
     );
   }
 }

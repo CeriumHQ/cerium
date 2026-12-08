@@ -1,10 +1,10 @@
 name: Stable release
 
-# Twice a week, release the newest nightly when anything that ships changed (scripts/release.ts).
+# Three times a week, release the newest nightly when anything that ships changed (scripts/release.ts).
 # Reuse a verified ad hoc candidate if one is ready. Signed releases build on the native runners.
 on:
   schedule:
-    - cron: "17 1 * * 2,5" # Tuesday & Friday, 04:17 at UTC+3
+    - cron: "17 1 * * 1,3,5" # Monday, Wednesday & Friday, 04:17 at UTC+3
   workflow_dispatch:
     inputs:
       version:
@@ -46,7 +46,14 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      - id: main-ci
+        name: Check main CI status
+        run: node scripts/release.ts ci-check --branch="$DEFAULT_BRANCH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       - id: plan
+        if: ${{ steps.main-ci.outputs.green == 'true' }}
         run: &plan-stable |
           args=(stable --version="$VERSION")
           if [[ -n "${COMMIT:-}" ]]; then
