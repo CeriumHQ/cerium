@@ -246,7 +246,7 @@ jobs:
     name: Build stable release
     needs: [plan, promote]
     if: >-
-      ${{ !cancelled() && needs.plan.outputs.publish == 'true' &&
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.publish == 'true' &&
       (needs.promote.result == 'skipped' ||
       (needs.promote.result == 'success' && needs.promote.outputs.fallback == 'true')) }}
     permissions:
@@ -271,7 +271,7 @@ jobs:
     outputs:
       published: ${{ steps.release.outcome == 'success' }}
     needs: [plan, build]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' }}
     concurrency: cerium-relay-release
     runs-on: ubuntu-latest
     timeout-minutes: 30

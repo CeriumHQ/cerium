@@ -514,7 +514,7 @@ async function seal() {
   const body = JSON.stringify(manifest);
   const saved = api<Release>(`${repo()}/releases/${id}`, "PATCH", {
     tag_name: draft.tag,
-    target_commitish: draft.commit,
+    target_commitish: "main",
     body,
   });
   exactDraft(saved);

@@ -427,6 +427,49 @@ describe("app-affecting release changes", () => {
       rmSync(repo, { recursive: true, force: true });
     }
   });
+
+  it("promotes HEAD when only workflows and non-app files changed after the latest nightly", () => {
+    const { repo, git, commitFile } = repository();
+    try {
+      commitFile(join(repo, "package.json"), "{}\n", "feat: initial app");
+      git("tag", "v0.1.0");
+      commitFile(join(repo, "apps/ui/src/App.ts"), "export {};\n", "fix(ui): fix render");
+      const nightlyCommit = git("rev-parse", "HEAD");
+      git("tag", "v0.1.1-nightly.n000001");
+      commitFile(join(repo, ".github/workflows/stable.yml"), "name: Stable\n", "ci: tweak stable schedule");
+      const headCommit = git("rev-parse", "HEAD");
+      const plan = () =>
+        execFileSync(process.execPath, [script, "stable"], { cwd: repo, encoding: "utf8", env });
+
+      expect(plan()).toContain(`Publishing Cerium 0.1.1 from ${headCommit}.`);
+
+      // Never advance past un-nightlied app changes.
+      commitFile(join(repo, "apps/ui/src/Other.ts"), "export {};\n", "feat(ui): unnightlied feature");
+      expect(plan()).toContain(`Publishing Cerium 0.1.1 from ${nightlyCommit}.`);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it("still skips when the latest nightly was already released and only workflows changed after", () => {
+    const { repo, git, commitFile } = repository();
+    try {
+      commitFile(join(repo, "package.json"), "{}\n", "feat: initial app");
+      const released = git("rev-parse", "HEAD");
+      git("tag", "v0.1.0-nightly.n000001");
+      git("tag", "v0.1.0");
+      commitFile(join(repo, ".github/workflows/stable.yml"), "name: Stable\n", "ci: tweak stable schedule");
+      const plan = execFileSync(process.execPath, [script, "stable"], {
+        cwd: repo,
+        encoding: "utf8",
+        env,
+      });
+
+      expect(plan).toContain(`Not publishing: v0.1.0 already released ${released.slice(0, 7)}.`);
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
 });
 
 it("keeps a stable tag on its existing commit when an earlier nightly is selected", () => {

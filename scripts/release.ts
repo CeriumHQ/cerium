@@ -348,6 +348,20 @@ const planStable = (options: { readonly commit?: string; readonly version?: stri
     const nightly = newest(tagsMergedInto("HEAD").filter((tag) => tag.version.nightly !== undefined));
     if (nightly === undefined) return { skip: "there is no nightly to promote" };
     commit = commitOf(nightly.name);
+    const head = git("rev-parse", "HEAD");
+    if (commit !== head) {
+      const nightlyStable = nextStable(commit);
+      if (nightlyStable.lastStable !== undefined && commitOf(nightlyStable.lastStable.name) === commit) {
+        return { skip: `${nightlyStable.lastStable.name} already released ${commit.slice(0, 7)}` };
+      }
+      // GitHub rejects creating a tag with GITHUB_TOKEN on a commit whose workflow tree differs
+      // from main. When only non-app files (including workflows) changed after the nightly, the
+      // app source at HEAD is identical to the nightly, so promoting HEAD keeps the tag writable.
+      const changed = lines(git("diff", "--name-only", commit, head));
+      if (changed.some((file) => file.startsWith(".github/workflows/")) && !affectsApp(changed)) {
+        commit = head;
+      }
+    }
   }
   const { lastStable, bump, version: computed } = nextStable(commit);
   if (lastStable !== undefined && commitOf(lastStable.name) === commit) {
