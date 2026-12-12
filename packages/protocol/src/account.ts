@@ -220,10 +220,10 @@ export type ConnectionId = typeof ConnectionId.Type;
 export const ChannelId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{8,64}$/));
 export type ChannelId = typeof ChannelId.Type;
 
-/** Where a frame goes: a desktop (its newest connection), or the connection that wrote first. */
+/** Where a frame goes: the connection that wrote first (hot path), or a desktop (its newest connection). */
 export const TunnelAddress = Schema.Union([
-  Schema.Struct({ device: DeviceId }),
   Schema.Struct({ connection: ConnectionId }),
+  Schema.Struct({ device: DeviceId }),
 ]);
 export type TunnelAddress = typeof TunnelAddress.Type;
 
@@ -378,10 +378,16 @@ export const randomToken = (bytes: number): string => {
     .replace(/=+$/, "");
 };
 
+const textEncoder = new TextEncoder();
+const HEX = Array.from({ length: 256 }, (_, byte) => byte.toString(16).padStart(2, "0"));
+
 /** SHA-256 of a device secret, hex: all the relay keeps of it. */
 export const hashSecret = async (secret: string): Promise<string> => {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const digest = await crypto.subtle.digest("SHA-256", textEncoder.encode(secret));
+  const bytes = new Uint8Array(digest);
+  let hex = "";
+  for (let i = 0; i < bytes.length; i++) hex += HEX[bytes[i]!]!;
+  return hex;
 };
 
 /** The subprotocols a device offers when it connects. */
@@ -396,6 +402,7 @@ export const relayProtocols = (credential: Credential): Array<string> => [
  */
 export const DeviceBuild = DeviceDraft.mapFields(Struct.pick(["version", "rpcVersion", "headless"]));
 export type DeviceBuild = typeof DeviceBuild.Type;
+const decodeDeviceBuild = Schema.decodeUnknownOption(DeviceBuild);
 
 /** The query a device connects with, reporting its build. */
 export const buildQuery = ({ version, rpcVersion, headless }: DeviceBuild): string =>
@@ -411,7 +418,7 @@ export const buildFromQuery = (query: URLSearchParams): DeviceBuild | undefined 
   const headless = query.get("headless");
   if (headless !== null && headless !== "true" && headless !== "false") return undefined;
   return Option.getOrUndefined(
-    Schema.decodeUnknownOption(DeviceBuild)({
+    decodeDeviceBuild({
       version: query.get("version") ?? undefined,
       ...(headless === null ? {} : { headless: headless === "true" }),
       ...(rpcVersion === null ? {} : { rpcVersion: Number(rpcVersion) }),

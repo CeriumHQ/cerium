@@ -4,7 +4,7 @@ import { LenientArray, Skippable } from "./compat.ts";
 import { AgentEvent } from "./events.ts";
 import { DeviceId, EpochMillis, NonNegativeInt, ThreadId } from "./ids.ts";
 import { AgentInfo, ThreadInfo } from "./orchestration.ts";
-import { byteBatches, jsonBytes, jsonStringEnd, MAX_SYNC_BATCH_BYTES } from "./syncBytes.ts";
+import { byteBatches, jsonBytes, jsonStringEnd, MAX_SYNC_BATCH_BYTES, utf8Bytes } from "./syncBytes.ts";
 import { TaskEntry } from "./tasks.ts";
 
 // Synced threads: every machine keeps a copy of its threads in the account's cloud, so every device
@@ -181,9 +181,24 @@ export const SyncNotice = Schema.Union([
 ]);
 export type SyncNotice = typeof SyncNotice.Type;
 
-/** A cloud event must fit a singleton batch even when a tool produced thousands of small values. */
-export const boundedCloudEvent = (event: UiEvent): UiEvent => {
-  if (jsonBytes(event) + 2 <= MAX_SYNC_BATCH_BYTES) return event;
+export interface SerializedValue<A> {
+  readonly value: A;
+  readonly json: string;
+  readonly bytes: number;
+}
+
+const serialized = <A>(value: A): SerializedValue<A> => {
+  const json = JSON.stringify(value);
+  return { value, json, bytes: utf8Bytes(json) };
+};
+
+/**
+ * Bound a cloud event and keep its serialized JSON and UTF-8 byte count so callers don't
+ * re-stringify or re-measure it during batching and storage.
+ */
+export const boundedCloudEventSerialized = (event: UiEvent): SerializedValue<UiEvent> => {
+  const initial = serialized(event);
+  if (initial.bytes + 2 <= MAX_SYNC_BATCH_BYTES) return initial;
   const shorten = (value: unknown): unknown => {
     if (typeof value === "string" && value.length > 50_000)
       return value.slice(0, jsonStringEnd(value, 0, 50_000)) + "\n… (shortened in the cloud copy)";
@@ -203,17 +218,24 @@ export const boundedCloudEvent = (event: UiEvent): UiEvent => {
     threadId: compactId(event.threadId),
     payload: shorten(event.payload) as UiEvent["payload"],
   };
-  if (jsonBytes(shortened) + 2 <= MAX_SYNC_BATCH_BYTES) return shortened;
+  const shortenedSerialized = serialized(shortened);
+  if (shortenedSerialized.bytes + 2 <= MAX_SYNC_BATCH_BYTES) return shortenedSerialized;
   const text = `${event.payload._tag} was too large to include in the cloud copy.`;
   const payload = shortened.payload;
-  if (payload._tag === "ToolCallCompleted") return { ...shortened, payload: { ...payload, output: text } };
-  if (payload._tag === "ToolCallStarted") return { ...shortened, payload: { ...payload, input: text } };
-  return { ...shortened, payload: { _tag: "NoticeHeld", id: shortened.id, text } };
+  if (payload._tag === "ToolCallCompleted")
+    return serialized({ ...shortened, payload: { ...payload, output: text } });
+  if (payload._tag === "ToolCallStarted")
+    return serialized({ ...shortened, payload: { ...payload, input: text } });
+  return serialized({ ...shortened, payload: { _tag: "NoticeHeld", id: shortened.id, text } });
 };
 
-/** Keep an unusually large overview usable in the cloud, including its lead and recent state. */
-export const boundedOverview = (overview: ThreadOverview): ThreadOverview => {
-  if (jsonBytes(overview) + 2 <= MAX_SYNC_BATCH_BYTES) return overview;
+/** A cloud event must fit a singleton batch even when a tool produced thousands of small values. */
+export const boundedCloudEvent = (event: UiEvent): UiEvent => boundedCloudEventSerialized(event).value;
+
+/** Bound an overview and keep its serialized JSON and UTF-8 byte count. */
+export const boundedOverviewSerialized = (overview: ThreadOverview): SerializedValue<ThreadOverview> => {
+  const initial = serialized(overview);
+  if (initial.bytes + 2 <= MAX_SYNC_BATCH_BYTES) return initial;
   const { id, title, mode, createdAt, updatedAt, archivedAt, laterUntil } = overview.thread;
   const compact = {
     ...overview,
@@ -234,5 +256,51 @@ export const boundedOverview = (overview: ThreadOverview): ThreadOverview => {
   const agents = overview.agents.filter((agent) => jsonBytes(agent) + 2 <= limit);
   const lead = agents.find((agent) => agent.role === "lead");
   const ordered = lead === undefined ? agents : [lead, ...agents.filter((agent) => agent !== lead)];
-  return { ...compact, agents: byteBatches(ordered, jsonBytes, limit).next().value ?? [] };
+  return serialized({ ...compact, agents: byteBatches(ordered, jsonBytes, limit).next().value ?? [] });
+};
+
+/** Keep an unusually large overview usable in the cloud, including its lead and recent state. */
+export const boundedOverview = (overview: ThreadOverview): ThreadOverview =>
+  boundedOverviewSerialized(overview).value;
+
+/**
+ * Merge adjacent contiguous `MessageDelta`/`ReasoningDelta` events from the same agent and message
+ * into one event. Leaves non-delta events and non-contiguous offsets untouched so ordering and
+ * semantics remain identical.
+ */
+export const coalesceUiEvents = <E extends UiEvent>(events: ReadonlyArray<E>): ReadonlyArray<E> => {
+  if (events.length < 2) return events;
+  let merged: Array<E> | undefined;
+  let prev = events[0]!;
+  for (let i = 1; i < events.length; i++) {
+    const next = events[i]!;
+    const pp = prev.payload;
+    const np = next.payload;
+    if (
+      prev.agentId === next.agentId &&
+      prev.threadId === next.threadId &&
+      (pp._tag === "MessageDelta" || pp._tag === "ReasoningDelta") &&
+      np._tag === pp._tag &&
+      pp.messageId === np.messageId &&
+      pp.offset !== undefined &&
+      np.offset !== undefined &&
+      pp.offset + pp.text.length === np.offset
+    ) {
+      if (merged === undefined) {
+        merged = events.slice(0, i);
+      }
+      prev = {
+        ...next,
+        payload: {
+          ...pp,
+          text: pp.text + np.text,
+        },
+      } as E;
+      merged[merged.length - 1] = prev;
+    } else {
+      if (merged !== undefined) merged.push(next);
+      prev = next;
+    }
+  }
+  return merged ?? events;
 };

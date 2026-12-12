@@ -1,5 +1,5 @@
 import type { HarnessFailure } from "@cerium/harness";
-import { Cause, Deferred, Effect, Queue, Stream, type Duration } from "effect";
+import { Cause, Deferred, Effect, Exit, Queue, Stream, type Duration } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import { AcpError, ErrorCode } from "./errors.ts";
@@ -120,29 +120,48 @@ export const connect = Effect.fn("Acp.connect")(function* (
     Effect.sync(() =>
       sendUnsafe({ id, error: { code: ErrorCode.methodNotFound, message: "Unsupported client method" } }),
     );
-  let receive = ({ id }: Incoming): Effect.Effect<void> => (id === undefined ? Effect.void : reject(id));
+  let receiveSync: (message: Incoming) => Effect.Effect<void> | undefined = ({ id }) =>
+    id === undefined ? undefined : reject(id);
 
-  const dispatch = (line: string) =>
+  const dispatchLine = (line: string): Effect.Effect<void> | undefined => {
+    const message = record(parse(line));
+    if (message?.["jsonrpc"] !== "2.0") return undefined;
+    const { id, method, params, error, result } = message;
+    if (typeof method === "string") {
+      return receiveSync({
+        method,
+        params,
+        ...(typeof id === "number" || typeof id === "string" ? { id } : {}),
+      });
+    }
+    const response = typeof id === "number" ? pending.get(id) : undefined;
+    if (response === undefined) return undefined;
+    const problem = record(error);
+    if (problem === undefined) {
+      Deferred.doneUnsafe(response, Exit.succeed(result));
+      return undefined;
+    }
+    const code = typeof problem["code"] === "number" ? problem["code"] : ErrorCode.internal;
+    Deferred.doneUnsafe(
+      response,
+      Exit.fail(new AcpError({ code, message: string(problem["message"]) ?? "ACP error" })),
+    );
+    return undefined;
+  };
+
+  const dispatchBatch = (lines: ReadonlyArray<string>): Effect.Effect<void> =>
     Effect.suspend(() => {
-      const message = record(parse(line));
-      if (message?.["jsonrpc"] !== "2.0") return Effect.void;
-      const { id, method, params, error, result } = message;
-      if (typeof method === "string") {
-        return receive({
-          method,
-          params,
-          ...(typeof id === "number" || typeof id === "string" ? { id } : {}),
-        });
+      let pendingEffects: Array<Effect.Effect<void>> | undefined;
+      for (let i = 0; i < lines.length; i++) {
+        const eff = dispatchLine(lines[i]!);
+        if (eff !== undefined) {
+          if (pendingEffects === undefined) pendingEffects = [eff];
+          else pendingEffects.push(eff);
+        }
       }
-      const response = typeof id === "number" ? pending.get(id) : undefined;
-      if (response === undefined) return Effect.void;
-      const problem = record(error);
-      if (problem === undefined) return Deferred.succeed(response, result);
-      const code = typeof problem["code"] === "number" ? problem["code"] : ErrorCode.internal;
-      return Deferred.fail(
-        response,
-        new AcpError({ code, message: string(problem["message"]) ?? "ACP error" }),
-      );
+      if (pendingEffects === undefined) return Effect.void;
+      if (pendingEffects.length === 1) return pendingEffects[0]!;
+      return Effect.forEach(pendingEffects, (eff) => eff, { discard: true });
     });
 
   yield* Stream.fromQueue(outgoing).pipe(
@@ -154,7 +173,7 @@ export const connect = Effect.fn("Acp.connect")(function* (
   yield* child.stdout.pipe(
     Stream.decodeText(),
     Stream.splitLines,
-    Stream.runForEach(dispatch),
+    Stream.runForEachArray(dispatchBatch),
     Effect.matchEffect({
       onSuccess: () => close(`The ${harness.label} ACP process exited`),
       onFailure: () => close(`The ${harness.label} ACP stream ended unexpectedly`),
@@ -235,7 +254,14 @@ export const connect = Effect.fn("Acp.connect")(function* (
     reject,
     /** Replaces the handler for the agent's requests and notifications. Unhandled requests are refused. */
     onMessage: (handler: (message: Incoming) => Effect.Effect<void>) => {
-      receive = handler;
+      receiveSync = handler;
+    },
+    /**
+     * Same as `onMessage`, but allows returning `undefined` when a notification was handled
+     * synchronously to avoid per-line Effect trampoline overhead on streaming hot paths.
+     */
+    onMessageSync: (handler: (message: Incoming) => Effect.Effect<void> | undefined) => {
+      receiveSync = handler;
     },
     /** Resolves, with the failure that explains it, once the agent has gone. */
     exited: Deferred.await(exited),

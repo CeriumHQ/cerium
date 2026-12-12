@@ -109,13 +109,16 @@ export class AcpTranslator {
         const text = content?.["type"] === "text" ? string(content["text"]) : undefined;
         if (text === undefined) return [];
         const reasoning = update["sessionUpdate"] === "agent_thought_chunk";
-        const previous = this.block?.reasoning === reasoning ? [] : this.finishBlock();
-        const block = (this.block ??= { id: randomUUID(), text: "", reasoning });
-        block.text += text;
-        return [
-          ...previous,
-          { _tag: reasoning ? "ReasoningDelta" : "MessageDelta", messageId: block.id, text },
-        ];
+        const tag = reasoning ? "ReasoningDelta" : "MessageDelta";
+        if (this.block?.reasoning === reasoning) {
+          this.block.text += text;
+          return [{ _tag: tag, messageId: this.block.id, text }];
+        }
+        const previous = this.finishBlock();
+        const block = { id: randomUUID(), text, reasoning };
+        this.block = block;
+        const event: EventPayload = { _tag: tag, messageId: block.id, text };
+        return previous.length === 0 ? [event] : [...previous, event];
       }
       case "tool_call":
       case "tool_call_update":

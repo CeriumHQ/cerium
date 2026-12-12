@@ -1,7 +1,9 @@
 import {
   boundedOverview,
+  boundedOverviewSerialized,
   byteBatches,
   buildFromQuery,
+  fitsRelayFrame,
   utf8Bytes,
   credentialFromProtocols,
   DeviceMessage,
@@ -15,6 +17,7 @@ import {
   type AssistantMessage,
   type AssistantRequest,
   type AssistantResult,
+  type ChannelId,
   type ConfirmLinkRequest,
   type ConnectedAssistants,
   type ConnectionId,
@@ -33,6 +36,7 @@ import {
   type TaskEntry,
   type ThreadId,
   type ThreadOverview,
+  type TunnelAddress,
 } from "@cerium/protocol";
 import { DurableObject } from "cloudflare:workers";
 import { and, asc, desc, eq, gt, isNotNull, isNull, lt, lte, sql, type SQL } from "drizzle-orm";
@@ -48,7 +52,7 @@ import { leftBehind, stateSender, type DeviceRow } from "./devices.ts";
 import { vapidKeys, type Env } from "./env.ts";
 import { refusedSocket, signOut } from "./http.ts";
 import {
-  handleMcp,
+  handleMcpJson,
   THREAD_MESSAGES,
   threadMessages,
   threadSummary,
@@ -72,8 +76,8 @@ import {
   accountTasksJson,
   accountThreadsJson,
   appendBatch,
-  cloudHistorySlice,
-  eventUploadRows,
+  cloudHistorySliceJson,
+  eventUploadSerializedRows,
   historyStream,
   withArchivedState,
 } from "./sync.ts";
@@ -121,12 +125,93 @@ const PUSH_TTL_S = 24 * 60 * 60;
 /** How long a sent or discarded draft is remembered as gone, against devices that were offline. */
 const GONE_DRAFTS_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 
-const decodeDeviceMessage = Schema.decodeUnknownOption(Schema.fromJsonString(DeviceMessage));
+const decodeDeviceValue = Schema.decodeUnknownOption(DeviceMessage);
+const ID_TOKEN = /^[A-Za-z0-9_-]+$/;
+const CHANNEL_OR_CONN_TOKEN = /^[A-Za-z0-9_-]{8,64}$/;
+const SCHEMA_VERSION = Object.keys(migrations.migrations).at(-1) ?? "";
+const SCHEMA_VERSION_KEY = "schema-version";
+
+const parseTunnelAddress = (value: unknown): TunnelAddress | undefined => {
+  if (typeof value !== "object" || value === null) return undefined;
+  const obj = value as Record<string, unknown>;
+  if (typeof obj["connection"] === "string" && CHANNEL_OR_CONN_TOKEN.test(obj["connection"])) {
+    return { connection: obj["connection"] as ConnectionId };
+  }
+  if (typeof obj["device"] === "string" && ID_TOKEN.test(obj["device"])) {
+    return { device: obj["device"] as DeviceId };
+  }
+  return undefined;
+};
+
+/**
+ * Fast-path envelope validation for tunneled `Send`/`Close` frames without interpreted Effect Schema
+ * overhead, falling back to `DeviceMessage` Schema on the already-parsed object for other frames.
+ */
+const decodeDeviceFrame = (text: string): DeviceMessage | undefined => {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const msg = raw as Record<string, unknown>;
+  const tag = msg["_tag"];
+  if (tag === "Send") {
+    const to = parseTunnelAddress(msg["to"]);
+    if (
+      to !== undefined &&
+      typeof msg["channel"] === "string" &&
+      CHANNEL_OR_CONN_TOKEN.test(msg["channel"]) &&
+      typeof msg["data"] === "string" &&
+      (msg["more"] === undefined || typeof msg["more"] === "boolean")
+    ) {
+      return {
+        _tag: "Send",
+        to,
+        channel: msg["channel"] as ChannelId,
+        data: msg["data"],
+        ...(msg["more"] === undefined ? {} : { more: msg["more"] }),
+      };
+    }
+    return undefined;
+  }
+  if (tag === "Close") {
+    const to = parseTunnelAddress(msg["to"]);
+    const reason = msg["reason"];
+    if (
+      to !== undefined &&
+      typeof msg["channel"] === "string" &&
+      CHANNEL_OR_CONN_TOKEN.test(msg["channel"]) &&
+      (reason === undefined || reason === "tooLarge")
+    ) {
+      return {
+        _tag: "Close",
+        to,
+        channel: msg["channel"] as ChannelId,
+        ...(reason === undefined ? {} : { reason }),
+      };
+    }
+    return undefined;
+  }
+  return Option.getOrUndefined(decodeDeviceValue(raw));
+};
+
+const sendCheckedJson = (socket: WebSocket, json: string): void => {
+  try {
+    socket.send(json);
+  } catch {
+    // The socket is closing.
+  }
+};
 
 export class Account extends DurableObject<Env> {
   private readonly db: DrizzleSqliteDODatabase;
   /** The devices table while the object is awake; every write drops it. */
   private cached: Array<DeviceRow> | undefined;
+  private cachedById: Map<string, DeviceRow> | undefined;
+  /** Per-isolate cache of WebSocket attachments to avoid repeated C++/V8 deserialization. */
+  private readonly attachments = new WeakMap<WebSocket, Attachment>();
   /** Assistants' calls waiting on a desktop, by call id; they live only as long as their request. */
   private readonly pending = new Map<string, PendingCall>();
 
@@ -135,8 +220,15 @@ export class Account extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.db = drizzle(ctx.storage);
-    if (this.db.get(sql`SELECT 1 FROM sqlite_master WHERE name = 'devices' AND type = 'table'`))
+    // Fast-path hibernation wake: skip sqlite_master + Drizzle migration parsing when already on
+    // the current schema version.
+    const kv = (ctx.storage as { kv?: { get(key: string): unknown; put(key: string, value: unknown): void } })
+      .kv;
+    if (SCHEMA_VERSION !== "" && kv?.get(SCHEMA_VERSION_KEY) === SCHEMA_VERSION) {
+      this.initialized = true;
+    } else if (this.db.get(sql`SELECT 1 FROM sqlite_master WHERE name = 'devices' AND type = 'table'`)) {
       this.initialize();
+    }
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
@@ -152,6 +244,8 @@ export class Account extends DurableObject<Env> {
       for (const row of leftBehind(this.rows(), online)) this.drop(row);
     }
     this.initialized = true;
+    const kv = (this.ctx.storage as { kv?: { put(key: string, value: unknown): void } }).kv;
+    if (SCHEMA_VERSION !== "") kv?.put(SCHEMA_VERSION_KEY, SCHEMA_VERSION);
   }
 
   /** Read-only discovery for accounts created before admission was recorded. */
@@ -275,11 +369,11 @@ export class Account extends DurableObject<Env> {
     // Tagged by device and by connection, so a tunnelled frame finds its socket without reading
     // every other socket's attachment.
     this.ctx.acceptWebSocket(server, [row.id, connectionTag(connection)]);
-    server.serializeAttachment({
+    this.setAttachment(server, {
       deviceId: row.id,
       connection,
       connectedAt: Date.now(),
-    } satisfies Attachment);
+    });
     this.touch(row.id);
     // A desktop may have updated since it signed in; the browsers driving it follow its build.
     const build = buildFromQuery(new URL(request.url).searchParams);
@@ -307,7 +401,7 @@ export class Account extends DurableObject<Env> {
   /** A tunnelled frame, passed on unread to the connection it's for; or sync, or push. */
   override async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
     if (typeof message !== "string" || message === "ping") return;
-    const frame = Option.getOrUndefined(decodeDeviceMessage(message));
+    const frame = decodeDeviceFrame(message);
     const self = this.attachment(socket);
     if (frame === undefined || self === undefined) return;
     switch (frame._tag) {
@@ -326,22 +420,23 @@ export class Account extends DurableObject<Env> {
         return this.sync(socket, self, frame);
     }
     const rows = this.rows();
+    const byId = this.rowsById();
     const tag = "device" in frame.to ? frame.to.device : connectionTag(frame.to.connection);
     let live = this.live(undefined, tag);
     // Sockets accepted before connections were tagged are found only by reading every one.
     if (live.length === 0 && "connection" in frame.to) live = this.live();
-    const route = routeFrame(
-      rows.find((row) => row.id === self.deviceId),
-      frame.to,
-      rows,
-      live.map(({ attachment }) => attachment),
-    );
+    const liveAttachments: Array<Attachment> = new Array(live.length);
+    for (let i = 0; i < live.length; i++) liveAttachments[i] = live[i]!.attachment;
+    const route = routeFrame(byId.get(self.deviceId), frame.to, rows, liveAttachments, byId);
     if ("undeliverable" in route) {
       if (frame._tag === "Send")
         send(socket, { _tag: "Undeliverable", channel: frame.channel, reason: route.undeliverable });
       return;
     }
-    const target = live.find(({ attachment }) => attachment.connection === route.to.connection)?.socket;
+    const target =
+      live.length === 1 && live[0]!.attachment.connection === route.to.connection
+        ? live[0]!.socket
+        : live.find(({ attachment }) => attachment.connection === route.to.connection)?.socket;
     if (target === undefined) return;
     const from = { device: self.deviceId as DeviceId, connection: self.connection as ConnectionId };
     forwardFrame(
@@ -449,7 +544,7 @@ export class Account extends DurableObject<Env> {
         .limit(1)
         .all();
       if (batch === undefined) return JSON.stringify({ events: [], more: false });
-      return JSON.stringify(cloudHistorySlice(batch, page.before));
+      return cloudHistorySliceJson(batch, page.before);
     }
     // Older clients read the whole thread at once. Stream it an upload at a time, up to the events
     // stored when it was asked for: what is appended meanwhile isn't part of this reading.
@@ -490,38 +585,51 @@ export class Account extends DurableObject<Env> {
     switch (message._tag) {
       case "SyncThreads": {
         if (sender.kind !== "desktop" || message.threads.length === 0) return;
-        const pending = new Map(
-          this.db
-            .select()
-            .from(tables.threadActions)
-            .where(eq(tables.threadActions.machine, machine))
-            .all()
-            .map((row) => [row.thread, row]),
-        );
-        const applied: Array<ThreadOverview> = [];
-        for (const incoming of message.threads) {
-          const queued = pending.get(incoming.thread.id);
-          // A queued delete wins until the owning machine confirms it deleted the thread locally.
-          if (queued?.action === "delete") continue;
-          const overview = boundedOverview(
-            queued === undefined ? incoming : withArchivedState(incoming, queued.action, queued.at),
+        const applied: Array<{ readonly entry: string; readonly bytes: number }> = [];
+        const machineJson = JSON.stringify(machine);
+        const prefix = `{"machine":${machineJson},"overview":`;
+        this.ctx.storage.transactionSync(() => {
+          const pending = new Map(
+            this.db
+              .select()
+              .from(tables.threadActions)
+              .where(eq(tables.threadActions.machine, machine))
+              .all()
+              .map((row) => [row.thread, row]),
           );
-          if (saveOverview(this.db, machine, overview, now)) applied.push(overview);
-        }
+          for (const incoming of message.threads) {
+            const queued = pending.get(incoming.thread.id);
+            // A queued delete wins until the owning machine confirms it deleted the thread locally.
+            if (queued?.action === "delete") continue;
+            const bounded = boundedOverviewSerialized(
+              queued === undefined ? incoming : withArchivedState(incoming, queued.action, queued.at),
+            );
+            if (saveOverview(this.db, machine, bounded.value, now, bounded.json)) {
+              const entry = `${prefix}${bounded.json}}`;
+              applied.push({ entry, bytes: utf8Bytes(entry) });
+            }
+          }
+        });
         if (applied.length === 0) return;
-        for (const threads of byteBatches(applied.map((overview) => ({ machine, overview }))))
-          this.toDevices({ _tag: "ThreadsChanged", threads, removed: [] }, self.connection);
+        for (const batch of byteBatches(applied, (each) => each.bytes)) {
+          this.toDevicesJson(
+            `{"_tag":"ThreadsChanged","threads":[${batch.map((each) => each.entry).join(",")}],"removed":[]}`,
+            self.connection,
+          );
+        }
         return;
       }
       case "SyncRemoved": {
         if (sender.kind !== "desktop" || message.threadIds.length === 0) return;
-        for (const threadId of message.threadIds) {
-          this.db.delete(tables.eventBatches).where(this.batchesOf(machine, threadId)).run();
-          this.deleteThreadState(machine, threadId);
-          this.db.delete(tables.threads).where(this.threadOf(machine, threadId)).run();
-          this.db.delete(tables.threadActions).where(this.actionOf(machine, threadId)).run();
-          forgetRead(this.db, threadId);
-        }
+        this.ctx.storage.transactionSync(() => {
+          for (const threadId of message.threadIds) {
+            this.db.delete(tables.eventBatches).where(this.batchesOf(machine, threadId)).run();
+            this.deleteThreadState(machine, threadId);
+            this.db.delete(tables.threads).where(this.threadOf(machine, threadId)).run();
+            this.db.delete(tables.threadActions).where(this.actionOf(machine, threadId)).run();
+            forgetRead(this.db, threadId);
+          }
+        });
         for (const removed of byteBatches(message.threadIds.map((threadId) => ({ machine, threadId }))))
           this.toDevices({ _tag: "ThreadsChanged", threads: [], removed }, self.connection);
         return;
@@ -540,18 +648,21 @@ export class Account extends DurableObject<Env> {
         const { keep, count } = appendBatch(stored.events, message.start, message.events);
         if (keep.length > 0) {
           this.ctx.storage.transactionSync(() => {
-            let stateEvents = stored.stateEvents;
             const state = new CloudThreadState(this.db, machine, message.threadId);
+            const rows: Array<{
+              readonly start: number;
+              readonly events: ReadonlyArray<(typeof keep)[number]>;
+            }> = [];
             // Older desktops budgeted by UTF-16 length. Repartition the accepted suffix in
             // the same transaction as its projections and cursor, keeping all append positions.
-            for (const { start, events: batch } of eventUploadRows(stored.events, keep)) {
-              const events = JSON.stringify(batch);
+            for (const { start, events: batch, json } of eventUploadSerializedRows(stored.events, keep)) {
               this.db
                 .insert(tables.eventBatches)
-                .values({ machine, thread: message.threadId, start, events })
+                .values({ machine, thread: message.threadId, start, events: json })
                 .run();
-              stateEvents = state.append(start, stateEvents, batch);
+              rows.push({ start, events: batch });
             }
+            const stateEvents = state.appendBatches(stored.events, stored.stateEvents, rows);
             this.db.update(tables.threads).set({ events: count, stateEvents }).where(thread).run();
           });
         }
@@ -560,16 +671,18 @@ export class Account extends DurableObject<Env> {
       case "MarkRead": {
         if (message.entries.length === 0) return;
         const { readState } = tables;
-        for (const { threadId, seenAt } of message.entries) {
-          this.db
-            .insert(readState)
-            .values({ thread: threadId, seenAt })
-            .onConflictDoUpdate({
-              target: readState.thread,
-              set: { seenAt: sql`max(${readState.seenAt}, excluded.seen_at)` },
-            })
-            .run();
-        }
+        this.ctx.storage.transactionSync(() => {
+          for (const { threadId, seenAt } of message.entries) {
+            this.db
+              .insert(readState)
+              .values({ thread: threadId, seenAt })
+              .onConflictDoUpdate({
+                target: readState.thread,
+                set: { seenAt: sql`max(${readState.seenAt}, excluded.seen_at)` },
+              })
+              .run();
+          }
+        });
         // Every device hears it, the sender too: its other windows and its own list keep up.
         for (const entries of byteBatches(message.entries)) this.toDevices({ _tag: "ReadChanged", entries });
         return;
@@ -578,30 +691,32 @@ export class Account extends DurableObject<Env> {
         const { drafts } = tables;
         const accepted: Array<DraftEntry> = [];
         const lost: Array<DraftEntry> = [];
-        for (const entry of message.drafts) {
-          const draft = entry.draft === undefined ? null : JSON.stringify(entry.draft);
-          if (draft !== null && utf8Bytes(draft) > MAX_DRAFT_BYTES) continue;
-          const saved = { draft, updatedAt: entry.updatedAt };
-          const written = this.db
-            .insert(drafts)
-            .values({ key: entry.key, ...saved })
-            .onConflictDoUpdate({
-              target: drafts.key,
-              set: saved,
-              setWhere: sql`excluded.updated_at > ${drafts.updatedAt}`,
-            })
-            .run().rowsWritten;
-          if (written > 0) {
-            accepted.push(entry);
-            continue;
+        this.ctx.storage.transactionSync(() => {
+          for (const entry of message.drafts) {
+            const draft = entry.draft === undefined ? null : JSON.stringify(entry.draft);
+            if (draft !== null && utf8Bytes(draft) > MAX_DRAFT_BYTES) continue;
+            const saved = { draft, updatedAt: entry.updatedAt };
+            const written = this.db
+              .insert(drafts)
+              .values({ key: entry.key, ...saved })
+              .onConflictDoUpdate({
+                target: drafts.key,
+                set: saved,
+                setWhere: sql`excluded.updated_at > ${drafts.updatedAt}`,
+              })
+              .run().rowsWritten;
+            if (written > 0) {
+              accepted.push(entry);
+              continue;
+            }
+            const newer = this.draftRows(eq(drafts.key, entry.key))[0];
+            if (newer !== undefined && newer.updatedAt > entry.updatedAt) lost.push(newer);
           }
-          const newer = this.draftRows(eq(drafts.key, entry.key))[0];
-          if (newer !== undefined && newer.updatedAt > entry.updatedAt) lost.push(newer);
-        }
-        this.db
-          .delete(drafts)
-          .where(and(isNull(drafts.draft), lt(drafts.updatedAt, now - GONE_DRAFTS_KEPT_MS)))
-          .run();
+          this.db
+            .delete(drafts)
+            .where(and(isNull(drafts.draft), lt(drafts.updatedAt, now - GONE_DRAFTS_KEPT_MS)))
+            .run();
+        });
         // The sender has its own edits already; it hears only of the ones they lost to.
         for (const drafts of byteBatches(lost)) send(socket, { _tag: "DraftsChanged", drafts });
         for (const drafts of byteBatches(accepted))
@@ -612,30 +727,32 @@ export class Account extends DurableObject<Env> {
         const { tasks } = tables;
         const accepted: Array<TaskEntry> = [];
         const lost: Array<TaskEntry> = [];
-        for (const entry of message.tasks) {
-          const task = entry.task === undefined ? null : JSON.stringify(entry.task);
-          if (task !== null && utf8Bytes(task) > MAX_TASK_BYTES) continue;
-          const saved = { task, updatedAt: entry.updatedAt };
-          const written = this.db
-            .insert(tasks)
-            .values({ id: entry.id, ...saved })
-            .onConflictDoUpdate({
-              target: tasks.id,
-              set: saved,
-              setWhere: sql`excluded.updated_at > ${tasks.updatedAt}`,
-            })
-            .run().rowsWritten;
-          if (written > 0) {
-            accepted.push(entry);
-            continue;
+        this.ctx.storage.transactionSync(() => {
+          for (const entry of message.tasks) {
+            const task = entry.task === undefined ? null : JSON.stringify(entry.task);
+            if (task !== null && utf8Bytes(task) > MAX_TASK_BYTES) continue;
+            const saved = { task, updatedAt: entry.updatedAt };
+            const written = this.db
+              .insert(tasks)
+              .values({ id: entry.id, ...saved })
+              .onConflictDoUpdate({
+                target: tasks.id,
+                set: saved,
+                setWhere: sql`excluded.updated_at > ${tasks.updatedAt}`,
+              })
+              .run().rowsWritten;
+            if (written > 0) {
+              accepted.push(entry);
+              continue;
+            }
+            const newer = this.taskRows(eq(tasks.id, entry.id))[0];
+            if (newer !== undefined && newer.updatedAt > entry.updatedAt) lost.push(newer);
           }
-          const newer = this.taskRows(eq(tasks.id, entry.id))[0];
-          if (newer !== undefined && newer.updatedAt > entry.updatedAt) lost.push(newer);
-        }
-        this.db
-          .delete(tasks)
-          .where(and(isNull(tasks.task), lt(tasks.updatedAt, now - GONE_DRAFTS_KEPT_MS)))
-          .run();
+          this.db
+            .delete(tasks)
+            .where(and(isNull(tasks.task), lt(tasks.updatedAt, now - GONE_DRAFTS_KEPT_MS)))
+            .run();
+        });
         // As with drafts: the sender hears only of the edits its own lost to.
         for (const tasks of byteBatches(lost)) send(socket, { _tag: "TasksChanged", tasks });
         for (const tasks of byteBatches(accepted))
@@ -692,9 +809,10 @@ export class Account extends DurableObject<Env> {
           action: message.action,
           at: now,
         };
-        for (const live of this.live()) {
-          if (live.attachment.deviceId === message.machine) {
-            send(live.socket, { _tag: "PendingThreadActions", actions: [pending] });
+        const pendingJson = JSON.stringify({ _tag: "PendingThreadActions", actions: [pending] });
+        if (fitsRelayFrame(pendingJson)) {
+          for (const live of this.live(undefined, message.machine)) {
+            sendCheckedJson(live.socket, pendingJson);
           }
         }
         return;
@@ -746,7 +864,7 @@ export class Account extends DurableObject<Env> {
     if (sender === undefined) return;
     switch (message._tag) {
       case "Presence": {
-        socket.serializeAttachment({
+        this.setAttachment(socket, {
           deviceId: self.deviceId,
           connection: self.connection,
           connectedAt: self.connectedAt,
@@ -756,12 +874,16 @@ export class Account extends DurableObject<Env> {
             ? {}
             : { viewing: threadKey(message.viewing.machine, message.viewing.threadId) }),
           presenceAt: Date.now(),
-        } satisfies Attachment);
+        });
         return;
       }
       case "PushSubscribe": {
         if (sender.kind !== "browser") return;
-        const before = this.pushRows().find((row) => row.device === sender.id);
+        const before = this.db
+          .select({ kinds: tables.push.kinds })
+          .from(tables.push)
+          .where(eq(tables.push.device, sender.id))
+          .get();
         const kinds = JSON.stringify(message.kinds);
         const subscription = {
           endpoint: message.subscription.endpoint,
@@ -895,8 +1017,13 @@ export class Account extends DurableObject<Env> {
 
   /** Sends every device's sockets a message, but for the connection it came from. */
   private toDevices(message: RelayMessage, except?: string) {
+    this.toDevicesJson(JSON.stringify(message), except);
+  }
+
+  private toDevicesJson(json: string, except?: string) {
+    if (!fitsRelayFrame(json)) return;
     for (const { socket, attachment } of this.live()) {
-      if (attachment.connection !== except) send(socket, message);
+      if (attachment.connection !== except) sendCheckedJson(socket, json);
     }
   }
 
@@ -908,6 +1035,7 @@ export class Account extends DurableObject<Env> {
   private write(query: { run(): unknown }) {
     query.run();
     this.cached = undefined;
+    this.cachedById = undefined;
   }
 
   private rows(): Array<DeviceRow> {
@@ -915,8 +1043,17 @@ export class Account extends DurableObject<Env> {
     return this.cached;
   }
 
+  private rowsById(): Map<string, DeviceRow> {
+    if (this.cachedById === undefined) {
+      const byId = new Map<string, DeviceRow>();
+      for (const row of this.rows()) byId.set(row.id, row);
+      this.cachedById = byId;
+    }
+    return this.cachedById;
+  }
+
   private row(id: string): DeviceRow | undefined {
-    return this.rows().find((row) => row.id === id);
+    return this.rowsById().get(id);
   }
 
   private touch(deviceId: string) {
@@ -959,20 +1096,35 @@ export class Account extends DurableObject<Env> {
     return and(eq(tables.eventBatches.machine, machine), eq(tables.eventBatches.thread, threadId));
   }
 
+  private setAttachment(socket: WebSocket, attachment: Attachment): void {
+    socket.serializeAttachment(attachment);
+    this.attachments.set(socket, attachment);
+  }
+
   private attachment(socket: WebSocket): Attachment | undefined {
-    return (socket.deserializeAttachment() as Attachment | null) ?? undefined;
+    const cached = this.attachments.get(socket);
+    if (cached !== undefined) return cached;
+    const loaded = (socket.deserializeAttachment() as Attachment | null) ?? undefined;
+    if (loaded !== undefined) this.attachments.set(socket, loaded);
+    return loaded;
   }
 
   /** Every device socket, or those tagged `tag`, with what it carries; `closing` no longer counts. */
   private live(closing?: WebSocket, tag?: string) {
-    return this.ctx.getWebSockets(tag).flatMap((socket) => {
+    const sockets = this.ctx.getWebSockets(tag);
+    const out: Array<{ socket: WebSocket; attachment: Attachment }> = [];
+    for (let i = 0; i < sockets.length; i++) {
+      const socket = sockets[i]!;
+      if (socket === closing) continue;
       const attachment = this.attachment(socket);
-      return socket === closing || attachment === undefined ? [] : [{ socket, attachment }];
-    });
+      if (attachment !== undefined) out.push({ socket, attachment });
+    }
+    return out;
   }
 
   private closed(socket: WebSocket) {
     const attachment = this.attachment(socket);
+    this.attachments.delete(socket);
     if (attachment === undefined) return;
     for (const [id, call] of this.pending) {
       if (call.connection !== attachment.connection) continue;
@@ -982,8 +1134,11 @@ export class Account extends DurableObject<Env> {
     this.touch(attachment.deviceId);
     this.broadcast(socket);
     // Channels with this connection end with it.
-    for (const other of this.live(socket)) {
-      send(other.socket, { _tag: "Gone", connection: attachment.connection as ConnectionId });
+    const goneJson = JSON.stringify({ _tag: "Gone", connection: attachment.connection as ConnectionId });
+    if (fitsRelayFrame(goneJson)) {
+      for (const other of this.live(socket)) {
+        sendCheckedJson(other.socket, goneJson);
+      }
     }
   }
 
@@ -1018,10 +1173,10 @@ export class Account extends DurableObject<Env> {
     switch (message._tag) {
       case "OfferAssistants": {
         const { assistants: _, ...rest } = self;
-        socket.serializeAttachment({
+        this.setAttachment(socket, {
           ...rest,
           ...(message.enabled ? { assistants: true } : {}),
-        } satisfies Attachment);
+        });
         return;
       }
       case "AssistantReply": {
@@ -1113,8 +1268,8 @@ export class Account extends DurableObject<Env> {
         .set({ lastUsedAt: now })
         .where(eq(tables.assistants.id, row.id))
         .run();
-    const answer = await handleMcp(body, this.desk(row.name));
-    return { answer: answer === undefined ? undefined : JSON.stringify(answer) };
+    const answer = await handleMcpJson(body, this.desk(row.name));
+    return { answer };
   }
 
   /** What an assistant's tools reach in this account. */
@@ -1122,6 +1277,14 @@ export class Account extends DurableObject<Env> {
     return {
       computers: () => this.computers(),
       threads: () => this.threadSummaries(),
+      thread: (threadId) => {
+        const row = this.db
+          .select({ machine: tables.threads.machine, overview: tables.threads.overview })
+          .from(tables.threads)
+          .where(eq(tables.threads.thread, threadId))
+          .get();
+        return row === undefined ? undefined : threadSummary(row.machine as DeviceId, row.overview);
+      },
       messages: (machine, threadId, limit = THREAD_MESSAGES) => {
         const thread = this.db
           .select({ overview: tables.threads.overview })
@@ -1129,33 +1292,92 @@ export class Account extends DurableObject<Env> {
           .where(this.threadOf(machine, threadId))
           .get();
         if (thread === undefined) return [];
+        let lead: string | undefined;
+        try {
+          const overview = JSON.parse(thread.overview) as {
+            readonly agents?: ReadonlyArray<{ readonly id?: string; readonly parentId?: string }>;
+          };
+          lead = overview.agents?.find((agent) => agent.parentId === undefined)?.id;
+        } catch {
+          return [];
+        }
         const target = Math.max(1, limit);
-        // The latest batches hold the latest messages: read back from the end until there are
-        // enough, or as much as one reading may parse.
-        let events: Array<unknown> = [];
+        // The latest batches hold the latest messages: scan back via keyset pagination until there
+        // are enough messages, or as much as one reading may parse, then fold once in O(B).
+        const chunksNewestFirst: Array<ReadonlyArray<unknown>> = [];
+        const seenUserIds = new Set<string>();
+        let found = 0;
         let read = 0;
-        let messages = threadMessages(thread.overview, events, target);
-        for (let offset = 0; messages.length < target && read < MAX_READ_BYTES; offset += 4) {
+        let beforeStart: number | undefined;
+        while (found < target && read < MAX_READ_BYTES) {
           const batches = this.db
-            .select({ events: tables.eventBatches.events })
+            .select({ start: tables.eventBatches.start, events: tables.eventBatches.events })
             .from(tables.eventBatches)
-            .where(this.batchesOf(machine, threadId))
+            .where(
+              beforeStart === undefined
+                ? this.batchesOf(machine, threadId)
+                : and(this.batchesOf(machine, threadId), lt(tables.eventBatches.start, beforeStart)),
+            )
             .orderBy(desc(tables.eventBatches.start))
             .limit(4)
-            .offset(offset)
             .all();
           if (batches.length === 0) break;
           for (const batch of batches) {
+            beforeStart = batch.start;
             read += utf8Bytes(batch.events);
+            let parsed: ReadonlyArray<unknown>;
             try {
-              events = [...(JSON.parse(batch.events) as Array<unknown>), ...events];
+              parsed = JSON.parse(batch.events) as ReadonlyArray<unknown>;
             } catch {
-              // A batch that isn't JSON holds nothing to read.
+              continue;
+            }
+            chunksNewestFirst.push(parsed);
+            for (let i = 0; i < parsed.length; i++) {
+              const ev = parsed[i] as {
+                readonly agentId?: string;
+                readonly payload?: {
+                  readonly _tag?: string;
+                  readonly text?: string;
+                  readonly message?: { readonly _tag?: string; readonly id?: string; readonly text?: string };
+                  readonly items?: ReadonlyArray<{
+                    readonly _tag?: string;
+                    readonly id?: string;
+                    readonly text?: string;
+                  }>;
+                };
+              };
+              if (ev.agentId !== lead) continue;
+              const p = ev.payload;
+              if (p?._tag === "MessageCompleted") {
+                if (typeof p.text === "string" && p.text.trim() !== "") found++;
+              } else if (p?._tag === "MessageQueued") {
+                const m = p.message;
+                if (m?._tag === "FromUser" && typeof m.text === "string") {
+                  if (m.id === undefined || !seenUserIds.has(m.id)) {
+                    if (m.id !== undefined) seenUserIds.add(m.id);
+                    found++;
+                  }
+                }
+              } else if (p?._tag === "TurnInput" && p.items !== undefined) {
+                for (let j = 0; j < p.items.length; j++) {
+                  const m = p.items[j]!;
+                  if (m._tag === "FromUser" && typeof m.text === "string") {
+                    if (m.id === undefined || !seenUserIds.has(m.id)) {
+                      if (m.id !== undefined) seenUserIds.add(m.id);
+                      found++;
+                    }
+                  }
+                }
+              }
             }
           }
-          messages = threadMessages(thread.overview, events, target);
         }
-        return messages;
+        const events: Array<unknown> = [];
+        for (let i = chunksNewestFirst.length - 1; i >= 0; i--) {
+          const chunk = chunksNewestFirst[i]!;
+          for (let j = 0; j < chunk.length; j++) events.push(chunk[j]);
+        }
+        return threadMessages(thread.overview, events, target);
       },
       call: (computer, request) => this.callDesktop(computer, assistant, request),
     };
@@ -1274,6 +1496,7 @@ export class Account extends DurableObject<Env> {
     for (const socket of this.ctx.getWebSockets()) signOut(socket, "removed");
     wipeAccountData(this.db);
     this.cached = undefined;
+    this.cachedById = undefined;
     await directory(this.env).forget(credential.accountId);
     return done;
   }

@@ -32,12 +32,17 @@ export { Link } from "./link.ts";
 const answer = (outcome: Outcome): Response =>
   outcome.ok ? new Response(null, { status: 204 }) : refuse(outcome.status, outcome.message);
 
-const route = async (request: Request, env: Env): Promise<Response> => {
-  const url = new URL(request.url);
+const route = async (request: Request, env: Env, url: URL): Promise<Response> => {
   const parts = url.pathname.split("/").filter((part) => part !== "");
   const [api, resource, id, action] = parts;
   if (api !== "api" || parts.length > 4) return refuse(404, "Not found.");
-  const refused = await limit(env, request, resource, id);
+  const credential =
+    resource === "connect"
+      ? credentialFromProtocols(request.headers.get("Sec-WebSocket-Protocol"))
+      : resource === "sync" || resource === "devices" || resource === "assistants" || resource === "account"
+        ? parseCredential(bearer(request) ?? "")
+        : undefined;
+  const refused = await limit(env, request, resource, id, credential ?? null);
   if (refused !== undefined) return refused;
   const method = request.method;
 
@@ -112,7 +117,6 @@ const route = async (request: Request, env: Env): Promise<Response> => {
   // A signed-in device's live connection.
   if (resource === "connect" && id === undefined) {
     if (request.headers.get("Upgrade") !== "websocket") return refuse(426, "Connect with a WebSocket.");
-    const credential = credentialFromProtocols(request.headers.get("Sec-WebSocket-Protocol"));
     if (credential === undefined) return refusedSocket("invalid");
     const account = await admittedAccount(env, credential);
     if (account === "busy") return tooMany(60);
@@ -121,13 +125,12 @@ const route = async (request: Request, env: Env): Promise<Response> => {
 
   // A thread of another machine, read from the cloud copy.
   if (resource === "sync" && id !== undefined && action !== undefined && method === "GET") {
-    const credential = parseCredential(bearer(request) ?? "");
     if (credential === undefined) return refuse(401, "This device isn't signed in.");
     const machine = param(id, DeviceId);
     const threadId = param(action, ThreadId);
     if (machine === undefined || threadId === undefined)
       return refuse(404, "That thread isn't in your account.");
-    const query = new URL(request.url).searchParams;
+    const query = url.searchParams;
     const before = query.get("before");
     const state = param(query.get("state"), CloudThreadStateView);
     const page = query.has("page")
@@ -159,7 +162,6 @@ const route = async (request: Request, env: Env): Promise<Response> => {
 
   // The account's connected assistants, which any of its devices lists and disconnects.
   if (resource === "assistants") {
-    const credential = parseCredential(bearer(request) ?? "");
     if (credential === undefined) return refuse(401, "This device isn't signed in.");
     const account = await admittedAccount(env, credential);
     if (account === "busy") return tooMany(60);
@@ -175,7 +177,6 @@ const route = async (request: Request, env: Env): Promise<Response> => {
 
   // Exporting or deleting every synced record in the account.
   if (resource === "account") {
-    const credential = parseCredential(bearer(request) ?? "");
     if (credential === undefined) return refuse(401, "This device isn't signed in.");
     const account = await admittedAccount(env, credential);
     if (account === "busy") return tooMany(60);
@@ -202,7 +203,6 @@ const route = async (request: Request, env: Env): Promise<Response> => {
 
   // Renaming and removing devices.
   if (resource === "devices" && id !== undefined) {
-    const credential = parseCredential(bearer(request) ?? "");
     if (credential === undefined) return refuse(401, "This device isn't signed in.");
     const targetId = param(id, DeviceId);
     if (targetId === undefined) return refuse(404, "That device isn't part of your account.");
@@ -225,9 +225,9 @@ const route = async (request: Request, env: Env): Promise<Response> => {
 export default {
   async fetch(request, env) {
     try {
-      const { pathname } = new URL(request.url);
-      if (["/link", "/link/", "/link.html"].includes(pathname)) return linkPage(request, env, linkHtml);
-      return (await assistantRoute(request, env)) ?? (await route(request, env));
+      const url = new URL(request.url);
+      if (["/link", "/link/", "/link.html"].includes(url.pathname)) return linkPage(request, env, linkHtml);
+      return (await assistantRoute(request, env)) ?? (await route(request, env, url));
     } catch (error) {
       console.error(error);
       return refuse(500, "Cerium's relay hit a problem. Try again in a moment.");

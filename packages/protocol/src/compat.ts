@@ -1,9 +1,18 @@
-import { Effect, Option, Schema, SchemaTransformation } from "effect";
+import { Effect, Exit, Schema, SchemaTransformation } from "effect";
 
 // Reading what another version of Cerium wrote. Machines, browsers and the relay run different
 // versions, and newer ones add values, events and fields. What an older version can't read mustn't
 // hide a thread or end a feed: an enum that grows reads its unknown values as a fallback, and a list
 // or feed skips the items it can't read.
+
+/**
+ * Opaque JSON value with `unknown` TypeScript type that avoids `Schema.Unknown`'s `isJson`
+ * WeakMap tree walk on decode/encode. Safe for payloads already coming from or going to JSON.
+ */
+export const OpaqueJson: Schema.Codec<unknown, unknown> = Schema.declare(
+  (_value: unknown): _value is unknown => true,
+  { toCodecJson: () => undefined },
+);
 
 /** A schema that reads a value this version doesn't know as `fallback`. */
 export const withFallback = <S extends Schema.Top>(schema: S, fallback: S["Type"]) =>
@@ -11,15 +20,31 @@ export const withFallback = <S extends Schema.Top>(schema: S, fallback: S["Type"
 
 /** A list that skips the items it can't read, rather than failing as a whole. */
 export const LenientArray = <S extends Schema.Codec<unknown, unknown>>(item: S) => {
-  const decodeItem = Schema.decodeUnknownOption(item);
+  const decodeItem = Schema.decodeUnknownExit(item);
   const encodeItem = Schema.encodeSync(item);
-  return Schema.Array(Schema.Unknown).pipe(
+  // `Schema.Any` on the encoded side avoids a `toCodecJson` `isJson` tree walk over every element,
+  // and `Schema.declare` on the decoded side avoids re-validating items that `decodeItem`/`encodeItem`
+  // already validated once.
+  const target = Schema.declare((input: unknown): input is ReadonlyArray<S["Type"]> => Array.isArray(input), {
+    toCodecJson: () => undefined,
+  });
+  return Schema.Array(Schema.Any).pipe(
     Schema.decodeTo(
-      Schema.Array(Schema.toType(item)),
+      target,
       SchemaTransformation.transform({
-        decode: (items): ReadonlyArray<S["Type"]> =>
-          items.flatMap((each) => Option.toArray(decodeItem(each))),
-        encode: (items): ReadonlyArray<unknown> => items.map((each) => encodeItem(each)),
+        decode: (items): ReadonlyArray<S["Type"]> => {
+          const out: Array<S["Type"]> = [];
+          for (let i = 0; i < items.length; i++) {
+            const exit = decodeItem(items[i]);
+            if (Exit.isSuccess(exit)) out.push(exit.value);
+          }
+          return out;
+        },
+        encode: (items): ReadonlyArray<unknown> => {
+          const out: Array<unknown> = new Array(items.length);
+          for (let i = 0; i < items.length; i++) out[i] = encodeItem(items[i]);
+          return out;
+        },
       }),
     ),
   );
@@ -30,14 +55,21 @@ export const LenientArray = <S extends Schema.Codec<unknown, unknown>>(item: S) 
  * Readers skip the `undefined`s.
  */
 export const Skippable = <S extends Schema.Codec<unknown, unknown>>(item: S) => {
-  const decodeItem = Schema.decodeUnknownOption(item);
+  const decodeItem = Schema.decodeUnknownExit(item);
   const encodeItem = Schema.encodeSync(item);
-  return Schema.Unknown.pipe(
+  const target = Schema.declare((_input: unknown): _input is S["Type"] | undefined => true, {
+    toCodecJson: () => undefined,
+  });
+  return Schema.Any.pipe(
     Schema.decodeTo(
-      Schema.UndefinedOr(Schema.toType(item)),
+      target,
       SchemaTransformation.transform({
-        decode: (value) => Option.getOrUndefined(decodeItem(value)),
-        encode: (value) => (value === undefined ? undefined : encodeItem(value)),
+        decode: (value): S["Type"] | undefined => {
+          if (value === undefined) return undefined;
+          const exit = decodeItem(value);
+          return Exit.isSuccess(exit) ? exit.value : undefined;
+        },
+        encode: (value): unknown => (value === undefined ? undefined : encodeItem(value)),
       }),
     ),
   );

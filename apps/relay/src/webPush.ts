@@ -127,24 +127,61 @@ export const encryptPayload = async (
 
 /** How long a push service may trust the relay's signature: push services take up to a day. */
 const SIGNATURE_LIFETIME_S = 12 * 60 * 60;
+const JWT_CACHE_TTL_MS = (SIGNATURE_LIFETIME_S / 2) * 1000;
+const JWT_HEADER_B64 = toBase64Url(utf8(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+const vapidKeyCache = new Map<string, Promise<CryptoKey>>();
+const vapidJwtCache = new Map<string, { readonly header: string; readonly expiresAt: number }>();
+
+const getVapidSigningKey = (vapid: VapidKeys): Promise<CryptoKey> => {
+  const keyId = `${vapid.publicKey}:${vapid.privateKey}`;
+  let pending = vapidKeyCache.get(keyId);
+  if (pending === undefined) {
+    pending = crypto.subtle
+      .importKey(
+        "jwk",
+        p256Jwk(fromBase64Url(vapid.publicKey), vapid.privateKey),
+        { name: "ECDSA", namedCurve: "P-256" },
+        false,
+        ["sign"],
+      )
+      .catch((error) => {
+        vapidKeyCache.delete(keyId);
+        throw error;
+      });
+    if (vapidKeyCache.size > 16) vapidKeyCache.clear();
+    vapidKeyCache.set(keyId, pending);
+  }
+  return pending;
+};
 
 /** The `Authorization` header for a push service (RFC 8292): a JWT for its origin, signed with the VAPID key. */
-export const vapidAuthorization = async (endpoint: string, vapid: VapidKeys, now = Date.now()) => {
-  const part = (value: object) => toBase64Url(utf8(JSON.stringify(value)));
-  const unsigned = `${part({ typ: "JWT", alg: "ES256" })}.${part({
-    aud: new URL(endpoint).origin,
-    exp: Math.floor(now / 1000) + SIGNATURE_LIFETIME_S,
-    sub: vapid.subject,
-  })}`;
-  const key = await crypto.subtle.importKey(
-    "jwk",
-    p256Jwk(fromBase64Url(vapid.publicKey), vapid.privateKey),
-    { name: "ECDSA", namedCurve: "P-256" },
-    false,
-    ["sign"],
+export const vapidAuthorization = async (endpoint: string, vapid: VapidKeys, now?: number) => {
+  const origin = new URL(endpoint).origin;
+  const useCache = now === undefined;
+  const ts = now ?? Date.now();
+  const cacheKey = `${origin}\0${vapid.subject}\0${vapid.publicKey}`;
+  if (useCache) {
+    const cached = vapidJwtCache.get(cacheKey);
+    if (cached !== undefined && cached.expiresAt > ts) return cached.header;
+  }
+  const payload = toBase64Url(
+    utf8(
+      JSON.stringify({
+        aud: origin,
+        exp: Math.floor(ts / 1000) + SIGNATURE_LIFETIME_S,
+        sub: vapid.subject,
+      }),
+    ),
   );
+  const unsigned = `${JWT_HEADER_B64}.${payload}`;
+  const key = await getVapidSigningKey(vapid);
   const signature = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, utf8(unsigned));
-  return `vapid t=${unsigned}.${toBase64Url(new Uint8Array(signature))}, k=${vapid.publicKey}`;
+  const header = `vapid t=${unsigned}.${toBase64Url(new Uint8Array(signature))}, k=${vapid.publicKey}`;
+  if (useCache) {
+    if (vapidJwtCache.size > 32) vapidJwtCache.clear();
+    vapidJwtCache.set(cacheKey, { header, expiresAt: ts + JWT_CACHE_TTL_MS });
+  }
+  return header;
 };
 
 export interface PushOptions {
