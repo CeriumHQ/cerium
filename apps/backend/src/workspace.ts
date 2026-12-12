@@ -204,8 +204,9 @@ export class Workspace extends Context.Service<
         const crypto = yield* Crypto.Crypto;
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
 
-        // Pasted files that were never sent are cleared once per launch, without holding startup up.
+        // Pasted files that were never sent are cleared once per launch, delayed so startup queries go first.
         yield* sweepAttachments(options.attachmentsDirectory).pipe(
+          Effect.delay("45 seconds"),
           Effect.ignore({ log: "Warn", message: "Couldn't clear unsent attachments" }),
           Effect.forkScoped,
         );

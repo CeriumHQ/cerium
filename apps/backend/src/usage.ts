@@ -202,7 +202,15 @@ export const makeSubscriptionUsage = Effect.fn("SubscriptionUsage.make")(functio
   const providerOf = new Map<AgentId, ProviderId>();
   yield* events.pipe(
     Stream.runForEach(({ agentId, payload }) => {
-      if (payload._tag === "SessionStarted") providerOf.set(agentId, payload.provider);
+      if (payload._tag === "SessionStarted") {
+        providerOf.set(agentId, payload.provider);
+        if (providerOf.size > 1024) {
+          const oldest = providerOf.keys().next().value;
+          if (oldest !== undefined) providerOf.delete(oldest);
+        }
+      } else if (payload._tag === "AgentStateChanged" && payload.state === "stopped") {
+        providerOf.delete(agentId);
+      }
       if (payload._tag !== "TurnCompleted") return Effect.void;
       const provider = providerOf.get(agentId);
       const asked = [...turnsEnded].filter(([each]) => provider === undefined || each === provider);

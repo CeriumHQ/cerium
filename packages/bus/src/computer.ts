@@ -115,7 +115,9 @@ const answered = (answer: Answer, hint?: string) =>
         : [
             {
               type: "image" as const,
-              data: new Uint8Array(Buffer.from(answer.image, "base64")),
+              data: ((raw) => new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength))(
+                Buffer.from(answer.image, "base64"),
+              ),
               mimeType: "image/png",
             },
           ]),

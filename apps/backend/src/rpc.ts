@@ -22,10 +22,13 @@ import {
   toolOutputImages,
   withoutImages,
   type AgentEvent,
+  type AgentId,
   type HarnessStatus,
   type LiveEventDelivery,
   type ProviderId,
   type SkillInfo,
+  type ThreadId,
+  type ThreadOverview,
   type ToolImageRef,
 } from "@cerium/protocol";
 import {
@@ -115,7 +118,6 @@ const ANY_VERSION = { minimum: "0.0.0", testedMaximum: "99999.0.0" };
 const THREAD_SEARCH_LIMIT = 30;
 
 /** How an artifact's fence starts in a message; a longer backtick fence holds the first. */
-const ARTIFACT_FENCES = ["```artifact", "~~~artifact"];
 
 /** How many messages, and artifacts, the artifacts panel lists for a project. */
 const ARTIFACT_MESSAGES = 200;
@@ -277,7 +279,7 @@ export const Handlers = MachineRpcs.toLayer(
           : orchestrator.watchActivity
         ).pipe(Stream.map(leanDelivery)),
       WatchThreadEvents: ({ threadId }) =>
-        orchestrator.watchThreadEvents(threadId).pipe(Stream.map(leanDelivery)),
+        orchestrator.watchThreadEvents(threadId).pipe(Stream.mapArray(coalesceLeanDeliveries)),
       ListPastSessions: () => imports.list.pipe(Effect.mapError(refuse)),
       // The folders of the work threads that come in to the inbox join the projects the composer offers.
       ImportSessions: ({ sessions, access, archiveBefore }) =>
@@ -523,16 +525,17 @@ export const Handlers = MachineRpcs.toLayer(
         ),
       ListArtifacts: ({ folder }) =>
         Effect.gen(function* () {
-          const leads = (yield* orchestrator.threadOverviews).flatMap(({ thread, agents }) =>
-            thread.archivedAt === undefined && (thread.worktree?.project ?? thread.cwd) === folder
-              ? agents.flatMap((agent) => (agent.role === LEAD_ROLE ? [agent.id] : []))
-              : [],
-          );
-          const messages = (yield* Effect.forEach(ARTIFACT_FENCES, (fence) =>
-            store.listMessagesContaining(leads, fence, ARTIFACT_MESSAGES),
-          ))
-            .flat()
-            .toSorted((a, b) => b.at - a.at || b.sequence - a.sequence);
+          const threadIds: Array<ThreadId> = [];
+          const leads: Array<AgentId> = [];
+          for (const { thread, agents } of yield* orchestrator.threadOverviews) {
+            if (thread.archivedAt !== undefined || (thread.worktree?.project ?? thread.cwd) !== folder)
+              continue;
+            threadIds.push(thread.id);
+            for (const agent of agents) {
+              if (agent.role === LEAD_ROLE) leads.push(agent.id);
+            }
+          }
+          const messages = yield* store.listArtifactMessages(threadIds, leads, ARTIFACT_MESSAGES);
           return listedArtifacts(messages);
         }).pipe(Effect.mapError(refuse)),
       ReadImage: ({ path }) => workspace.readImage(path).pipe(Effect.mapError(refuse)),
@@ -720,19 +723,71 @@ const leanDelivery = (delivery: LiveEventDelivery): LiveEventDelivery =>
     ? { _tag: "Event", event: withoutImages(delivery.event) }
     : delivery;
 
-/** Whether this machine's agents are working, re-checked after every event but streamed text. */
+/** Strips large images and coalesces adjacent contiguous streaming deltas queued in one chunk. */
+const coalesceLeanDeliveries = (
+  chunk: readonly [LiveEventDelivery, ...Array<LiveEventDelivery>],
+): readonly [LiveEventDelivery, ...Array<LiveEventDelivery>] => {
+  const first = leanDelivery(chunk[0]);
+  if (chunk.length === 1) return [first];
+  const out: [LiveEventDelivery, ...Array<LiveEventDelivery>] = [first];
+  for (let i = 1; i < chunk.length; i++) {
+    const next = leanDelivery(chunk[i]!);
+    const prev = out[out.length - 1]!;
+    if (
+      prev._tag === "Event" &&
+      prev.event !== undefined &&
+      next._tag === "Event" &&
+      next.event !== undefined
+    ) {
+      const pp = prev.event.payload;
+      const np = next.event.payload;
+      if (
+        prev.event.agentId === next.event.agentId &&
+        prev.event.threadId === next.event.threadId &&
+        (pp._tag === "MessageDelta" || pp._tag === "ReasoningDelta") &&
+        np._tag === pp._tag &&
+        pp.messageId === np.messageId &&
+        pp.offset !== undefined &&
+        np.offset !== undefined &&
+        pp.offset + pp.text.length === np.offset
+      ) {
+        out[out.length - 1] = {
+          _tag: "Event",
+          event: {
+            ...next.event,
+            payload: { ...pp, text: pp.text + np.text },
+          },
+        };
+        continue;
+      }
+    }
+    out.push(next);
+  }
+  return out;
+};
+
+/** Whether this machine's agents are working, tracked incrementally from overview updates. */
 const working = Effect.gen(function* () {
   const orchestrator = yield* Orchestrator;
-  const busy = orchestrator.threadOverviews.pipe(
-    Effect.map((overviews) =>
-      overviews.some(({ agents }) =>
-        agents.some((agent) => agent.state === "running" || agent.state === "queued"),
-      ),
-    ),
-    Effect.orElseSucceed(() => false),
-  );
-  return orchestrator.watchActivity.pipe(
-    Stream.mapEffect(() => busy),
+  const busyThreads = new Set<ThreadId>();
+  const isBusyOverview = (overview: ThreadOverview) =>
+    overview.agents.some((agent) => agent.state === "running" || agent.state === "queued");
+  return orchestrator.watchThreadOverviews.pipe(
+    Stream.map((update) => {
+      if (update._tag === "Reset") {
+        busyThreads.clear();
+        for (const overview of update.threads) {
+          if (isBusyOverview(overview)) busyThreads.add(overview.thread.id);
+        }
+      } else {
+        for (const id of update.removed) busyThreads.delete(id);
+        for (const overview of update.threads) {
+          if (isBusyOverview(overview)) busyThreads.add(overview.thread.id);
+          else busyThreads.delete(overview.thread.id);
+        }
+      }
+      return busyThreads.size > 0;
+    }),
     Stream.changes,
   );
 });

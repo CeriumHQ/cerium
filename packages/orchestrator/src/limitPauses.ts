@@ -50,7 +50,7 @@ export const makeLimitPauses = (ctx: OrchestratorContext, sessions: AgentSession
    */
   const pauseOf = (agentId: AgentId) =>
     Effect.gen(function* () {
-      const paused = yield* store.listEvents(agentId, { tags: ["LimitPaused"] });
+      const paused = yield* store.listEvents(agentId, { tags: ["LimitPaused"], latest: 1 });
       const last = paused.at(-1);
       if (last === undefined) return undefined;
       const since = yield* store.listEvents(agentId, { afterSequence: last.sequence, tags: LIMIT_TAGS });

@@ -43,6 +43,7 @@ export const makeThreadLifecycle = (
     threadDirectories,
     threadModes,
     projectThreads,
+    threadTeams,
     threadWorktrees,
     pendingSpawns,
     pendingPermissions,
@@ -344,6 +345,9 @@ export const makeThreadLifecycle = (
     threadDirectories.delete(threadId);
     threadModes.delete(threadId);
     projectThreads.delete(threadId);
+    threadTeams.delete(threadId);
+    threadWorktrees.delete(threadId);
+    untitled.delete(threadId);
     yield* store.deleteThread(threadId).pipe(Effect.mapError(unavailable));
   });
 

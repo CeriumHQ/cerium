@@ -196,6 +196,14 @@ export class Checkpoints extends Context.Service<
       path: string,
       context: number,
     ): Effect.Effect<string, CheckpointError>;
+    /** Multiple files' changes between two snapshots in one git invocation per chunk. */
+    diffFiles?(
+      folder: string,
+      from: string,
+      to: string,
+      paths: ReadonlyArray<string>,
+      context: number,
+    ): Effect.Effect<string, CheckpointError>;
     /** Puts `paths` back as `snapshot` holds them, removing those it doesn't hold. Returns blocked paths. */
     restore(
       folder: string,

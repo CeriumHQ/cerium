@@ -144,8 +144,13 @@ const startNotifier = (
     const happened = new Map<ThreadId, Happened>();
     const turnEnds = new Map<AgentId, TurnEnd>();
     const turnEnd = (agentId: AgentId) => turnEnds.get(agentId) ?? {};
-    const endTurn = (agentId: AgentId, change: TurnEnd) =>
+    const endTurn = (agentId: AgentId, change: TurnEnd) => {
       turnEnds.set(agentId, { ...turnEnd(agentId), ...change });
+      if (turnEnds.size > 512) {
+        const oldest = turnEnds.keys().next().value;
+        if (oldest !== undefined) turnEnds.delete(oldest);
+      }
+    };
 
     /** Tells about a thread whose changes settled, if there's anything to tell. */
     const tell = (threadId: ThreadId) =>

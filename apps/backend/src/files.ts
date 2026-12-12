@@ -769,8 +769,9 @@ export class Files extends Context.Service<
                   if (paths.length > MAX_BATCH)
                     return { paths: [], status: true, overflow: true, refs: true } satisfies FilesChanged;
                   // What git ignores never changes what it says; the explorer still lists it.
+                  // Skip `git check-ignore` entirely when `touchedGit` already guarantees `status: true`.
                   const ignored =
-                    repository === undefined || paths.length === 0
+                    repository === undefined || touchedGit || paths.length === 0
                       ? new Set<string>()
                       : yield* ignoredAmong(base, paths);
                   const status =

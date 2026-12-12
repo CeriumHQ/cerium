@@ -53,6 +53,7 @@ import {
 } from "./services.ts";
 import { UserSettings } from "./settings.ts";
 import { SideQuestions } from "./sideQuestion.ts";
+import { clipContext } from "./effort.ts";
 import { StreamedText } from "./streamed.ts";
 import { ThreadTitles } from "./titles.ts";
 import { commandOf, FolderActivity, type TurnWork } from "./turnFiles.ts";
@@ -335,6 +336,23 @@ export const makeOrchestratorContext = Effect.gen(function* () {
     Effect.suspend(() => {
       const original = raw !== undefined && raw === rt.storedRaw ? undefined : raw;
       if (original !== undefined && !isEphemeral(payload)) rt.storedRaw = original;
+      if (rt.effortContext !== undefined) {
+        if (payload._tag === "ConversationRewound") {
+          rt.effortContext = { task: "", latestRequest: "", pending: [] };
+        } else if (payload._tag === "TurnInput") {
+          for (const item of payload.items) {
+            if (item._tag === "FromUser") {
+              if (!rt.effortContext.task) rt.effortContext.task = item.text;
+              if (item.text.length >= 80) rt.effortContext.latestRequest = item.text;
+            }
+          }
+        } else if (payload._tag === "TodosUpdated") {
+          rt.effortContext.pending = payload.items
+            .filter((item) => item.status === "pending" || item.status === "inProgress")
+            .slice(0, 12)
+            .map((item) => clipContext(item.text, 200));
+        }
+      }
       return record(rt.info, rt.sequence++, payload, original);
     });
 
@@ -590,8 +608,15 @@ export const makeOrchestratorContext = Effect.gen(function* () {
     Effect.gen(function* () {
       const sentAt = yield* now;
       const windowStart = sentAt - Duration.toMillis(budget.window);
+      // Periodically prune expired keys so long-running daemons don't retain stale pairs.
+      if (sentMessages.size > 256) {
+        for (const [k, times] of sentMessages) {
+          if (times.length === 0 || times[times.length - 1]! <= windowStart) sentMessages.delete(k);
+        }
+      }
       const recent = (sentMessages.get(key) ?? []).filter((time) => time > windowStart);
       if (recent.length >= budget.limit) {
+        if (recent.length === 0) sentMessages.delete(key);
         return yield* new OrchestratorError({
           reason: "budgetExceeded",
           message: refusal(recent.length),

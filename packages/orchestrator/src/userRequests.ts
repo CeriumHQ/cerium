@@ -313,20 +313,14 @@ export const makeUserRequests = (ctx: OrchestratorContext) => {
   // No session survived the last exit, so no question asked before it can be answered. They are closed
   // in the threads now, not left for a device that reads the thread later to show as open.
   const expireLeftoverQuestions = Effect.gen(function* () {
-    const asked = yield* store.listEventsByTag("QuestionAsked");
-    if (asked.length === 0) return;
-    const closed = new Set(
-      (yield* store.listEventsByTag("QuestionResolved")).flatMap(({ agentId, payload }) =>
-        payload._tag === "QuestionResolved" ? [`${agentId}|${payload.requestId}`] : [],
-      ),
-    );
-    for (const { agentId, payload } of asked) {
-      if (payload._tag !== "QuestionAsked" || closed.has(`${agentId}|${payload.requestId}`)) continue;
+    const open = yield* store.listOpenQuestions;
+    if (open.length === 0) return;
+    for (const { agentId, requestId } of open) {
       const agent = Option.getOrUndefined(yield* store.getAgent(agentId));
       if (agent === undefined) continue;
       yield* emitStored(agent, {
         _tag: "QuestionResolved",
-        requestId: payload.requestId,
+        requestId,
         outcome: "expired",
       });
     }
