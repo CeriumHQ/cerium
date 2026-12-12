@@ -215,7 +215,7 @@ bun run verify   # format, lint, typecheck, and tests
 
 - **Local-first, no usage analytics:** Threads stay in local SQLite and each harness talks directly to its own provider. No usage analytics or ad tracking.
 - **Optional remote sync:** Only used if you sign in to steer machines from your phone; TLS protects each connection to the relay, which stores synced thread history, drafts, and tasks (not end-to-end encrypted) and forwards live requests ([Privacy Policy](https://cerium.nonlooped.xyz/privacy/) · [Terms of Service](https://cerium.nonlooped.xyz/terms/)).
-- **Scrubbed crash reports:** Anonymous crash reports are on by default in packaged desktop builds, scrubbed before sending ([`apps/desktop/src/scrub.ts`](apps/desktop/src/scrub.ts)), and can be turned off in **Settings → General**.
+- **Optional scrubbed crash reports:** Anonymous crash reports are off by default in packaged desktop builds, scrubbed before sending ([`apps/desktop/src/scrub.ts`](apps/desktop/src/scrub.ts)), and only sent if you turn them on in **Settings → General**.
 - **Apache 2.0:** Free and open source under the [Apache License 2.0](LICENSE) with bundled third-party attributions in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Contributions welcome ([CONTRIBUTING.md](CONTRIBUTING.md)); report vulnerabilities privately via [GitHub Security Advisories](https://github.com/CeriumHQ/cerium/security/advisories/new) ([SECURITY.md](SECURITY.md)).
 
 <sub>Cerium is an independent project, not affiliated with or endorsed by Anthropic, OpenAI, Anysphere, Anomaly, Meta, Google, GitHub, xAI, or Cognition.</sub>
