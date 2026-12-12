@@ -37,11 +37,32 @@ runs:
       with:
         mode: web
 
-    # The web UI, the website and the relay's assets (apps/relay/scripts/assets.ts).
+    # Build the web UI and website concurrently, then assemble the relay's assets (apps/relay/scripts/assets.ts).
     - name: Build the web app
       if: inputs.mode == 'full'
       shell: bash
-      run: bun run --cwd apps/relay build
+      run: |
+        bun run --cwd apps/ui build:web > "$RUNNER_TEMP/build-web.log" 2>&1 &
+        ui_pid=$!
+        bun run --cwd apps/site build > "$RUNNER_TEMP/build-site.log" 2>&1 &
+        site_pid=$!
+        failed=0
+        if wait "$ui_pid"; then
+          echo "::group::Web UI build" && cat "$RUNNER_TEMP/build-web.log" && echo "::endgroup::"
+        else
+          failed=1
+          cat "$RUNNER_TEMP/build-web.log"
+          echo "::error::Building the web UI failed."
+        fi
+        if wait "$site_pid"; then
+          echo "::group::Site build" && cat "$RUNNER_TEMP/build-site.log" && echo "::endgroup::"
+        else
+          failed=1
+          cat "$RUNNER_TEMP/build-site.log"
+          echo "::error::Building the website failed."
+        fi
+        [ "$failed" = 0 ]
+        node apps/relay/scripts/assets.ts
       env:
         CERIUM_VERSION: ${{ inputs.version }}
         CERIUM_REACT_COMPILER_CACHE: ${{ steps.react-compiler-cache.outputs.file }}
@@ -70,19 +91,27 @@ runs:
 
     # Bundles the Worker and lists its assets as a deploy would, without deploying, so a Worker that
     # doesn't build or an asset larger than Cloudflare serves fails here instead of at publishing.
-    - name: Check the relay deploys
+    # In full mode, pack the web UI archive concurrently (written through stdin because Git Bash's
+    # tar takes a drive letter in an archive's path for a remote host).
+    - name: Check the relay deploys and pack the web UI
       shell: bash
-      run: bun run --cwd apps/relay check:bundle
-
-    # Written through stdin: Git Bash's tar takes a drive letter in an archive's path for a remote host.
-    - name: Pack the web UI
-      if: inputs.mode == 'full'
-      shell: bash
-      run: |
-        mkdir -p apps/relay/dist
-        tar -czf - -C apps/ui/dist-web . > "apps/relay/dist/cerium-web-$VERSION.tar.gz"
       env:
+        MODE: ${{ inputs.mode }}
         VERSION: ${{ inputs.version }}
+        WRANGLER_SEND_METRICS: "false"
+      run: |
+        if [ "$MODE" = full ]; then
+          mkdir -p apps/relay/dist
+          (tar -czf - -C apps/ui/dist-web . > "apps/relay/dist/cerium-web-$VERSION.tar.gz") &
+          tar_pid=$!
+          bundle_status=0
+          bun run --cwd apps/relay check:bundle || bundle_status=$?
+          tar_status=0
+          wait "$tar_pid" || tar_status=$?
+          [ "$bundle_status" = 0 ] && [ "$tar_status" = 0 ]
+        else
+          bun run --cwd apps/relay check:bundle
+        fi
 
     - name: Upload the web app
       if: inputs.mode == 'full' && env.CERIUM_STABLE_CANDIDATE != 'true'

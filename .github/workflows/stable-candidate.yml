@@ -35,8 +35,45 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /scripts/*.ts
+            /apps/cli/src/release.ts
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - id: node-toolcache
+        name: Find preinstalled Node 24
+        run: &find-node-24 |
+          arch=$(printf '%s' "$RUNNER_ARCH" | tr '[:upper:]' '[:lower:]')
+          best_dir=
+          best_minor=-1
+          best_patch=-1
+          for candidate in "$RUNNER_TOOL_CACHE"/node/24.*; do
+            [ -d "$candidate" ] || continue
+            ver=${candidate##*/}
+            IFS=. read -r major minor patch <<<"$ver"
+            case "$major:$minor:$patch" in
+              24:[0-9]*:[0-9]*) ;;
+              *) continue ;;
+            esac
+            if [ "$minor" -lt 11 ]; then continue; fi
+            bin_dir="$candidate/$arch/bin"
+            [ -x "$bin_dir/node" ] || continue
+            if [ "$minor" -gt "$best_minor" ] || { [ "$minor" -eq "$best_minor" ] && [ "$patch" -gt "$best_patch" ]; }; then
+              best_minor=$minor
+              best_patch=$patch
+              best_dir=$bin_dir
+            fi
+          done
+          if [ -n "$best_dir" ]; then
+            printf '%s\n' "$best_dir" >> "$GITHUB_PATH"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.node-toolcache.outputs.found != 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
       - name: Prune expired candidate drafts
@@ -93,8 +130,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.commit }}
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /scripts/*.ts
+            /apps/cli/src/release.ts
+            /apps/site/public/install.sh
+            /apps/site/public/install.ps1
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - id: node-toolcache
+        name: Find preinstalled Node 24
+        run: *find-node-24
+      - if: steps.node-toolcache.outputs.found != 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
       - uses: ./.github/actions/collect-cli

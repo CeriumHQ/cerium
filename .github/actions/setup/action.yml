@@ -12,6 +12,12 @@ inputs:
       whole workspace.
     required: false
     default: ""
+  prepare:
+    description: >-
+      Run lifecycle scripts including the root `prepare` script (which patches Effect diagnostics
+      into TypeScript and Oxlint). Only needed for lint and typecheck jobs.
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
@@ -26,7 +32,22 @@ runs:
         try {
           Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction SilentlyContinue
           Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP -ErrorAction SilentlyContinue
-          "Defender real-time scanning: $((Get-MpComputerStatus).RealTimeProtectionEnabled)"
+        } catch {
+          "Defender left as it was: $_"
+        }
+
+    # Windows on Arm runners keep real-time scanning on, so only path exclusions apply there.
+    # Adding them synchronously takes ~40 seconds, so a detached hidden process applies them while
+    # tool setup and dependency installation proceed.
+    - name: Configure Defender in the background
+      if: runner.os == 'Windows' && runner.arch == 'ARM64'
+      shell: pwsh
+      run: |
+        try {
+          $command = "Add-MpPreference -ExclusionPath '$env:GITHUB_WORKSPACE', '$env:RUNNER_TEMP' -ErrorAction SilentlyContinue"
+          $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
+          Start-Process -FilePath pwsh -WindowStyle Hidden `
+            -ArgumentList '-NoProfile', '-NonInteractive', '-EncodedCommand', $encoded
         } catch {
           "Defender left as it was: $_"
         }
@@ -38,22 +59,39 @@ runs:
       with:
         no-cache: ${{ runner.os == 'Windows' }}
 
+    # Fast-path Node 24 when it is already default on PATH (avoids setup-node's ~3-5s startup and
+    # `npm --version` check), falling back to actions/setup-node otherwise.
+    - id: node-check
+      name: Check preinstalled Node 24
+      shell: bash
+      run: |
+        if command -v node >/dev/null 2>&1 && node -e 'const [M, m] = process.versions.node.split(".").map(Number); process.exit(M === 24 && m >= 11 ? 0 : 1)'; then
+          echo "found=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "found=false" >> "$GITHUB_OUTPUT"
+        fi
+
     # Code runs on Node 24, the Node that Electron bundles in production.
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    - if: steps.node-check.outputs.found != 'true'
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version: 24
 
-    # Installing also runs the root `prepare` script, which patches the Effect diagnostics into
-    # TypeScript and Oxlint.
-    - name: Install dependencies and run prepare
+    # Lifecycle scripts (including root `prepare`) are skipped unless requested by lint/typecheck;
+    # Bun still applies patchedDependencies under --ignore-scripts.
+    - name: Install dependencies
       shell: bash
       run: |
         read -ra patterns <<<"$FILTER"
-        filters=()
-        for pattern in "${patterns[@]}"; do filters+=(--filter "$pattern"); done
-        bun install --frozen-lockfile "${filters[@]}"
+        args=(install --frozen-lockfile)
+        if [ "$RUN_PREPARE" != true ]; then
+          args+=(--ignore-scripts)
+        fi
+        for pattern in "${patterns[@]}"; do args+=(--filter "$pattern"); done
+        bun "${args[@]}"
       env:
         FILTER: ${{ inputs.filter }}
+        RUN_PREPARE: ${{ inputs.prepare }}
         # Keep installs on the same drive as the checkout for hard links.
         BUN_INSTALL_CACHE_DIR: ${{ runner.temp }}/bun-cache
         # CI only starts packaged builds, whose Electron electron-builder fetches itself, so the

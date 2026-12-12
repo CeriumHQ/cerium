@@ -39,6 +39,12 @@ jobs:
         with:
           # The release plan reads the release tags and the commits since them.
           fetch-depth: 0
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/apps/site/src/media/
+            !/.github/media/
           persist-credentials: false
       - id: replan
         name: Plan the nightly again
@@ -116,14 +122,21 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release list --exclude-drafts --limit 200 --json tagName,isPrerelease,publishedAt \
-            --jq '[.[] | select(.isPrerelease and (.tagName | test("-nightly[.]")))] | sort_by(.publishedAt) | reverse | .[].tagName' |
-            tail -n +"$((NIGHTLIES_KEPT + 1))" |
-            while read -r tag; do
-              gh release delete "$tag" --cleanup-tag --yes || echo "::warning::Couldn't delete the nightly $tag"
-            done
-          gh release list --limit 200 --json tagName,isDraft,createdAt \
-            --jq '.[] | select(.isDraft and (.tagName | test("-nightly[.]")) and (.createdAt | fromdateiso8601) < now - 6 * 3600) | .tagName' |
-            while read -r tag; do
-              gh release delete "$tag" --yes || echo "::warning::Couldn't delete the draft nightly $tag"
-            done
+          releases=$(gh release list --limit 200 --json tagName,isPrerelease,isDraft,publishedAt,createdAt)
+          pids=()
+          while read -r tag; do
+            [ -n "$tag" ] || continue
+            (gh release delete "$tag" --cleanup-tag --yes || echo "::warning::Couldn't delete the nightly $tag") &
+            pids+=("$!")
+          done < <(
+            jq -r '[.[] | select((.isDraft | not) and .isPrerelease and (.tagName | test("-nightly[.]")))] | sort_by(.publishedAt) | reverse | .[].tagName' <<<"$releases" |
+              tail -n +"$((NIGHTLIES_KEPT + 1))"
+          )
+          while read -r tag; do
+            [ -n "$tag" ] || continue
+            (gh release delete "$tag" --yes || echo "::warning::Couldn't delete the draft nightly $tag") &
+            pids+=("$!")
+          done < <(
+            jq -r '.[] | select(.isDraft and (.tagName | test("-nightly[.]")) and (.createdAt | fromdateiso8601) < now - 6 * 3600) | .tagName' <<<"$releases"
+          )
+          for pid in "${pids[@]}"; do wait "$pid" || true; done

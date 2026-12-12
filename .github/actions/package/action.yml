@@ -63,8 +63,9 @@ inputs:
 runs:
   using: composite
   steps:
-    # Pull Fedora and install Xvfb in the background while the app builds and packs, so the .rpm
-    # smoke test adds zero container-startup latency to the critical path.
+    # Pull Fedora, install Xvfb, and pre-download the .rpm's runtime dependencies into DNF's cache
+    # in the background while the app builds and packs, so the .rpm smoke test adds minimal
+    # container and download latency to the critical path.
     - name: Start the Fedora container
       if: runner.os == 'Linux'
       shell: bash
@@ -74,7 +75,14 @@ runs:
           docker run -d --name fedora --shm-size=1g --security-opt seccomp=unconfined \
             --security-opt apparmor=unconfined -v "$GITHUB_WORKSPACE/apps/desktop:/desktop:ro" \
             -v "$RUNNER_TEMP/smoke-test/rpm:/smoke-test" "$FEDORA" sleep infinity &&
-            docker exec fedora dnf install -y -q xorg-x11-server-Xvfb xorg-x11-xauth
+            docker exec fedora dnf install -y -q --setopt=install_weak_deps=False \
+              xorg-x11-server-Xvfb xorg-x11-xauth &&
+            {
+              docker exec fedora dnf install -y -q --setopt=install_weak_deps=False \
+                --setopt=keepcache=1 --downloadonly \
+                gtk3 libnotify nss libXScrnSaver libXtst xdg-utils at-spi2-core \
+                libuuid alsa-lib mesa-libgbm || true
+            }
           echo $? > "$RUNNER_TEMP/fedora-ready"
         ) > "$RUNNER_TEMP/fedora.log" 2>&1 &
       env:
@@ -154,34 +162,88 @@ runs:
         if [ "$RUNNER_OS" = Linux ]; then
           # Pack the unpacked Electron directory once (single app copy + afterPack Chromium notices
           # compression), hardlink-clone it into isolated per-target directories so FpmTarget's
-          # resources/package-type never races across targets, and compress AppImage, .deb and .rpm
-          # concurrently across runner cores.
+          # resources/package-type never races across targets, and compress AppImage, .deb (using
+          # multithreaded xz) and .rpm concurrently across runner cores. Overlap .deb and AppImage
+          # smoke tests with .rpm compression while keeping .deb strictly before sysctl so Ubuntu
+          # 24.04's AppArmor profile is still verified first.
           bun run --cwd apps/desktop package -- --linux dir
           unpacked="$GITHUB_WORKSPACE/apps/desktop/out/linux-unpacked"
           rm -f "$unpacked/resources/app-update.yml" "$unpacked/resources/package-type" "$unpacked/resources/apparmor-profile"
-          targets=(AppImage deb rpm)
-          pids=()
-          for target in "${targets[@]}"; do
+          for target in AppImage deb rpm; do
             staged="$RUNNER_TEMP/prepackaged/$target"
             rm -rf "$staged"
             mkdir -p "$(dirname "$staged")"
             cp -al "$unpacked" "$staged"
-            bun run --cwd apps/desktop package -- --linux "$target" --prepackaged "$staged" \
-              -c.directories.output="out/$target" > "$RUNNER_TEMP/package-$target.log" 2>&1 &
-            pids+=("$!")
           done
+          bun run --cwd apps/desktop package -- --linux AppImage --prepackaged "$RUNNER_TEMP/prepackaged/AppImage" \
+            -c.directories.output=out/AppImage > "$RUNNER_TEMP/package-AppImage.log" 2>&1 &
+          pid_appimage=$!
+          XZ_OPT="-T0" bun run --cwd apps/desktop package -- --linux deb --prepackaged "$RUNNER_TEMP/prepackaged/deb" \
+            -c.directories.output=out/deb > "$RUNNER_TEMP/package-deb.log" 2>&1 &
+          pid_deb=$!
+          bun run --cwd apps/desktop package -- --linux rpm --prepackaged "$RUNNER_TEMP/prepackaged/rpm" \
+            -c.directories.output=out/rpm > "$RUNNER_TEMP/package-rpm.log" 2>&1 &
+          pid_rpm=$!
+          smoke() {
+            local report="$RUNNER_TEMP/smoke-test/$1"
+            shift
+            "$@" --smoke-test="$report" || {
+              local status=$?
+              cat "$report/smoke-test.log" 2>/dev/null || echo "The app wrote no report."
+              return "$status"
+            }
+          }
+          export CERIUM_SMOKE_LOCALE=fr LANGUAGE=fr
           failed=0
-          for i in "${!targets[@]}"; do
-            if wait "${pids[$i]}"; then
-              echo "::group::${targets[$i]}" && cat "$RUNNER_TEMP/package-${targets[$i]}.log" && echo "::endgroup::"
-            else
+          deb_ok=0
+          appimage_ok=0
+          if wait "$pid_deb"; then
+            echo "::group::deb" && cat "$RUNNER_TEMP/package-deb.log" && echo "::endgroup::"
+            deb_ok=1
+          else
+            failed=1
+            cat "$RUNNER_TEMP/package-deb.log"
+            echo "::error::Packing the deb failed."
+          fi
+          if [ "$deb_ok" = 1 ]; then
+            deb_file="$GITHUB_WORKSPACE/apps/desktop/out/deb/cerium_${CERIUM_VERSION}_amd64.deb"
+            if [ ! -s "$deb_file" ]; then
+              echo "::error::Missing package output: $deb_file"
               failed=1
-              cat "$RUNNER_TEMP/package-${targets[$i]}.log"
-              echo "::error::Packing the ${targets[$i]} failed."
+            elif ! { sudo apt-get install -y -qq --no-install-recommends "$deb_file" && smoke deb xvfb-run -a cerium; }; then
+              failed=1
             fi
-          done
+          fi
+          if wait "$pid_appimage"; then
+            echo "::group::AppImage" && cat "$RUNNER_TEMP/package-AppImage.log" && echo "::endgroup::"
+            appimage_ok=1
+          else
+            failed=1
+            cat "$RUNNER_TEMP/package-AppImage.log"
+            echo "::error::Packing the AppImage failed."
+          fi
+          if [ "$deb_ok" = 1 ] && [ "$appimage_ok" = 1 ] && [ "$failed" = 0 ]; then
+            images=("$GITHUB_WORKSPACE/apps/desktop/out/AppImage/Cerium-$CERIUM_VERSION-"*.AppImage)
+            if [ ! -s "${images[0]}" ]; then
+              echo "::error::Missing package output: ${images[0]}"
+              failed=1
+            elif ! {
+              sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 &&
+                (cd "$RUNNER_TEMP" && "${images[0]}" --appimage-extract > /dev/null) &&
+                smoke appimage xvfb-run -a "$RUNNER_TEMP/squashfs-root/AppRun"
+            }; then
+              failed=1
+            fi
+          fi
+          if wait "$pid_rpm"; then
+            echo "::group::rpm" && cat "$RUNNER_TEMP/package-rpm.log" && echo "::endgroup::"
+          else
+            failed=1
+            cat "$RUNNER_TEMP/package-rpm.log"
+            echo "::error::Packing the rpm failed."
+          fi
           [ "$failed" = 0 ]
-          for target in "${targets[@]}"; do
+          for target in AppImage deb rpm; do
             mkdir -p "$RUNNER_TEMP/linux/$target"
             find "apps/desktop/out/$target" -maxdepth 1 -type f ! -name 'builder-*' -exec mv -t "$RUNNER_TEMP/linux/$target" {} +
           done
@@ -333,38 +395,22 @@ runs:
             }
           ' "$mount"
         else
-          export LANGUAGE=fr
-          # Install and smoke-test the .deb first so Ubuntu 24.04 AppArmor profile is verified
-          # before unprivileged user namespaces are opened for the AppImage and Fedora container.
-          sudo apt-get install -y -qq --no-install-recommends "$GITHUB_WORKSPACE/$out/cerium_${VERSION}_amd64.deb"
-          smoke deb xvfb-run -a cerium
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          (
-            for _ in $(seq 300); do [ -s "$RUNNER_TEMP/fedora-ready" ] && break; sleep 1; done
-            if [ "$(cat "$RUNNER_TEMP/fedora-ready" 2>/dev/null)" != 0 ]; then
-              cat "$RUNNER_TEMP/fedora.log"
-              echo "::error::The Fedora container didn't start."
-              exit 1
-            fi
-            # shellcheck disable=SC2016 # HOST_UID expands inside the container's bash.
-            docker exec -e CERIUM_SMOKE_LOCALE -e HOST_UID="$(id -u)" fedora bash -euo pipefail -c '
-              dnf install -y -q /desktop/out/cerium-*.rpm
-              useradd -o -m -u "$HOST_UID" user
-              su user -c "LANGUAGE=fr xvfb-run -a cerium --smoke-test=/smoke-test"' || {
-              status=$?
-              cat "$RUNNER_TEMP/smoke-test/rpm/smoke-test.log" 2>/dev/null || echo "The app wrote no report."
-              exit "$status"
-            }
-          ) > "$RUNNER_TEMP/rpm-smoke-test.log" 2>&1 &
-          rpm=$!
-          images=("$GITHUB_WORKSPACE/$out/Cerium-$VERSION-"*.AppImage)
-          (cd "$RUNNER_TEMP" && "${images[0]}" --appimage-extract > /dev/null)
-          smoke appimage xvfb-run -a "$RUNNER_TEMP/squashfs-root/AppRun"
-          if wait "$rpm"; then
-            echo "::group::The .rpm in Fedora" && cat "$RUNNER_TEMP/rpm-smoke-test.log" && echo "::endgroup::"
-          else
-            status=$?
-            cat "$RUNNER_TEMP/rpm-smoke-test.log"
+          # The .deb (before sysctl) and AppImage were already smoke-tested while .rpm compressed.
+          # Finish with the .rpm smoke test in Fedora while any draft release upload runs in parallel.
+          for _ in $(seq 300); do [ -s "$RUNNER_TEMP/fedora-ready" ] && break; sleep 1; done
+          if [ "$(cat "$RUNNER_TEMP/fedora-ready" 2>/dev/null)" != 0 ]; then
+            cat "$RUNNER_TEMP/fedora.log"
+            echo "::error::The Fedora container didn't start."
+            exit 1
+          fi
+          # shellcheck disable=SC2016 # HOST_UID expands inside the container's bash.
+          status=0
+          docker exec -e CERIUM_SMOKE_LOCALE -e HOST_UID="$(id -u)" fedora bash -euo pipefail -c '
+            dnf install -y -q --setopt=install_weak_deps=False /desktop/out/cerium-*.rpm
+            useradd -o -m -u "$HOST_UID" user
+            su user -c "LANGUAGE=fr xvfb-run -a cerium --smoke-test=/smoke-test"' || status=$?
+          if [ "$status" -ne 0 ]; then
+            cat "$RUNNER_TEMP/smoke-test/rpm/smoke-test.log" 2>/dev/null || echo "The app wrote no report."
             exit "$status"
           fi
         fi
