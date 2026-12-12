@@ -82,9 +82,15 @@ export const probeCodex = Effect.gen(function* () {
     return { _tag: "HarnessMissing", provider: "codex", installHint: INSTALL_HINT } satisfies HarnessStatus;
   }
 
-  const versionOutput = yield* spawner
-    .string(ChildProcess.make(executable.value, ["--version"]))
-    .pipe(Effect.mapError(failure("Could not run `codex --version`")));
+  const [versionOutput, auth] = yield* Effect.all(
+    [
+      spawner
+        .string(ChildProcess.make(executable.value, ["--version"]))
+        .pipe(Effect.mapError(failure("Could not run `codex --version`"))),
+      connect(executable.value).pipe(Effect.flatMap(readAuth), Effect.scoped),
+    ],
+    { concurrency: 2 },
+  );
   const version = parseVersion(versionOutput);
   if (version === undefined) {
     return yield* new HarnessFailure({
@@ -99,6 +105,6 @@ export const probeCodex = Effect.gen(function* () {
     provider: "codex",
     executablePath: executable.value,
     version,
-    auth: yield* connect(executable.value).pipe(Effect.flatMap(readAuth), Effect.scoped),
+    auth,
   } satisfies HarnessStatus;
 });

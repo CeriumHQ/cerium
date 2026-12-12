@@ -355,10 +355,25 @@ export const worktreesLayer = (options: { readonly directory: string }) =>
           const toplevel = path.resolve(top);
           if (choice?.path !== undefined) {
             const root = path.resolve(choice.path);
-            const actualRoot = yield* gitOk(
-              root,
-              ["rev-parse", "--show-toplevel"],
-              "This checkout is unavailable. Select another workspace.",
+            const [actualRoot, common, other] = yield* Effect.all(
+              [
+                gitOk(
+                  root,
+                  ["rev-parse", "--show-toplevel"],
+                  "This checkout is unavailable. Select another workspace.",
+                ),
+                gitOk(
+                  toplevel,
+                  ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+                  "Couldn't identify the project.",
+                ),
+                gitOk(
+                  root,
+                  ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+                  "This checkout is unavailable. Select another workspace.",
+                ),
+              ],
+              { concurrency: 3 },
             );
             // git names the checkout with its symbolic links resolved (a Mac's /var is /private/var),
             // so the folder chosen is compared resolved too.
@@ -367,28 +382,32 @@ export const worktreesLayer = (options: { readonly directory: string }) =>
                 Effect.orElseSucceed(() => path.resolve(value)),
                 Effect.map((real) => (process.platform === "win32" ? real.toLowerCase() : real)),
               );
-            if ((yield* canonical(root)) !== (yield* canonical(actualRoot.trim())))
+            const [canonRoot, canonActual, canonCommon, canonOther] = yield* Effect.all(
+              [
+                canonical(root),
+                canonical(actualRoot.trim()),
+                canonical(common.trim()),
+                canonical(other.trim()),
+              ],
+              { concurrency: 4 },
+            );
+            if (canonRoot !== canonActual)
               return yield* new WorktreeError({
                 message: "Choose the checkout's root folder, rather than a subfolder.",
               });
-            const common = yield* gitOk(
-              toplevel,
-              ["rev-parse", "--path-format=absolute", "--git-common-dir"],
-              "Couldn't identify the project.",
-            );
-            const other = yield* gitOk(
-              root,
-              ["rev-parse", "--path-format=absolute", "--git-common-dir"],
-              "This checkout is unavailable. Select another workspace.",
-            );
-            if ((yield* canonical(common.trim())) !== (yield* canonical(other.trim())))
+            if (canonCommon !== canonOther)
               return yield* new WorktreeError({ message: "That checkout belongs to another repository." });
-            const ref = yield* gitOk(
-              root,
-              ["symbolic-ref", "--quiet", "--short", "HEAD"],
-              "Choose a checkout on a branch, rather than a detached commit.",
+            const [ref, commit] = yield* Effect.all(
+              [
+                gitOk(
+                  root,
+                  ["symbolic-ref", "--quiet", "--short", "HEAD"],
+                  "Choose a checkout on a branch, rather than a detached commit.",
+                ),
+                gitOk(root, ["rev-parse", "HEAD"], "Couldn't read the checkout's commit."),
+              ],
+              { concurrency: 2 },
             );
-            const commit = yield* gitOk(root, ["rev-parse", "HEAD"], "Couldn't read the checkout's commit.");
             return {
               worktree: {
                 id: checkoutId(root),

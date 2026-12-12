@@ -1,10 +1,16 @@
 import { BrowserWindow, nativeImage, screen, systemPreferences, type NativeImage } from "electron";
 import { watch } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
-import { dominantColor, oklchFromHex, vividColor, type DesktopColors, type Oklch } from "./desktopColors.ts";
+import {
+  dominantColor,
+  oklchFromHex,
+  wallpaperColors,
+  type DesktopColors,
+  type Oklch,
+} from "./desktopColors.ts";
 
 // The Desktop theme's colours, read from the system: its accent colour wherever Electron gives one,
 // and on Windows and macOS the wallpaper too. Read when a page first asks, then again whenever the
@@ -65,9 +71,10 @@ const windowsWallpaper = async (): Promise<Pick<DesktopColors, "wallpaper" | "th
   }
   const image = (await decode(transcodedWallpaper())) ?? (await decode(path));
   if (image === undefined) return {};
+  const thumb = image.getSize().width <= 400 ? image : image.resize({ width: 400, quality: "good" });
   return {
     wallpaper: dominantColor(image.resize({ width: 64, quality: "good" }).toBitmap()),
-    thumbnail: `data:image/jpeg;base64,${image.resize({ width: 400, quality: "good" }).toJPEG(80).toString("base64")}`,
+    thumbnail: `data:image/jpeg;base64,${thumb.toJPEG(80).toString("base64")}`,
   };
 };
 
@@ -100,32 +107,67 @@ let appKit: ReturnType<typeof loadAppKit> | undefined;
 const wallpaperStore = () =>
   join(homedir(), "Library", "Application Support", "com.apple.wallpaper", "Store", "Index.plist");
 
+type MacWallpaperResult = Pick<DesktopColors, "wallpaper" | "thumbnail"> & { vivid?: Oklch | undefined };
+let cachedMacWallpaper:
+  | {
+      readonly path: string;
+      readonly mtimeMs: number;
+      readonly size: number;
+      readonly screenWidth: number;
+      readonly screenHeight: number;
+      readonly result: MacWallpaperResult;
+    }
+  | undefined;
+
 /**
  * The macOS wallpaper's colour, an accent from it and a thumbnail of it. QuickLook draws the
  * thumbnail, so HEIC and dynamic wallpapers read as well as a JPEG; one of macOS's own `.madesktop`
  * wallpapers draws from the still it keeps beside it. The thumbnail takes the screen's shape, as the
  * wallpaper fills the screen.
  */
-const macWallpaper = async (): Promise<
-  Pick<DesktopColors, "wallpaper" | "thumbnail"> & { vivid?: Oklch | undefined }
-> => {
+const macWallpaper = async (): Promise<MacWallpaperResult> => {
   const picture = (await (appKit ??= loadAppKit())).desktopPicture();
   if (picture === undefined) return {};
   const path = picture.endsWith(".madesktop")
     ? join(dirname(picture), ".thumbnails", `${basename(picture, ".madesktop")}.heic`)
     : picture;
   const { width, height } = screen.getPrimaryDisplay().size;
+  const info = await stat(path).catch(() => undefined);
+  if (
+    info !== undefined &&
+    cachedMacWallpaper !== undefined &&
+    cachedMacWallpaper.path === path &&
+    cachedMacWallpaper.mtimeMs === info.mtimeMs &&
+    cachedMacWallpaper.size === info.size &&
+    cachedMacWallpaper.screenWidth === width &&
+    cachedMacWallpaper.screenHeight === height
+  ) {
+    return cachedMacWallpaper.result;
+  }
   const image = await nativeImage.createThumbnailFromPath(path, {
     width: 400,
     height: Math.max(1, Math.round((400 * height) / width)),
   });
   if (image.isEmpty()) return {};
   const pixels = image.resize({ width: 64, quality: "good" }).toBitmap();
-  return {
-    wallpaper: dominantColor(pixels),
-    vivid: vividColor(pixels),
-    thumbnail: `data:image/jpeg;base64,${image.resize({ width: 400, quality: "good" }).toJPEG(80).toString("base64")}`,
+  const { dominant, vivid } = wallpaperColors(pixels);
+  const thumb = image.getSize().width <= 400 ? image : image.resize({ width: 400, quality: "good" });
+  const result: MacWallpaperResult = {
+    wallpaper: dominant,
+    vivid,
+    thumbnail: `data:image/jpeg;base64,${thumb.toJPEG(80).toString("base64")}`,
   };
+  if (info !== undefined) {
+    cachedMacWallpaper = {
+      path,
+      mtimeMs: info.mtimeMs,
+      size: info.size,
+      screenWidth: width,
+      screenHeight: height,
+      result,
+    };
+  }
+  return result;
 };
 
 /** Whether the user left macOS's accent at Multicolor, its default, which is blue to Electron. */

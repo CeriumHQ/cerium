@@ -10,7 +10,15 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { AsyncResult } from "effect/reactivity";
-import { createContext, useContext, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  createContext,
+  lazy,
+  Suspense,
+  useContext,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 
 import { imageAtom } from "../../backend/files.ts";
 import { baseName } from "../../components/fileIcons/index.ts";
@@ -20,8 +28,9 @@ import { FileImageThumb, MissingImage } from "../../components/ImageThumb.tsx";
 import { Tooltip } from "../../components/ui/Tooltip.tsx";
 import { LineText } from "../viewer/CodeView.tsx";
 import { useHighlightRange, useHighlightSource } from "../viewer/highlight.ts";
-import { Artifact } from "./Artifact.tsx";
 import { CopyButton } from "./CopyButton.tsx";
+
+const LazyArtifact = lazy(() => import("./Artifact.tsx").then((m) => ({ default: m.Artifact })));
 import { codePreview, fenceText } from "./markdownBlocks.ts";
 import { FileChip, ModelChip, ProjectChip, SkillChip, WorkspaceFolder } from "./FileChip.tsx";
 import { Formula } from "./MarkdownMath.tsx";
@@ -300,7 +309,22 @@ export function FencedCode({
     0,
     shown.length,
   );
-  if (language === ARTIFACT_LANGUAGE) return <Artifact code={preview} isIncomplete={unfinished} />;
+  if (language === ARTIFACT_LANGUAGE) {
+    return (
+      <Suspense
+        fallback={
+          <div
+            style={{ height: 112 }}
+            className="grid place-items-center rounded-[0.625rem] border border-line-subtle bg-surface-hover text-meta"
+          >
+            <span className="text-shimmer">Drawing…</span>
+          </div>
+        }
+      >
+        <LazyArtifact code={preview} isIncomplete={unfinished} />
+      </Suspense>
+    );
+  }
   const diff = language === "diff" || language === "patch";
   const name = LANGUAGE_NAMES[language] ?? language;
   const view = (note?: string) => (

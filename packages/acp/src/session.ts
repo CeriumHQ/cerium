@@ -154,15 +154,39 @@ export const makeAcpSession = Effect.fn("Acp.session")(function* (options: AcpSe
   const { label, provider } = acp.harness;
   const scope = yield* Scope.Scope;
   const target = { sessionId };
-  const queue = yield* Queue.unbounded<AdapterEvent, Cause.Done>();
+  const queue = yield* Queue.bounded<AdapterEvent, Cause.Done>(4096);
   const serial = yield* Semaphore.make(1);
   let active = false;
   let cancelling = false;
   const approvals = new Map<string, { readonly request: ApprovalRequest; timer?: Fiber.Fiber<void> }>();
 
-  const emit = (payload: EventPayload) => Queue.offer(queue, { payload }).pipe(Effect.asVoid);
-  const emitAll = (payloads: ReadonlyArray<EventPayload>) =>
-    Effect.forEach(payloads, emit, { discard: true });
+  const emit = (payload: EventPayload): Effect.Effect<void> =>
+    Effect.suspend(() =>
+      Queue.offerUnsafe(queue, { payload })
+        ? Effect.void
+        : Queue.offer(queue, { payload }).pipe(Effect.asVoid),
+    );
+  const emitAll = (payloads: ReadonlyArray<EventPayload>): Effect.Effect<void> =>
+    Effect.suspend(() => {
+      for (let i = 0; i < payloads.length; i++) {
+        if (!Queue.offerUnsafe(queue, { payload: payloads[i]! })) {
+          return Effect.forEach(payloads.slice(i), (payload) => Queue.offer(queue, { payload }), {
+            discard: true,
+          });
+        }
+      }
+      return Effect.void;
+    });
+  const emitAllSync = (payloads: ReadonlyArray<EventPayload>): Effect.Effect<void> | undefined => {
+    for (let i = 0; i < payloads.length; i++) {
+      if (!Queue.offerUnsafe(queue, { payload: payloads[i]! })) {
+        return Effect.forEach(payloads.slice(i), (payload) => Queue.offer(queue, { payload }), {
+          discard: true,
+        });
+      }
+    }
+    return undefined;
+  };
 
   const settle = (requestId: string, decision: PermissionDecision, cancelled: boolean) =>
     Effect.gen(function* () {
@@ -285,9 +309,9 @@ export const makeAcpSession = Effect.fn("Acp.session")(function* (options: AcpSe
       yield* Effect.sync(() => {
         active = false;
         cancelling = false;
-        Queue.offerUnsafe(queue, { payload: { _tag: "TurnCompleted", stopReason } });
         options.onTurnEnd?.();
       });
+      yield* emit({ _tag: "TurnCompleted", stopReason });
       if (acp.isClosed()) yield* Queue.end(queue);
     });
 
@@ -328,18 +352,17 @@ export const makeAcpSession = Effect.fn("Acp.session")(function* (options: AcpSe
     );
 
   const permission = options.permission ?? askOnceOnly;
-  acp.onMessage(({ method, params: raw, id }) =>
-    Effect.suspend(() => {
-      const params = record(raw) ?? {};
-      if (id !== undefined) {
-        const handler = method === "session/request_permission" ? permission : options.requests?.[method];
-        return handler === undefined ? acp.reject(id) : handler(id, params, session);
-      }
-      if (method !== "session/update") return options.notification?.(method, params, session) ?? Effect.void;
-      if (params["sessionId"] !== sessionId || !active) return Effect.void;
-      return emitAll(translator.update(params["update"]));
-    }),
-  );
+  acp.onMessageSync(({ method, params: raw, id }) => {
+    const params = record(raw) ?? {};
+    if (id !== undefined) {
+      const handler = method === "session/request_permission" ? permission : options.requests?.[method];
+      return handler === undefined ? acp.reject(id) : handler(id, params, session);
+    }
+    if (method !== "session/update") return options.notification?.(method, params, session);
+    if (params["sessionId"] !== sessionId || !active) return undefined;
+    const payloads = translator.update(params["update"]);
+    return payloads.length === 0 ? undefined : emitAllSync(payloads);
+  });
 
   yield* Effect.addFinalizer(() =>
     Effect.gen(function* () {

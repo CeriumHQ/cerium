@@ -23,6 +23,8 @@ export class PreviewInspector {
   private viewport: PreviewViewport = "fit";
   private theme: PreviewTheme = "system";
   private issues: PreviewIssue[] = [];
+  private resizing: Promise<void> | undefined;
+  private pendingResize: PreviewViewport | undefined;
 
   private readonly contents: WebContents;
   private readonly cdp: CdpSession;
@@ -114,7 +116,7 @@ export class PreviewInspector {
     return width === undefined ? 1 : Math.min(1, this.size().width / width);
   }
 
-  async resize(viewport = this.viewport) {
+  private async applyResize(viewport: PreviewViewport) {
     const width = viewportWidths[viewport];
     if (width === undefined) {
       if (this.viewport !== "fit") await this.cdp.send("Emulation.clearDeviceMetricsOverride");
@@ -128,6 +130,29 @@ export class PreviewInspector {
         mobile: false,
         scale,
       });
+    }
+  }
+
+  async resize(viewport = this.viewport) {
+    if (this.resizing !== undefined) {
+      this.pendingResize = viewport;
+      await this.resizing;
+      return;
+    }
+    const run = (async () => {
+      let next: PreviewViewport | undefined = viewport;
+      while (next !== undefined) {
+        const current = next;
+        this.pendingResize = undefined;
+        await this.applyResize(current);
+        next = this.pendingResize;
+      }
+    })();
+    this.resizing = run;
+    try {
+      await run;
+    } finally {
+      if (this.resizing === run) this.resizing = undefined;
     }
   }
 

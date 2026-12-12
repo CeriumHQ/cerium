@@ -225,13 +225,22 @@ export const makeRewinding = (ctx: OrchestratorContext, sessions: AgentSessions)
       if (differing.length === 0) return { restored: [], kept: [] };
       const ours = yield* changedBy(thread.id, folder, since, now);
       const theirs = new Map<string, string>();
-      const neighbours = (yield* store.listThreads.pipe(Effect.mapError(unavailable))).filter(
+      const candidates = (yield* store.listThreads.pipe(Effect.mapError(unavailable))).filter(
         (other) =>
           other.id !== thread.id &&
           other.mode === "work" &&
           other.cwd !== undefined &&
           path.relative(other.cwd, folder) === "",
       );
+      const liveThreads = new Set<ThreadId>();
+      for (const rt of runtimes.values()) liveThreads.add(rt.info.threadId);
+      const activeIds = yield* store
+        .threadsActiveSince(
+          candidates.flatMap((other) => (liveThreads.has(other.id) ? [] : [other.id])),
+          since,
+        )
+        .pipe(Effect.mapError(unavailable));
+      const neighbours = candidates.filter((other) => liveThreads.has(other.id) || activeIds.has(other.id));
       for (const other of neighbours) {
         for (const file of yield* changedBy(other.id, folder, since, now)) {
           if (!theirs.has(file)) theirs.set(file, other.title);

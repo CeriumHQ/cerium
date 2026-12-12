@@ -1,6 +1,6 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import { accountAtom } from "../backend/atoms.ts";
@@ -18,8 +18,11 @@ import {
   windowCoveredAtom,
 } from "../features/onboarding/state.ts";
 import { gpuSettled, WelcomeWarmUp } from "../features/onboarding/WarmUp.tsx";
-import { Welcome } from "../features/onboarding/Welcome.tsx";
 import { themeSettled } from "../features/settings/theme.ts";
+
+const Welcome = lazy(() =>
+  import("../features/onboarding/Welcome.tsx").then((m) => ({ default: m.Welcome })),
+);
 import { remember, stored } from "../lib/storage.ts";
 import { hasCachedThreads } from "../web/cache.ts";
 import {
@@ -121,7 +124,9 @@ export function Launch({ children }: { children: ReactNode }) {
       {launching ? (
         <LaunchScreen onReady={handOver} />
       ) : welcoming ? (
-        <Welcome onDone={finishWelcome} />
+        <Suspense fallback={null}>
+          <Welcome onDone={finishWelcome} />
+        </Suspense>
       ) : null}
     </>
   );

@@ -1,7 +1,6 @@
 /* Downloads: the three builds in one pane with the visitor's lit, then the CLI's install box, the home
    page's own (sections.css). */
 
-@import "./base.css";
 @import "./page.css";
 @import "./sections.css";
 

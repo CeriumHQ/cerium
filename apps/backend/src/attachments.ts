@@ -47,12 +47,10 @@ export const sweepAttachments = Effect.fn("Workspace.sweepAttachments")(function
   const path = yield* Path.Path;
   const store = yield* Store;
   // A file sent by its own path lives outside `directory`, so it names no folder here.
-  const sent = new Set(
-    sentAttachments([
-      ...(yield* store.listEventsByTag("TurnInput")),
-      ...(yield* store.listEventsByTag("MessageQueued")),
-    ]).map((file) => path.relative(directory, file).split(path.sep)[0]),
-  );
+  const sent = new Set<string | undefined>();
+  for (const file of yield* store.listAttachmentPaths) {
+    sent.add(path.relative(directory, file).split(path.sep)[0]);
+  }
 
   yield* Effect.forEach(
     candidates.filter((name) => !sent.has(name)),

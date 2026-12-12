@@ -1,6 +1,6 @@
 import { Button } from "@base-ui/react/button";
 import { Ellipsis } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 
 import { ContextMenuArea, MenuPopup, MenuRoot, MenuTrigger } from "../../components/ui/Menu.tsx";
 
@@ -30,18 +30,23 @@ export function RowFrame({
 }: {
   /** What the button's actions are for, such as the thread's title. */
   label: string;
-  menu: ReactNode;
+  menu: ReactNode | (() => ReactNode);
   /** Puts the button by a two-line row's first line rather than its middle. */
   firstLine?: boolean;
   /** Floated over the row, such as its bulk-selection tick box. */
   extra?: ReactNode;
   children: ReactElement;
 }) {
+  const [rendered, setRendered] = useState(typeof menu !== "function");
   return (
     <div className="group/row relative">
       <ContextMenuArea menu={menu}>{children}</ContextMenuArea>
       {extra}
-      <MenuRoot>
+      <MenuRoot
+        onOpenChange={(open) => {
+          if (open && !rendered) setRendered(true);
+        }}
+      >
         <MenuTrigger>
           <Button
             aria-label={`More actions for “${label}”`}
@@ -56,7 +61,7 @@ export function RowFrame({
             <Ellipsis size={15} strokeWidth={1.75} />
           </Button>
         </MenuTrigger>
-        <MenuPopup>{menu}</MenuPopup>
+        <MenuPopup>{typeof menu === "function" ? (rendered ? menu() : null) : menu}</MenuPopup>
       </MenuRoot>
     </div>
   );

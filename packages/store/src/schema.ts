@@ -79,6 +79,9 @@ export const events = sqliteTable(
   },
   (table) => [
     uniqueIndex("events_agent_sequence").on(table.agentId, table.sequence),
+    // Per-agent tag queries (`listEvents(..., { tags })`, `messagePage`, `effortRouting`, `listSpendEvents`)
+    // jump straight to matching tags in sequence order without reading ToolCallCompleted rows.
+    index("events_agent_tag_sequence").on(table.agentId, table.tag, table.sequence),
     index("events_thread_at").on(table.threadId, table.at),
     // SQLite appends rowid to this index: cloud upload pages traverse a thread in stored order.
     index("events_thread").on(table.threadId),
@@ -88,8 +91,9 @@ export const events = sqliteTable(
     // Reads of one kind of event (open questions and saved attachments at startup, usage for the
     // spend report) find them here instead of reading every event.
     index("events_tag_at").on(table.tag, table.at),
+    // Includes `tag` so SQLite's planner always chooses this partial index over `events_thread_tag`.
     index("events_thread_artifact")
-      .on(table.threadId)
+      .on(table.threadId, table.tag, table.at, table.sequence)
       .where(
         sql`${table.tag} = 'MessageCompleted' AND instr(json_extract(${table.payload}, '$.text'), 'artifact') > 0`,
       ),
@@ -98,6 +102,10 @@ export const events = sqliteTable(
     index("events_tool_call")
       .on(table.threadId, sql`json_extract(${table.payload}, '$.callId')`)
       .where(sql`${table.tag} = 'ToolCallCompleted'`),
+    // Partial index for legacy `raw` harness payloads so `dropRaw()` is O(1) once cleared.
+    index("events_raw")
+      .on(table.threadId)
+      .where(sql`${table.raw} IS NOT NULL`),
   ],
 );
 

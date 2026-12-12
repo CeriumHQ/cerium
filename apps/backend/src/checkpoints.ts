@@ -213,23 +213,17 @@ export const checkpointsLayer = (options: { readonly directory: string }) =>
               }
               const relative = name.toString();
               if (outsideSnapshots(relative)) return;
-              // Windows says a folder changed when git merely reads it; a change inside one names
-              // what changed in it too.
-              if (
-                event === "change" &&
-                statSync(path.join(folder, relative), { throwIfNoEntry: false })?.isDirectory() === true
-              ) {
-                return;
-              }
-              // macOS's FSEvents can report, late, what was written just before the watcher started.
-              // A file whose status last changed before then hasn't changed since (nothing can set a
-              // status-change time back); one that's gone did.
-              if (
-                process.platform === "darwin" &&
-                (statSync(path.join(folder, relative), { throwIfNoEntry: false })?.ctimeMs ?? started) <
-                  started
-              ) {
-                return;
+              const needDirCheck = event === "change";
+              const needCtimeCheck = process.platform === "darwin";
+              if (needDirCheck || needCtimeCheck) {
+                const stats = statSync(path.join(folder, relative), { throwIfNoEntry: false });
+                // Windows says a folder changed when git merely reads it; a change inside one names
+                // what changed in it too.
+                if (needDirCheck && stats?.isDirectory() === true) return;
+                // macOS's FSEvents can report, late, what was written just before the watcher started.
+                // A file whose status last changed before then hasn't changed since (nothing can set a
+                // status-change time back); one that's gone did.
+                if (needCtimeCheck && (stats?.ctimeMs ?? started) < started) return;
               }
               entry.dirty = true;
             },
@@ -533,6 +527,47 @@ export const checkpointsLayer = (options: { readonly directory: string }) =>
         );
       });
 
+      const diffFiles = Effect.fn("Checkpoints.diffFiles")(function* (
+        folder: string,
+        from: string,
+        to: string,
+        paths: ReadonlyArray<string>,
+        context: number,
+      ) {
+        if (from === to || paths.length === 0) return "";
+        const store = storeOf(folder);
+        const parts: Array<string> = [];
+        let remaining = DIFF_BYTES;
+        // Chunk paths to keep argv well below Windows' 32 KB CreateProcess limit.
+        for (let at = 0; at < paths.length && remaining > 0; at += 64) {
+          const chunk = paths.slice(at, at + 64);
+          const part = yield* gitOk(
+            store,
+            folder,
+            [
+              "diff-tree",
+              "-p",
+              "--no-renames",
+              "--no-color",
+              "--no-ext-diff",
+              "--no-textconv",
+              `-U${Math.max(0, Math.floor(context))}`,
+              from,
+              to,
+              "--",
+              ...chunk,
+            ],
+            "Couldn't compare the files' snapshots.",
+            { limit: remaining },
+          );
+          if (part !== "") {
+            parts.push(part);
+            remaining -= Buffer.byteLength(part, "utf8");
+          }
+        }
+        return parts.join("\n");
+      });
+
       const restore = Effect.fn("Checkpoints.restore")(function* (
         folder: string,
         snapshot: string,
@@ -661,6 +696,6 @@ export const checkpointsLayer = (options: { readonly directory: string }) =>
         );
       });
 
-      return Checkpoints.of({ save, changes, lines, diff, restore, restoreInto });
+      return Checkpoints.of({ save, changes, lines, diff, diffFiles, restore, restoreInto });
     }),
   );

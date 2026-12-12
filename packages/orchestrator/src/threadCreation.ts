@@ -173,9 +173,7 @@ export const makeThreadCreation = (
       createdAt,
       updatedAt: createdAt,
     };
-    yield* Effect.all([store.createThread(thread), store.createAgent(lead)], { discard: true }).pipe(
-      Effect.mapError(unavailable),
-    );
+    yield* store.createThread(thread, { lead, history: [] }).pipe(Effect.mapError(unavailable));
     rememberThreadLocation(thread);
     // A thread that continues another keeps its title.
     if (adopted === undefined)

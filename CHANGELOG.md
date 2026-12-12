@@ -6,6 +6,12 @@ All notable changes to Cerium are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Improved end-to-end performance across the desktop shell, CLI, backend store, protocol layer, web/desktop UI, and website: faster cold startup, smaller initial JS/CSS/worker payloads with on-demand loading, smoother transcript streaming and typing, indexed SQLite queries, and worker-offloaded PNG scaling.
+
+## [0.24.0] - 2026-12-10
+
 ### Added
 
 - The welcome ends on a **Project** step and lands on a new thread in the project you pick.

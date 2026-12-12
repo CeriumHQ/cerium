@@ -117,6 +117,11 @@ export function HistoryWindow<A extends { readonly id: string }>({
   );
   const followingRef = useRef(following);
   const scaleRef = useRef(scale);
+  const gapCacheRef = useRef<{
+    readonly container: HTMLDivElement;
+    readonly scale: number;
+    readonly gap: number;
+  }>(undefined);
 
   const [loading, setLoading] = useState(false);
   const [lateLoading, setLateLoading] = useState(false);
@@ -177,8 +182,15 @@ export function HistoryWindow<A extends { readonly id: string }>({
   const readGap = () => {
     const container = containerRef.current;
     if (!container) return DEFAULT_GAP;
+    const currentScale = scaleRef.current || 1;
+    const cached = gapCacheRef.current;
+    if (cached !== undefined && cached.container === container && cached.scale === currentScale) {
+      return cached.gap;
+    }
     const parsed = Number.parseFloat(getComputedStyle(container).rowGap);
-    return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_GAP;
+    const gap = Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_GAP;
+    gapCacheRef.current = { container, scale: currentScale, gap };
+    return gap;
   };
 
   const contentOffsetTop = () => {
@@ -410,11 +422,12 @@ export function HistoryWindow<A extends { readonly id: string }>({
     if (!view || hidden) return;
     let frame = 0;
     const onScroll = () => {
-      captureAnchors();
       maybePrefetch();
       if (frame === 0) {
         frame = requestAnimationFrame(() => {
           frame = 0;
+          // Defer anchor reads to rAF and skip them while pinned to the live tail.
+          if (!followingRef.current) captureAnchors();
           // Re-windowing is catch-up work: input and paint stay ahead of it, while the overscan
           // keeps the rows it is about to mount covered.
           startTransition(() => recomputeWindow());

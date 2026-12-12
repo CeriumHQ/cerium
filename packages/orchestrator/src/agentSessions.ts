@@ -139,7 +139,7 @@ export const makeAgentSessions = (ctx: OrchestratorContext, turns: Turns, worksp
       // Background tasks a session left listed when Cerium went away without ending it died with it.
       if (options.resume !== undefined) {
         const listed = yield* store
-          .listEvents(info.id, { tags: ["BackgroundTasksChanged"] })
+          .listEvents(info.id, { tags: ["BackgroundTasksChanged"], latest: 1 })
           .pipe(Effect.mapError(unavailable));
         const latest = listed.at(-1)?.payload;
         rt.background = latest?._tag === "BackgroundTasksChanged" ? latest.tasks.length : 0;

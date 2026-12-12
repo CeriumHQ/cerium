@@ -31,19 +31,32 @@ export const routeFrame = (
   address: TunnelAddress,
   rows: ReadonlyArray<DeviceRow>,
   live: ReadonlyArray<Live>,
+  rowsById?: ReadonlyMap<string, DeviceRow>,
 ): Route => {
   if (sender === undefined) return forbidden;
+  const findRow = (id: string) =>
+    rowsById !== undefined ? rowsById.get(id) : rows.find((row) => row.id === id);
   if ("device" in address) {
-    const target = rows.find((row) => row.id === address.device);
+    const target = findRow(address.device);
     if (target === undefined || target.kind !== "desktop") return forbidden;
-    const newest = live
-      .filter((each) => each.deviceId === target.id)
-      .toSorted((a, b) => b.connectedAt - a.connectedAt)[0];
+    let newest: Live | undefined;
+    for (let i = 0; i < live.length; i++) {
+      const each = live[i]!;
+      if (each.deviceId !== target.id) continue;
+      if (newest === undefined || each.connectedAt > newest.connectedAt) newest = each;
+    }
     return newest === undefined ? offline : { to: newest };
   }
-  const to = live.find((each) => each.connection === address.connection);
+  let to: Live | undefined;
+  for (let i = 0; i < live.length; i++) {
+    const each = live[i]!;
+    if (each.connection === address.connection) {
+      to = each;
+      break;
+    }
+  }
   if (to === undefined) return offline;
-  const target = rows.find((row) => row.id === to.deviceId);
+  const target = findRow(to.deviceId);
   return target === undefined ? forbidden : { to };
 };
 

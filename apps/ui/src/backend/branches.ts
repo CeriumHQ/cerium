@@ -50,16 +50,16 @@ export interface BranchMessage {
 
 /** The change the controls of `root` are making now, by name, so one runs at a time. */
 export const branchBusyAtom = Atom.family((_root: string) =>
-  Atom.make<string | undefined>(undefined).pipe(Atom.keepAlive),
+  Atom.make<string | undefined>(undefined).pipe(Atom.setIdleTTL("15 minutes")),
 );
 
 export const branchMessageAtom = Atom.family((_root: string) =>
-  Atom.make<BranchMessage | undefined>(undefined).pipe(Atom.keepAlive),
+  Atom.make<BranchMessage | undefined>(undefined).pipe(Atom.setIdleTTL("15 minutes")),
 );
 
 /** When `root`'s repository was last fetched from this window, in milliseconds since 1970. */
 export const fetchedAtAtom = Atom.family((_root: string) =>
-  Atom.make<number | undefined>(undefined).pipe(Atom.keepAlive),
+  Atom.make<number | undefined>(undefined).pipe(Atom.setIdleTTL("15 minutes")),
 );
 
 const bump = (registry: AtomRegistry.AtomRegistry, id: string) =>

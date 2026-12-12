@@ -6,14 +6,7 @@ import {
   type DeviceId,
   type ThreadId,
 } from "@cerium/protocol";
-import {
-  ProtocolError,
-  ProtocolErrorCode,
-  ResourceNotFoundError,
-  Server,
-  WebStandardStreamableHTTPServerTransport,
-  type Tool,
-} from "@modelcontextprotocol/server";
+import type { Tool } from "@modelcontextprotocol/server";
 import { Result, Schema } from "effect";
 
 // The relay's remote MCP server (Streamable HTTP, answering with plain JSON), for managing the
@@ -64,6 +57,8 @@ export interface ThreadMessage {
 export interface AssistantDesk {
   computers(): ReadonlyArray<Computer>;
   threads(): ReadonlyArray<ThreadSummary>;
+  /** Direct lookup for a single thread by id, avoiding a full-account overview scan. */
+  thread?(threadId: string): ThreadSummary | undefined;
   /** The thread's latest messages, oldest first. Pass `limit` to request more or fewer than `THREAD_MESSAGES`. */
   messages(machine: DeviceId, threadId: ThreadId, limit?: number): ReadonlyArray<ThreadMessage>;
   /** Asks a desktop that takes assistants; resolves with its answer or why there was none. */
@@ -436,13 +431,20 @@ const normalizeThreadId = (args: unknown): unknown => {
   return { ...rest, threadId: thread_id };
 };
 
+const argDecoders = new WeakMap<object, (input: unknown) => Result.Result<unknown, Schema.SchemaError>>();
+
 const decodeArgs = <S extends Schema.Top & { readonly DecodingServices: never }>(
   tool: string,
   schema: S,
   args: unknown,
 ): { readonly ok: true; readonly value: S["Type"] } | { readonly ok: false; readonly error: ToolResult } => {
-  const decoded = Schema.decodeUnknownResult(schema)(args ?? {});
-  if (Result.isSuccess(decoded)) return { ok: true, value: decoded.success };
+  let decode = argDecoders.get(schema);
+  if (decode === undefined) {
+    decode = Schema.decodeUnknownResult(schema);
+    argDecoders.set(schema, decode);
+  }
+  const decoded = decode(args ?? {});
+  if (Result.isSuccess(decoded)) return { ok: true, value: decoded.success as S["Type"] };
   const detail = formatSchemaError(decoded.failure);
   return {
     ok: false,
@@ -497,7 +499,8 @@ const ask = async (
 /** The thread an assistant names, with the computer it lives on. */
 const findThread = (desk: AssistantDesk, threadId: string) => {
   const wanted = threadId.trim();
-  const thread = desk.threads().find((each) => each.threadId === wanted);
+  const thread =
+    desk.thread !== undefined ? desk.thread(wanted) : desk.threads().find((each) => each.threadId === wanted);
   if (thread === undefined) return "No thread has that id. list_threads shows the user's threads.";
   const computer = desk.computers().find((each) => each.id === thread.machine);
   return computer === undefined
@@ -614,9 +617,18 @@ export const callTool = async (desk: AssistantDesk, name: string, args: unknown)
   }
 };
 
+const TOOL_LIST = TOOLS as unknown as Tool[];
+
 // The official stateless HTTP transport handles JSON-RPC validation, negotiation and dispatch.
 // A fresh server is scoped to one authorized account request; no session or desktop state escapes it.
-export const handleMcp = async (body: unknown, desk: AssistantDesk): Promise<unknown> => {
+const runMcpRequest = async (body: unknown, desk: AssistantDesk): Promise<Response> => {
+  const {
+    ProtocolError,
+    ProtocolErrorCode,
+    ResourceNotFoundError,
+    Server,
+    WebStandardStreamableHTTPServerTransport,
+  } = await import("@modelcontextprotocol/server");
   const server = new Server(
     { name: "cerium", title: "Cerium", version: "1.0.0" },
     {
@@ -624,7 +636,7 @@ export const handleMcp = async (body: unknown, desk: AssistantDesk): Promise<unk
       instructions: INSTRUCTIONS,
     },
   );
-  server.setRequestHandler("tools/list", () => ({ tools: JSON.parse(JSON.stringify(TOOLS)) as Tool[] }));
+  server.setRequestHandler("tools/list", () => ({ tools: TOOL_LIST }));
   server.setRequestHandler("tools/call", async ({ params }) => ({
     ...(await callTool(desk, params.name, params.arguments)),
   }));
@@ -653,11 +665,21 @@ export const handleMcp = async (body: unknown, desk: AssistantDesk): Promise<unk
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
     });
-    const response = await transport.handleRequest(request, { parsedBody: body });
-    return response.status === 202 ? undefined : await response.json();
+    return await transport.handleRequest(request, { parsedBody: body });
   } finally {
     await server.close();
   }
+};
+
+export const handleMcp = async (body: unknown, desk: AssistantDesk): Promise<unknown> => {
+  const response = await runMcpRequest(body, desk);
+  return response.status === 202 ? undefined : await response.json();
+};
+
+/** Same as `handleMcp` but returns the serialized JSON text directly to avoid parse + stringify. */
+export const handleMcpJson = async (body: unknown, desk: AssistantDesk): Promise<string | undefined> => {
+  const response = await runMcpRequest(body, desk);
+  return response.status === 202 ? undefined : await response.text();
 };
 
 /** A body that isn't JSON. */

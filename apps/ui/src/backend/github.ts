@@ -103,7 +103,7 @@ const parsePullKey = (id: string) => {
 };
 
 /** Counts up whenever a pull request may have changed, so it is read again. */
-export const pullVersionAtom = Atom.family((_id: string) => Atom.make(0).pipe(Atom.keepAlive));
+export const pullVersionAtom = Atom.family((_id: string) => Atom.make(0).pipe(Atom.setIdleTTL("15 minutes")));
 
 /** A pull request with the start of its conversation and every review thread, keyed with `pullKey`. */
 export const pullAtom = Atom.family((id: string) => {

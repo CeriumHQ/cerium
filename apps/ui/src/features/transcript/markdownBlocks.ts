@@ -82,11 +82,24 @@ const blockStarts = (text: string, from = 0, keepLeading = true): Split => {
   return { starts: starts.length > 0 ? starts : keepLeading ? [from] : [] };
 };
 
-/** The texts already split, by the text, for a reply that grows: its earlier blocks stay as they were. */
+/** The texts already split, by the text, for settled replies; `recent` holds the active stream separately so streaming never evicts the settled cache. */
 const splits = new Map<string, Split>();
 const fences = new Map<string, FenceTail>();
 const KEPT = 24;
 let recent: { readonly text: string; readonly split: Split } | undefined;
+let recentFence: { readonly block: string; readonly fence: FenceTail } | undefined;
+
+const rememberSplit = (text: string, split: Split) => {
+  splits.delete(text);
+  splits.set(text, split);
+  if (splits.size > KEPT) splits.delete(splits.keys().next().value!);
+};
+
+const rememberFence = (block: string, fence: FenceTail) => {
+  fences.delete(block);
+  fences.set(block, fence);
+  if (fences.size > KEPT) fences.delete(fences.keys().next().value!);
+};
 
 /**
  * `text` as its top-level blocks, each with the blank lines after it. A text that grew from one
@@ -94,7 +107,8 @@ let recent: { readonly text: string; readonly split: Split } | undefined;
  * change: a reply streaming in costs the length of its last block, not of the whole reply.
  */
 export const splitBlocks = (text: string): ReadonlyArray<string> => {
-  let grown = recent !== undefined && text.startsWith(recent.text) ? recent : undefined;
+  const extendsRecent = recent !== undefined && text.startsWith(recent.text);
+  let grown = extendsRecent ? recent : undefined;
   let split = recent?.text === text ? recent.split : grown === undefined ? splits.get(text) : undefined;
   if (split === undefined) {
     if (grown === undefined) {
@@ -116,19 +130,33 @@ export const splitBlocks = (text: string): ReadonlyArray<string> => {
       const after = blockStarts(text, from);
       split = { ...after, starts: [...(grown?.split.starts.slice(0, -1) ?? []), ...after.starts] };
     }
-    splits.set(text, split);
-    if (splits.size > KEPT) splits.delete(splits.keys().next().value!);
+    if (extendsRecent) {
+      // Active streaming update: keep only in the 1-slot `recent` cache without evicting settled entries.
+    } else {
+      if (recent !== undefined) rememberSplit(recent.text, recent.split);
+      if (grown !== undefined) splits.delete(grown.text);
+      rememberSplit(text, split);
+    }
   }
   recent = { text, split };
   return split.starts.map((start, index) => {
     const block = text.slice(start, split.starts[index + 1] ?? text.length);
     if (index === split.starts.length - 1 && split.fence !== undefined) {
-      fences.set(block, { ...split.fence, body: split.fence.body - start });
-      if (fences.size > KEPT) fences.delete(fences.keys().next().value!);
+      const nextFence = { ...split.fence, body: split.fence.body - start };
+      if (extendsRecent) {
+        recentFence = { block, fence: nextFence };
+      } else {
+        if (recentFence !== undefined) rememberFence(recentFence.block, recentFence.fence);
+        recentFence = { block, fence: nextFence };
+        rememberFence(block, nextFence);
+      }
     }
     return block;
   });
 };
+
+const lookupFence = (block: string): FenceTail | undefined =>
+  recentFence?.block === block ? recentFence.fence : fences.get(block);
 
 /** An unfinished top-level fence, without sending its growing body through Markdown again. */
 export const streamingFence = (
@@ -136,7 +164,7 @@ export const streamingFence = (
 ):
   | { readonly text: string; readonly language: string; readonly indent: number; readonly raw: true }
   | undefined => {
-  const fence = fences.get(block);
+  const fence = lookupFence(block);
   return fence === undefined || closing(fence.line, fence.marker)
     ? undefined
     : {
@@ -168,7 +196,7 @@ const FENCE = /^ {0,3}(`{3,}|~{3,}|\${2,})/;
 
 /** Whether `block` opens a fenced code block, or a `$$` math block, it doesn't close yet. */
 export const openFence = (block: string): boolean => {
-  const known = fences.get(block);
+  const known = lookupFence(block);
   if (known !== undefined) return !closing(known.line, known.marker);
   let open: string | undefined;
   for (const line of block.split("\n")) {

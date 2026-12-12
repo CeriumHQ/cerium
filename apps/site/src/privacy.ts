@@ -1,6 +1,5 @@
-import "./styles/privacy.css";
-
 import { startChrome } from "./chrome.ts";
+import "./styles/privacy.css";
 
 startChrome();
 

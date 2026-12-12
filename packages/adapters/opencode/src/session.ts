@@ -167,7 +167,7 @@ export const startOpenCodeSession = Effect.fn("OpenCodeAdapter.startSession")(fu
       call("leave out an MCP server", (signal) =>
         client.mcp.remove({ server, location: { directory: cwd } }, { signal }),
       ).pipe(Effect.ignore),
-    { discard: true },
+    { concurrency: "unbounded", discard: true },
   );
   let rules: ReadonlyArray<Rule> = sessionRules(options.access, options.trustedMcpServers ?? [], excluded);
 
@@ -191,11 +191,16 @@ export const startOpenCodeSession = Effect.fn("OpenCodeAdapter.startSession")(fu
           .id;
   if (resume !== undefined) {
     // A resumed session takes this run's access and model, which may differ from its last run's.
-    yield* call("apply the session's access", (signal) =>
-      client.session.update({ sessionID: id, permissions: rules }, { signal }),
-    );
-    yield* call("switch the session's model", (signal) =>
-      client.session.switchModel({ sessionID: id, model: ref }, { signal }),
+    yield* Effect.all(
+      [
+        call("apply the session's access", (signal) =>
+          client.session.update({ sessionID: id, permissions: rules }, { signal }),
+        ),
+        call("switch the session's model", (signal) =>
+          client.session.switchModel({ sessionID: id, model: ref }, { signal }),
+        ),
+      ],
+      { concurrency: 2, discard: true },
     );
   }
   sessionId = id;

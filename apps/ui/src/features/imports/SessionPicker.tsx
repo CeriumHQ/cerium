@@ -1,6 +1,6 @@
 import { Checkbox } from "@base-ui/react/checkbox";
 import { Collapsible } from "@base-ui/react/collapsible";
-import type { PastSession } from "@cerium/protocol";
+import { harnessName, type PastSession } from "@cerium/protocol";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { Check, ChevronRight, Minus } from "lucide-react";
@@ -12,7 +12,6 @@ import { ProviderLogo } from "../../components/ProviderLogo.tsx";
 import { shortAgo } from "../../lib/time.ts";
 import { accessLimit, allowedAccess } from "../composer/models.ts";
 import { accessAtom } from "../settings/preferences.ts";
-import { harnessName } from "../settings/Harnesses.tsx";
 import {
   defaultPicks,
   groupByProject,

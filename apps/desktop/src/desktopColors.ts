@@ -103,6 +103,40 @@ const hues = (pixels: Uint8Array): Hues | undefined => {
 const total = (values: Float64Array, bins: readonly number[]) =>
   bins.reduce((sum, each) => sum + values[each]!, 0);
 
+const dominantFromHues = (picture: Hues): Oklch => {
+  const { best, count } = picture;
+  const weight = total(picture.chroma, best);
+  const sumA = total(picture.sumA, best);
+  const sumB = total(picture.sumB, best);
+  return {
+    l: weight > 0 ? total(picture.sumL, best) / weight : picture.lightness / count,
+    c: Math.hypot(sumA, sumB) / count,
+    h: hueOf(sumA, sumB),
+  };
+};
+
+const vividFromHues = (picture: Hues): Oklch | undefined => {
+  const { best } = picture;
+  const weight = total(picture.chroma, best);
+  if (weight === 0) return undefined;
+  const vivid = total(picture.squared, best) / weight;
+  if (vivid < VIVID_ENOUGH) return undefined;
+  return {
+    l: total(picture.sumL, best) / weight,
+    c: Math.min(vivid * 2, 0.2),
+    h: hueOf(total(picture.sumA, best), total(picture.sumB, best)),
+  };
+};
+
+/** Computes both the dominant wallpaper colour and vivid accent in a single pass over `pixels`. */
+export const wallpaperColors = (
+  pixels: Uint8Array,
+): { readonly dominant?: Oklch | undefined; readonly vivid?: Oklch | undefined } => {
+  const picture = hues(pixels);
+  if (picture === undefined) return {};
+  return { dominant: dominantFromHues(picture), vivid: vividFromHues(picture) };
+};
+
 /**
  * The colour of a picture, from its raw pixels (`BGRA`, as Chromium's bitmaps are): the hue that most
  * of its colour lies around, and its chroma averaged over every pixel, greys counting as none, so a
@@ -111,14 +145,7 @@ const total = (values: Float64Array, bins: readonly number[]) =>
  */
 export const dominantColor = (pixels: Uint8Array): Oklch | undefined => {
   const picture = hues(pixels);
-  if (picture === undefined) return undefined;
-  const { best, count } = picture;
-  const weight = total(picture.chroma, best);
-  return {
-    l: weight > 0 ? total(picture.sumL, best) / weight : picture.lightness / count,
-    c: Math.hypot(total(picture.sumA, best), total(picture.sumB, best)) / count,
-    h: hueOf(total(picture.sumA, best), total(picture.sumB, best)),
-  };
+  return picture === undefined ? undefined : dominantFromHues(picture);
 };
 
 /** Below this, the pixels of a picture's own hue are too grey to lend an accent. */
@@ -132,15 +159,5 @@ const VIVID_ENOUGH = 0.03;
  */
 export const vividColor = (pixels: Uint8Array): Oklch | undefined => {
   const picture = hues(pixels);
-  if (picture === undefined) return undefined;
-  const { best } = picture;
-  const weight = total(picture.chroma, best);
-  if (weight === 0) return undefined;
-  const vivid = total(picture.squared, best) / weight;
-  if (vivid < VIVID_ENOUGH) return undefined;
-  return {
-    l: total(picture.sumL, best) / weight,
-    c: Math.min(vivid * 2, 0.2),
-    h: hueOf(total(picture.sumA, best), total(picture.sumB, best)),
-  };
+  return picture === undefined ? undefined : vividFromHues(picture);
 };

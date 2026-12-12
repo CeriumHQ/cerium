@@ -227,14 +227,31 @@ export class Reviews extends Context.Service<
         const turnDiff = Effect.fn("Reviews.turnDiff")(function* (
           target: Extract<ReviewTarget, { readonly _tag: "Turn" }>,
         ) {
-          const files: Array<DiffFile> = [];
-          for (const name of target.paths) {
-            if (resolveInside(target.root, name) === undefined) continue;
+          const validPaths = target.paths.filter((name) => resolveInside(target.root, name) !== undefined);
+          let files: Array<DiffFile> = [];
+          if (validPaths.length > 0 && checkpoints.diffFiles !== undefined) {
             const patch = yield* checkpoints
-              .diff(target.root, target.before, target.after, name, 4)
+              .diffFiles(target.root, target.before, target.after, validPaths, 4)
               .pipe(Effect.orElseSucceed(() => ""));
-            const [file] = splitFiles(patch);
-            if (file !== undefined) files.push({ ...file, path: name });
+            const byPath = new Map(splitFiles(patch).map((file) => [file.path, file]));
+            for (const name of validPaths) {
+              const file = byPath.get(name);
+              if (file !== undefined) files.push({ ...file, path: name });
+            }
+          } else {
+            const patches = yield* Effect.forEach(
+              validPaths,
+              (name) =>
+                checkpoints.diff(target.root, target.before, target.after, name, 4).pipe(
+                  Effect.orElseSucceed(() => ""),
+                  Effect.map((patch) => ({ name, patch })),
+                ),
+              { concurrency: 4 },
+            );
+            for (const { name, patch } of patches) {
+              const [file] = splitFiles(patch);
+              if (file !== undefined) files.push({ ...file, path: name });
+            }
           }
           return { files, label: `${plural(files.length, "file")} one turn changed`, cwd: target.root };
         });

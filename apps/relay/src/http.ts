@@ -19,20 +19,34 @@ export const bearer = (request: Request): string | undefined => {
   return header.startsWith("Bearer ") ? header.slice("Bearer ".length).trim() || undefined : undefined;
 };
 
+const decoderCache = new WeakMap<object, (input: unknown) => Option.Option<unknown>>();
+
+const cachedDecode = <S extends Schema.ConstraintDecoder<unknown>>(
+  schema: S,
+  value: unknown,
+): S["Type"] | undefined => {
+  let decode = decoderCache.get(schema);
+  if (decode === undefined) {
+    decode = Schema.decodeUnknownOption(schema);
+    decoderCache.set(schema, decode);
+  }
+  return Option.getOrUndefined(decode(value)) as S["Type"] | undefined;
+};
+
 /** The request's JSON body decoded with `schema`; none when it's missing, not JSON or doesn't match. */
 export const readBody = async <S extends Schema.ConstraintDecoder<unknown>>(
   request: Request,
   schema: S,
 ): Promise<S["Type"] | undefined> => {
   const body: unknown = await request.json().catch(() => undefined);
-  return Option.getOrUndefined(Schema.decodeUnknownOption(schema)(body));
+  return cachedDecode(schema, body);
 };
 
 /** A request's path parameter decoded with `schema`. */
 export const param = <S extends Schema.ConstraintDecoder<unknown>>(
   value: unknown,
   schema: S,
-): S["Type"] | undefined => Option.getOrUndefined(Schema.decodeUnknownOption(schema)(value));
+): S["Type"] | undefined => cachedDecode(schema, value);
 
 type SignOutReason = Extract<RelayMessage, { readonly _tag: "SignedOut" }>["reason"];
 

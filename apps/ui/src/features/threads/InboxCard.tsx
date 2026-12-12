@@ -122,10 +122,16 @@ export function InboxCard({
 }: InboxCardProps) {
   const now = useMinute();
   const [deleting, setDeleting] = useState(false);
+  const [deleteMounted, setDeleteMounted] = useState(false);
+  if (deleting && !deleteMounted) setDeleteMounted(true);
   const [leaving, setLeaving] = useState(false);
   const [customLater, setCustomLater] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuMounted, setMenuMounted] = useState(false);
+  if (menuOpen && !menuMounted) setMenuMounted(true);
   const [laterSheet, setLaterSheet] = useState(false);
+  const [laterSheetMounted, setLaterSheetMounted] = useState(false);
+  if (laterSheet && !laterSheetMounted) setLaterSheetMounted(true);
   const { editing, start, finish, title, row } = useRename(thread, onRename);
   const unread = thread.unread && !selected;
   const status =
@@ -133,22 +139,24 @@ export function InboxCard({
       ? thread.status
       : undefined;
   const offline = thread.elsewhere?.online === false;
-  const menuItems =
-    menu === undefined ? undefined : (
-      <>
-        {selection && !selection.active ? (
-          <MenuItem icon={CheckSquare} onClick={() => selection.onToggle("toggle")}>
-            Select
-          </MenuItem>
-        ) : null}
-        {onLater ? (
-          <MenuSubmenu icon={Clock} label="Later">
-            <LaterMenuItems onPick={onLater} onCustom={() => setCustomLater(true)} />
-          </MenuSubmenu>
-        ) : null}
-        {menu({ rename: start, remove: () => setDeleting(true) })}
-      </>
-    );
+  const renderMenuItems =
+    menu === undefined
+      ? undefined
+      : () => (
+          <>
+            {selection && !selection.active ? (
+              <MenuItem icon={CheckSquare} onClick={() => selection.onToggle("toggle")}>
+                Select
+              </MenuItem>
+            ) : null}
+            {onLater ? (
+              <MenuSubmenu icon={Clock} label="Later">
+                <LaterMenuItems onPick={onLater} onCustom={() => setCustomLater(true)} />
+              </MenuSubmenu>
+            ) : null}
+            {menu({ rename: start, remove: () => setDeleting(true) })}
+          </>
+        );
   // The card fades out as an action takes it to another list. It comes back only if the action
   // says it didn't go (or can't say); a successful one keeps it hidden until the list removes it.
   const mounted = useRef(false);
@@ -194,7 +202,7 @@ export function InboxCard({
       // A tap offers Later's choices; a full swipe takes the default.
       ...(onLater ? { tap: () => setLaterSheet(true) } : {}),
     });
-  if (swipe && menuItems !== undefined)
+  if (swipe && renderMenuItems !== undefined)
     trailingSwipe.push({
       label: "More",
       icon: Ellipsis,
@@ -203,7 +211,7 @@ export function InboxCard({
       run: () => setMenuOpen(true),
     });
   // Room the quick actions and the menu button take at the right end on hover.
-  const room = (actions.length + (menuItems === undefined ? 0 : 1)) * 24;
+  const room = (actions.length + (renderMenuItems === undefined ? 0 : 1)) * 24;
 
   const cardClass = `grid w-full grid-cols-[18px_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-0.5 rounded-lg px-2 pt-2 pb-2.25 text-left text-body transition-[background-color,opacity,padding-left] duration-[150ms,150ms,180ms] ease-out-soft data-popup-open:bg-surface-active max-md:gap-x-3 max-md:rounded-xl max-md:px-2.5 max-md:py-2.5 max-md:text-[15px] ${selection?.active ? "pl-8 max-md:pl-8" : ""} ${
     leaving ? "opacity-0" : ""
@@ -225,7 +233,7 @@ export function InboxCard({
       <span
         style={{ "--room": `${room}px` } as CSSProperties}
         className={`flex min-w-7 justify-end text-meta whitespace-nowrap text-fg-tertiary tabular-nums transition-[min-width] duration-150 md:group-hover/row:min-w-(--room) md:group-has-[:focus-visible]/row:min-w-(--room) md:group-has-[[data-popup-open]]/row:min-w-(--room) max-md:text-[13px] ${
-          menuItems === undefined ? "" : "max-md:min-w-9 pointer-coarse:min-w-9"
+          renderMenuItems === undefined ? "" : "max-md:min-w-9 pointer-coarse:min-w-9"
         }`}
       >
         <span className="transition-opacity duration-150 md:group-hover/row:opacity-0 md:group-has-[:focus-visible]/row:opacity-0 md:group-has-[[data-popup-open]]/row:opacity-0 pointer-coarse:hidden">
@@ -344,7 +352,7 @@ export function InboxCard({
 
   return (
     <>
-      {onLater && later ? (
+      {onLater && later && laterSheetMounted ? (
         <LaterSheet
           open={laterSheet}
           onOpenChange={setLaterSheet}
@@ -361,7 +369,11 @@ export function InboxCard({
         disabled={selection?.active === true || deleting}
       >
         <div className="group/row relative">
-          {menuItems === undefined ? button : <ContextMenuArea menu={menuItems}>{button}</ContextMenuArea>}
+          {renderMenuItems === undefined ? (
+            button
+          ) : (
+            <ContextMenuArea menu={renderMenuItems}>{button}</ContextMenuArea>
+          )}
           {digest?.kind === "asks" && digest.permission && onAnswer ? (
             <div className="flex gap-1.5 pr-2 pb-2 pl-[38px] max-md:pl-[42px]">
               <Button
@@ -407,7 +419,7 @@ export function InboxCard({
                 </Button>
               </Tooltip>
             ))}
-            {menuItems === undefined ? null : (
+            {renderMenuItems === undefined ? null : (
               <MenuRoot open={menuOpen} onOpenChange={setMenuOpen}>
                 <MenuTrigger>
                   <Button
@@ -417,13 +429,13 @@ export function InboxCard({
                     <Ellipsis size={14} strokeWidth={1.75} />
                   </Button>
                 </MenuTrigger>
-                <MenuPopup>{menuItems}</MenuPopup>
+                <MenuPopup>{menuMounted ? renderMenuItems() : null}</MenuPopup>
               </MenuRoot>
             )}
           </div>
         </div>
       </SwipeableCard>
-      {onDelete ? (
+      {onDelete && deleteMounted ? (
         <DeleteThreadDialog
           thread={thread}
           open={deleting}

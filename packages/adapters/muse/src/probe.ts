@@ -68,22 +68,27 @@ export const readMuseHost = Effect.fn("MuseAdapter.readHost")(function* (executa
 
 const readAuth = Effect.fn("MuseAdapter.readAuth")(function* (host: MuseHost) {
   const { MspError } = yield* Effect.promise(() => import("@muse-code/sdk"));
-  const account = yield* query(host, "account/read").pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(AccountState)),
-    Effect.asSome,
-    Effect.catch((error) =>
-      error instanceof HarnessFailure && error.cause instanceof MspError
-        ? Effect.logWarning("Muse Code no longer serves account/read", error.cause.message).pipe(
-            Effect.as(Option.none<typeof AccountState.Type>()),
-          )
-        : Effect.fail(failure("Unexpected `account/read` answer from Muse Code")(error)),
-    ),
-  );
-  // The subscription tier is only known once the host has seen a usage window; absent is fine.
-  const tier = yield* query(host, "usage/read").pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(UsageRead)),
-    Effect.map((read) => read.usage?.tier),
-    Effect.orElseSucceed(() => undefined),
+  const [account, tier] = yield* Effect.all(
+    [
+      query(host, "account/read").pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(AccountState)),
+        Effect.asSome,
+        Effect.catch((error) =>
+          error instanceof HarnessFailure && error.cause instanceof MspError
+            ? Effect.logWarning("Muse Code no longer serves account/read", error.cause.message).pipe(
+                Effect.as(Option.none<typeof AccountState.Type>()),
+              )
+            : Effect.fail(failure("Unexpected `account/read` answer from Muse Code")(error)),
+        ),
+      ),
+      // The subscription tier is only known once the host has seen a usage window; absent is fine.
+      query(host, "usage/read").pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(UsageRead)),
+        Effect.map((read) => read.usage?.tier),
+        Effect.orElseSucceed(() => undefined),
+      ),
+    ],
+    { concurrency: 2 },
   );
   const plan = tier ? { plan: tier } : {};
   if (Option.isNone(account)) return { _tag: "LoggedIn", ...plan } satisfies AuthStatus;
@@ -103,9 +108,16 @@ export const probeMuse = Effect.gen(function* () {
   }
 
   // "Muse Code 1.4.10 (1.4.10-R6427.1)"
-  const versionOutput = yield* spawner
-    .string(ChildProcess.make(executable.value, ["--version"]))
-    .pipe(Effect.mapError(failure("Could not run `muse --version`")));
+  const [versionOutput, setup, host] = yield* Effect.all(
+    [
+      spawner
+        .string(ChildProcess.make(executable.value, ["--version"]))
+        .pipe(Effect.mapError(failure("Could not run `muse --version`"))),
+      process.platform === "win32" ? checkWindowsSandbox(executable.value) : Effect.succeed(undefined),
+      readMuseHost(executable.value),
+    ],
+    { concurrency: 3 },
+  );
   const version = parseVersion(versionOutput);
   if (version === undefined) {
     return yield* new HarnessFailure({
@@ -114,9 +126,6 @@ export const probeMuse = Effect.gen(function* () {
       cause: versionOutput,
     });
   }
-
-  const setup = process.platform === "win32" ? yield* checkWindowsSandbox(executable.value) : undefined;
-  const host = yield* readMuseHost(executable.value);
   return {
     _tag: "HarnessInstalled",
     provider: "muse",

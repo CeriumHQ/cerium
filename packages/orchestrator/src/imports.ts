@@ -339,11 +339,7 @@ export class SessionImports extends Context.Service<
             payload,
           }),
         );
-        yield* Effect.gen(function* () {
-          yield* store.createThread(thread);
-          yield* store.createAgent(lead);
-          yield* store.appendEvents(events);
-        }).pipe(
+        yield* store.createThread(thread, { lead, history: events }).pipe(
           Effect.mapError(unavailable),
           // A thread whose history didn't all go in would look like a session that lost its start.
           Effect.onError(() => store.deleteThread(threadId).pipe(Effect.ignore)),

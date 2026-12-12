@@ -9,7 +9,7 @@ import {
 import { Deferred, Effect, Exit, PubSub, Queue, Stream, type Scope } from "effect";
 import { Socket } from "effect/socket";
 
-import type { Account } from "./account.ts";
+import type { Account, RelayEvent } from "./account.ts";
 
 // Tunnels: a channel through the relay to a desktop of the account, as a WebSocket, so
 // `Socket.fromWebSocket` turns it into a socket that reopens like one. A desktop's `/remote` pipe and
@@ -126,8 +126,16 @@ class TunnelChannel implements Socket.WebSocketLike {
   }
 
   private emit(type: EventType, event: Socket.WebSocketEvent) {
-    for (const [listener, once] of [...this.listeners[type]]) {
-      if (once) this.listeners[type].delete(listener);
+    const map = this.listeners[type];
+    if (map.size === 0) return;
+    if (map.size === 1) {
+      const entry = map.entries().next().value!;
+      if (entry[1]) map.delete(entry[0]);
+      entry[0](event);
+      return;
+    }
+    for (const [listener, once] of [...map]) {
+      if (once) map.delete(listener);
       listener(event);
     }
   }
@@ -158,7 +166,7 @@ export const openTunnel = (
     );
     const channel = yield* account.openChannel;
     // Subscribed before the first frame goes out, so no answer slips past.
-    const events = yield* account.relayEvents;
+    const events = account.watchChannel === undefined ? yield* account.relayEvents : undefined;
     const outgoing = yield* Queue.unbounded<string>();
     let host: ConnectionId | undefined;
     /** Whether the machine takes frames in pieces, which it says by sending its own with `more`. */
@@ -205,53 +213,61 @@ export const openTunnel = (
       }
     }).pipe(Effect.forkScoped);
 
-    yield* Effect.gen(function* () {
-      while (tunnel.readyState === 1) {
-        const event = yield* PubSub.take(events);
-        switch (event._tag) {
-          case "RelayLost":
-            return tunnel.ended(CLOSE_UNREACHABLE, unreachableReason.lost);
-          case "Gone":
-            if (event.connection === host) return tunnel.ended(CLOSE_UNREACHABLE, unreachableReason.offline);
-            break;
-          case "Undeliverable":
-            if (event.channel === channel)
-              return tunnel.ended(CLOSE_UNREACHABLE, unreachableReason[event.reason]);
-            break;
-          case "Closed":
-            if (event.channel === channel)
-              return tunnel.ended(
-                CLOSE_ENDED,
-                event.reason === "tooLarge" ? FRAME_TOO_LARGE : "That computer ended the connection.",
-              );
-            break;
-          case "Receive": {
-            if (event.channel !== channel) break;
-            host ??= event.from.connection;
-            if (event.more !== undefined) piecewise = true;
-            const frame = joiner.add(event.data, event.more);
-            if (frame === undefined) {
-              // The real pong queues behind the whole reply. A newly arrived piece on this channel
-              // already proves the machine is reachable, even on a slow multi-megabyte transfer.
-              if (pingPending && options?.progressPong !== undefined) {
-                pingPending = false;
-                tunnel.received(options.progressPong);
-              }
-              break;
+    const handleRelayEvent = (event: RelayEvent) => {
+      if (tunnel.readyState !== 1) return;
+      switch (event._tag) {
+        case "RelayLost":
+          tunnel.ended(CLOSE_UNREACHABLE, unreachableReason.lost);
+          return;
+        case "Gone":
+          if (event.connection === host) tunnel.ended(CLOSE_UNREACHABLE, unreachableReason.offline);
+          return;
+        case "Undeliverable":
+          if (event.channel === channel) tunnel.ended(CLOSE_UNREACHABLE, unreachableReason[event.reason]);
+          return;
+        case "Closed":
+          if (event.channel === channel)
+            tunnel.ended(
+              CLOSE_ENDED,
+              event.reason === "tooLarge" ? FRAME_TOO_LARGE : "That computer ended the connection.",
+            );
+          return;
+        case "Receive": {
+          if (event.channel !== channel) return;
+          host ??= event.from.connection;
+          if (event.more !== undefined) piecewise = true;
+          const frame = joiner.add(event.data, event.more);
+          if (frame === undefined) {
+            // The real pong queues behind the whole reply. A newly arrived piece on this channel
+            // already proves the machine is reachable, even on a slow multi-megabyte transfer.
+            if (pingPending && options?.progressPong !== undefined) {
+              pingPending = false;
+              tunnel.received(options.progressPong);
             }
-            pingPending = false;
-            if (greeted) tunnel.received(frame);
-            else {
-              greeted = true;
-              Deferred.doneUnsafe(answered, Exit.void);
-            }
-            break;
+            return;
           }
-          default:
-            break;
+          pingPending = false;
+          if (greeted) tunnel.received(frame);
+          else {
+            greeted = true;
+            Deferred.doneUnsafe(answered, Exit.void);
+          }
+          return;
         }
+        default:
+          return;
       }
-    }).pipe(Effect.forkScoped);
+    };
+
+    if (account.watchChannel !== undefined) {
+      yield* account.watchChannel(channel, handleRelayEvent);
+    } else if (events !== undefined) {
+      yield* Effect.gen(function* () {
+        while (tunnel.readyState === 1) {
+          handleRelayEvent(yield* PubSub.take(events));
+        }
+      }).pipe(Effect.forkScoped);
+    }
 
     yield* Effect.addFinalizer(() => (tunnel.readyState === 1 ? sendClose() : Effect.void));
     if (options?.hello !== undefined) {

@@ -1,4 +1,5 @@
 import { Orchestrator } from "@cerium/orchestrator";
+import { Store } from "@cerium/store";
 import {
   EpochMillis,
   LenientArray,
@@ -165,6 +166,7 @@ export class Automations extends Context.Service<
         const reviews = Option.getOrUndefined(yield* Effect.serviceOption(Reviews));
         const notifications = Option.getOrUndefined(yield* Effect.serviceOption(Notifications));
         const sourceControl = Option.getOrUndefined(yield* Effect.serviceOption(SourceControl));
+        const store = Option.getOrUndefined(yield* Effect.serviceOption(Store));
         const reviewing = new Set<ThreadId>();
 
         const entries = new Map<string, Stored>();
@@ -675,7 +677,10 @@ export class Automations extends Context.Service<
               return;
             }
             if (busy(overview)) return;
-            const history = yield* orchestrator.threadEvents(job.threadId, { withoutImages: true });
+            const history =
+              store !== undefined
+                ? yield* store.listEvents(lead.id, { tags: ["TurnInput", "TurnCompleted"], latest: 1 })
+                : yield* orchestrator.threadEvents(job.threadId, { withoutImages: true });
             const last = history.findLast(
               ({ agentId, at, payload }) =>
                 agentId === lead.id &&

@@ -277,6 +277,8 @@ export function PromptEditor({
   const decorations = useRef<Decorations>([]);
   /** Set by the keys of a paste that keeps text as it is (Shift held), until that paste arrives. */
   const plainPaste = useRef(false);
+  /** The last segments emitted by this editor, so self-emitted echoes skip DOM reads and JSON.stringify. */
+  const lastEmitted = useRef<ReadonlyArray<Segment> | undefined>(undefined);
 
   const restyle = () => {
     if (root.current) decorate(root.current, decorations.current);
@@ -294,6 +296,7 @@ export function PromptEditor({
 
   // Another draft, or this one cleared or given back: show it.
   const show = useEffectEvent(() => {
+    lastEmitted.current = segments;
     if (root.current) render(root.current, segments);
     restyle();
   });
@@ -305,8 +308,13 @@ export function PromptEditor({
   // What the editor reported itself always matches what it shows.
   const follow = useEffectEvent(() => {
     const element = root.current;
-    if (!element || JSON.stringify(read(element)) === JSON.stringify(segments)) return;
+    if (!element || segments === lastEmitted.current) return;
+    if (JSON.stringify(read(element)) === JSON.stringify(segments)) {
+      lastEmitted.current = segments;
+      return;
+    }
     const focused = document.activeElement === element;
+    lastEmitted.current = segments;
     render(element, segments);
     restyle();
     if (focused) placeCaretAtEnd(element);
@@ -320,7 +328,9 @@ export function PromptEditor({
     onEdit?.();
     keepCaret();
     restyle();
-    onChange(read(root.current));
+    const next = read(root.current);
+    lastEmitted.current = next;
+    onChange(next);
     onTrigger(currentTrigger(root.current));
   };
 

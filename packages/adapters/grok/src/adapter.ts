@@ -15,7 +15,7 @@ import {
   type SessionOptions,
 } from "@cerium/harness";
 import type { HarnessStatus } from "@cerium/protocol";
-import { Context, Effect, FileSystem, Layer, Path } from "effect";
+import { Context, Effect, Exit, FileSystem, Layer, Path } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 
 import { authenticate, connectGrok, inspectGrok } from "./catalog.ts";
@@ -56,7 +56,16 @@ export class GrokAdapter extends Context.Service<GrokAdapter, HarnessAdapter>()(
         return acp;
       });
       const inspect = inspectGrok().pipe(Effect.provide(platform));
-      const probes = yield* shareProbe(inspect.pipe(Effect.map(({ status }) => status)));
+      const [keptInspect, forgetInspect] = yield* Effect.cachedInvalidateWithTTL(inspect, (exit) =>
+        Exit.isSuccess(exit) &&
+        exit.value.status._tag === "HarnessInstalled" &&
+        exit.value.status.auth._tag === "LoggedIn"
+          ? "5 minutes"
+          : 0,
+      );
+      const probes = yield* shareProbe(
+        Effect.andThen(forgetInspect, keptInspect).pipe(Effect.map(({ status }) => status)),
+      );
       const requireLogin = (status: HarnessStatus) => usableStatus(grokHarness, status);
       const startSession = (options: SessionOptions) =>
         probes.kept.pipe(
@@ -106,7 +115,7 @@ export class GrokAdapter extends Context.Service<GrokAdapter, HarnessAdapter>()(
         },
         manifest: grokManifest,
         probe: probes.fresh,
-        listModels: inspect.pipe(
+        listModels: keptInspect.pipe(
           Effect.tap(({ status }) => requireLogin(status)),
           Effect.map(({ models }) => models),
         ),

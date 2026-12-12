@@ -49,7 +49,6 @@ const jsonMcpConfig = (harness: AcpHarness) => {
     ) => string | HubConflict | ReturnType<typeof failure>,
   ) =>
     Effect.gen(function* () {
-      yield* read(file);
       let error: HubConflict | ReturnType<typeof failure> | undefined;
       yield* rewriteFile(file, (text) => {
         const entries = serverMap(text);
@@ -93,9 +92,9 @@ export const projectFolders = Effect.fn("Acp.hub.projectFolders")(function* (cwd
 });
 
 export const readAcpSkillFolders = (folders: ReadonlyArray<readonly [string, HubScope]>) =>
-  Effect.forEach(folders, ([folder, scope]) => readSkillFolders(folder, scope)).pipe(
-    Effect.map((skills) => skills.flat()),
-  );
+  Effect.forEach(folders, ([folder, scope]) => readSkillFolders(folder, scope), {
+    concurrency: "unbounded",
+  }).pipe(Effect.map((skills) => skills.flat()));
 
 /** The first folder that defines a name wins. The composer carries the definition's path. */
 export const acpSkillInfos = (skills: ReadonlyArray<HubSkill>, path: Path.Path): ReadonlyArray<SkillInfo> => {
@@ -136,8 +135,13 @@ export const makeJsonMcpHub = Effect.fn("Acp.hub.jsonMcpHub")(function* (options
   const readServers = (project: string) =>
     Effect.gen(function* () {
       const servers = new Map<string, HubServer>();
-      for (const [file, scope] of yield* files(project)) {
-        const entries = yield* config.read(file);
+      const locations = yield* files(project);
+      const readAll = yield* Effect.forEach(
+        locations,
+        ([file, scope]) => config.read(file).pipe(Effect.map((entries) => [file, scope, entries] as const)),
+        { concurrency: "unbounded" },
+      );
+      for (const [file, scope, entries] of readAll) {
         for (const [name, entry] of Object.entries(entries)) {
           if (servers.has(name) || !isRecord(entry)) continue;
           const server = fromMcpJson(name, decode(entry), scope, file);
@@ -174,7 +178,9 @@ export const makeJsonMcpHub = Effect.fn("Acp.hub.jsonMcpHub")(function* (options
   const hub: HarnessHub = {
     support: { servers: "everywhere", tools: "everywhere", skills: "none", status: false },
     read: (project) =>
-      Effect.all({ servers: readServers(project), skills: skills(project) }).pipe(Effect.provide(platform)),
+      Effect.all({ servers: readServers(project), skills: skills(project) }, { concurrency: 2 }).pipe(
+        Effect.provide(platform),
+      ),
     setServer: (project, server, enabled) => set(project, server, "disabled", () => !enabled || undefined),
     setTool: (project, server, tool, enabled) =>
       set(project, server, "disabledTools", (entry) => {

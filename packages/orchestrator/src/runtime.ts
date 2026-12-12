@@ -88,6 +88,8 @@ export interface Runtime {
   fresh: boolean;
   /** The exchanges before its next turn, for the effort router; read from the store when first needed. */
   recent: Array<Exchange> | undefined;
+  /** Cached task/request/todo summary for the effort router; hydrated once and updated incrementally. */
+  effortContext: { task: string; latestRequest: string; pending: Array<string> } | undefined;
   /** How its last turn went, for the effort router. */
   lastTurn: TurnFacts | undefined;
   /** The tool calls, failure and changed files of the turn in progress. */
@@ -171,6 +173,7 @@ export const makeRuntime = (
       applied: choiceOf(info),
       fresh: options.fresh,
       recent: undefined,
+      effortContext: undefined,
       lastTurn: undefined,
       turnToolCalls: 0,
       turnFailed: false,

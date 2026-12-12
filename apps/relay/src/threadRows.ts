@@ -13,8 +13,9 @@ export const saveOverview = (
   machine: string,
   overview: ThreadOverview,
   now: number,
+  serializedJson?: string,
 ): boolean => {
-  const latest = { overview: JSON.stringify(overview), updatedAt: now };
+  const latest = { overview: serializedJson ?? JSON.stringify(overview), updatedAt: now };
   return (
     db
       .insert(threads)

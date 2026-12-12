@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
+import { subscribeThemeAttributes } from "../../lib/themeObserver.ts";
 import { CopyButton } from "./CopyButton.tsx";
 
 // Mermaid diagrams in a reply. Mermaid is large, so it loads the first time a reply has a diagram and
@@ -13,15 +14,6 @@ let loading: Promise<Mermaid> | undefined;
 const loadMermaid = (): Promise<Mermaid> => {
   loading ??= import("mermaid").then((module) => module.default);
   return loading;
-};
-
-/** Changes to the mode, the palette or the desktop's colours, which together decide the window's colours. */
-const subscribeTheme = (onChange: () => void) => {
-  const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, {
-    attributeFilter: ["data-theme", "data-palette", "data-desktop"],
-  });
-  return () => observer.disconnect();
 };
 
 /** What a diagram is drawn with: Mermaid's theme variables, and the font. */
@@ -222,7 +214,7 @@ export function Diagram({
   unfinished: boolean;
   fallback: ReactNode;
 }) {
-  const under = useSyncExternalStore(subscribeTheme, themeNow);
+  const under = useSyncExternalStore(subscribeThemeAttributes, themeNow);
   const key = `${under}\n${source}`;
   // What was last on screen, so a new theme replaces the drawing in place instead of blanking it.
   const [shown, setShown] = useState<string>();

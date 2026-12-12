@@ -1,7 +1,6 @@
 /* Remote access: the app on a phone, the route from the machine to it, and the two ways to set one up.
    The install box is the home page's own (sections.css). */
 
-@import "./base.css";
 @import "./page.css";
 @import "./sections.css";
 

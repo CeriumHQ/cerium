@@ -333,29 +333,39 @@ export class Pushes extends Context.Service<
               yield* rest(target, "GET", `actions/runs?head_sha=${push.head}&per_page=50`),
             );
             const known = push.ci?.checks ?? [];
-            const runs: Array<PushRun> = [];
-            const checks: Array<PushCheck> = [];
-            for (const run of listed) {
-              const before = push.ci?.runs.find((each) => each.id === run.id);
-              const kept = known.filter((check) => check.runId === run.id);
-              const settled =
-                before !== undefined &&
-                before.attempt === run.attempt &&
-                finished(before.state) &&
-                finished(run.state);
-              const jobs = settled
-                ? kept
-                : checksOf(run.id, yield* rest(target, "GET", `actions/runs/${run.id}/jobs?per_page=100`));
-              runs.push({
-                id: run.id,
-                name: run.name,
-                ...(run.number === undefined ? {} : { number: run.number }),
-                attempt: run.attempt,
-                url: run.url,
-                state: run.state,
-              });
-              checks.push(...jobs);
-            }
+            const fetched = yield* Effect.forEach(
+              listed,
+              (run) =>
+                Effect.gen(function* () {
+                  const before = push.ci?.runs.find((each) => each.id === run.id);
+                  const kept = known.filter((check) => check.runId === run.id);
+                  const settled =
+                    before !== undefined &&
+                    before.attempt === run.attempt &&
+                    finished(before.state) &&
+                    finished(run.state);
+                  const jobs = settled
+                    ? kept
+                    : checksOf(
+                        run.id,
+                        yield* rest(target, "GET", `actions/runs/${run.id}/jobs?per_page=100`),
+                      );
+                  return {
+                    run: {
+                      id: run.id,
+                      name: run.name,
+                      ...(run.number === undefined ? {} : { number: run.number }),
+                      attempt: run.attempt,
+                      url: run.url,
+                      state: run.state,
+                    } satisfies PushRun,
+                    jobs,
+                  };
+                }),
+              { concurrency: 4 },
+            );
+            const runs = fetched.map((each) => each.run);
+            const checks = fetched.flatMap((each) => each.jobs);
             return { runs, checks };
           });
 
@@ -475,12 +485,12 @@ export class Pushes extends Context.Service<
               const kept = (push.ci?.failures ?? []).filter((failure) =>
                 checks.some((check) => check.id === failure.checkId && check.state === "failed"),
               );
-              const fresh: Array<CheckFailure> = [];
-              for (const check of checks) {
-                if (check.state !== "failed" || kept.some((failure) => failure.checkId === check.id))
-                  continue;
-                fresh.push(yield* failureOf(check, target));
-              }
+              const failedToFetch = checks.filter(
+                (check) => check.state === "failed" && !kept.some((failure) => failure.checkId === check.id),
+              );
+              const fresh = yield* Effect.forEach(failedToFetch, (check) => failureOf(check, target), {
+                concurrency: 4,
+              });
               let state = rollup(runs, checks);
               const waitedOut = runs.length === 0 && Date.now() - since > RUNS_APPEAR_WITHIN;
               if (waitedOut) state = "none";

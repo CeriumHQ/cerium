@@ -1,5 +1,4 @@
 import type { AccountId } from "@cerium/protocol";
-import { verifyToken } from "@clerk/backend";
 
 import type { Env } from "./env.ts";
 import { bearer } from "./http.ts";
@@ -13,6 +12,7 @@ export const clerkUser = async (request: Request, env: Env): Promise<AccountId |
   const token = bearer(request);
   if (token === undefined) return undefined;
   try {
+    const { verifyToken } = await import("@clerk/backend");
     const payload = await verifyToken(token, {
       // .dev.vars and secrets keep the PEM on one line, with `\n` for its line breaks.
       jwtKey: env.CLERK_JWT_KEY.replaceAll("\\n", "\n"),

@@ -36,6 +36,7 @@ import {
   wordRanges,
 } from "./find.ts";
 import { HISTORY_EVENT, type HistoryTarget } from "./HistoryWindow.tsx";
+import type { LiveTextStore } from "./liveText.ts";
 import type { TranscriptBlock } from "./model.ts";
 import {
   messagesFromHistory,
@@ -60,18 +61,7 @@ interface Pending {
   readonly artifactSignal?: AbortSignal | undefined;
 }
 
-/** Search the message model; only the bounded window containing a chosen match is mounted. */
-export function TranscriptFind({
-  scope,
-  viewport,
-  threadId,
-  agentId,
-  cloudKey,
-  focused,
-  blocks,
-  live,
-  history,
-}: {
+interface TranscriptFindProps {
   readonly scope: RefObject<HTMLDivElement | null>;
   readonly viewport: RefObject<HTMLDivElement | null>;
   readonly threadId: string | undefined;
@@ -80,25 +70,90 @@ export function TranscriptFind({
   readonly focused: boolean;
   readonly blocks: ReadonlyArray<TranscriptBlock>;
   readonly live?: ReadonlyMap<string, AgentEvent> | undefined;
+  readonly liveStore?: LiveTextStore | undefined;
   readonly history?: ThreadHistory | undefined;
-}) {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [current, setCurrent] = useState(0);
-  const [asked, setAsked] = useState(0);
-  const [index, setIndex] = useState<ReadonlyArray<SearchMessage>>([]);
-  const [readState, setReadState] = useState<"idle" | "loading" | "ready" | "error">("idle");
-  const [pending, setPending] = useState<Pending>();
-  const [artifact, setArtifact] = useState<{
+}
+
+/** Lightweight shell that mounts the active search controller only when find, a jump, or an artifact reveal activates. */
+export function TranscriptFind(props: TranscriptFindProps) {
+  const { scope, threadId, focused } = props;
+  const [activated, setActivated] = useState(false);
+  const [initialOpen, setInitialOpen] = useState(0);
+  const [initialArtifact, setInitialArtifact] = useState<{
     readonly id: string;
     readonly signal: AbortSignal;
   }>();
+  const jump = useAtomValue(findJumpAtom);
+  const hasJump = jump !== undefined && jump.threadId === threadId;
+  if (hasJump && !activated) setActivated(true);
+
+  useEffect(() => {
+    if (!focused || activated) return;
+    const listener = () => {
+      setInitialOpen((value) => value + 1);
+      setActivated(true);
+    };
+    window.addEventListener(FIND_EVENT, listener);
+    return () => window.removeEventListener(FIND_EVENT, listener);
+  }, [focused, activated]);
+
+  useLayoutEffect(() => {
+    if (activated) return;
+    const requested = (event: Event) => {
+      const detail = (event as CustomEvent<ArtifactRevealTarget>).detail;
+      if (detail?.scope !== scope.current || detail.signal.aborted) return;
+      if (detail.scope.closest("[inert]") !== null || !detail.scope.checkVisibility()) return;
+      setInitialArtifact({ id: detail.artifact, signal: detail.signal });
+      setActivated(true);
+    };
+    window.addEventListener(HISTORY_EVENT, requested);
+    return () => window.removeEventListener(HISTORY_EVENT, requested);
+  }, [scope, activated]);
+
+  if (!activated) return null;
+  return <TranscriptFindActive {...props} initialOpen={initialOpen > 0} initialArtifact={initialArtifact} />;
+}
+
+/** Search the message model; only the bounded window containing a chosen match is mounted. */
+function TranscriptFindActive({
+  scope,
+  viewport,
+  threadId,
+  agentId,
+  cloudKey,
+  focused,
+  blocks,
+  live,
+  liveStore,
+  history,
+  initialOpen,
+  initialArtifact,
+}: TranscriptFindProps & {
+  readonly initialOpen: boolean;
+  readonly initialArtifact: { readonly id: string; readonly signal: AbortSignal } | undefined;
+}) {
+  const [open, setOpen] = useState(initialOpen);
+  const [query, setQuery] = useState("");
+  const [current, setCurrent] = useState(0);
+  const [asked, setAsked] = useState(initialOpen ? 1 : 0);
+  const [index, setIndex] = useState<ReadonlyArray<SearchMessage>>([]);
+  const [readState, setReadState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [pending, setPending] = useState<Pending>();
+  const [artifact, setArtifact] = useState<
+    | {
+        readonly id: string;
+        readonly signal: AbortSignal;
+      }
+    | undefined
+  >(initialArtifact);
   const [revision, setRevision] = useState(0);
   const [overlay, setOverlay] = useState<ReadonlyMap<string, string>>(new Map());
   const bar = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const phase = usePresence(open, bar);
-  const returnTo = useRef<HTMLElement | null>(null);
+  const returnTo = useRef<HTMLElement | null>(
+    initialOpen && document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  );
   const reading = useRef(false);
   const hidden = useKeptHidden();
   const jump = useAtomValue(findJumpAtom);
@@ -244,6 +299,10 @@ export function TranscriptFind({
     if (match) navigate({ ...match, query });
   };
 
+  useEffect(() => {
+    if (initialOpen) ensureIndex(true);
+  }, [initialOpen]);
+
   const askFind = useEffectEvent(() => {
     if (!open) {
       const active = document.activeElement;
@@ -382,7 +441,7 @@ export function TranscriptFind({
 
   const rescan = useEffectEvent(() => {
     const text = new Map<string, string>();
-    for (const [id, event] of live ?? []) {
+    for (const [id, event] of liveStore?.current() ?? live ?? []) {
       const payload = event.payload;
       if (payload._tag === "MessageDelta") text.set(id, payload.text);
     }

@@ -94,31 +94,30 @@ export const readAcpSession = Effect.fn("Acp.readSession")(function* (
     current = undefined;
   };
 
-  acp.onMessage(({ method, id, params }) => {
+  acp.onMessageSync(({ method, id, params }) => {
     if (id !== undefined) return acp.reject(id);
     const envelope = record(params);
     const update = record(envelope?.["update"]);
     if (method !== "session/update" || envelope?.["sessionId"] !== session.id || update === undefined) {
-      return Effect.void;
+      return undefined;
     }
-    return Effect.sync(() => {
-      if (update["sessionUpdate"] === "user_message_chunk") {
-        const info = options.promptInfo?.(update);
-        if (!readingPrompt || (info?.id !== undefined && info.id !== promptId)) finish();
-        readingPrompt = true;
-        promptId = info?.id;
-        current ??= { prompt: "", events: [], ...(info?.at === undefined ? {} : { at: info.at }) };
-        const content = record(update["content"]);
-        if (content?.["type"] === "text") current.prompt += string(content["text"]) ?? "";
-      } else if (update["sessionUpdate"] === "config_option_update") {
-        model = configOption(readConfigOptions(update["configOptions"]), "model")?.currentValue ?? model;
-      } else if (current !== undefined) {
-        const payloads = translator.update(update);
-        if (payloads.length === 0) return;
-        readingPrompt = false;
-        current.events.push(...payloads.map((payload) => ({ payload })));
-      }
-    });
+    if (update["sessionUpdate"] === "user_message_chunk") {
+      const info = options.promptInfo?.(update);
+      if (!readingPrompt || (info?.id !== undefined && info.id !== promptId)) finish();
+      readingPrompt = true;
+      promptId = info?.id;
+      current ??= { prompt: "", events: [], ...(info?.at === undefined ? {} : { at: info.at }) };
+      const content = record(update["content"]);
+      if (content?.["type"] === "text") current.prompt += string(content["text"]) ?? "";
+    } else if (update["sessionUpdate"] === "config_option_update") {
+      model = configOption(readConfigOptions(update["configOptions"]), "model")?.currentValue ?? model;
+    } else if (current !== undefined) {
+      const payloads = translator.update(update);
+      if (payloads.length === 0) return undefined;
+      readingPrompt = false;
+      for (let i = 0; i < payloads.length; i++) current.events.push({ payload: payloads[i]! });
+    }
+    return undefined;
   });
   const response = yield* historyCall(acp, "session/load", {
     sessionId: session.id,

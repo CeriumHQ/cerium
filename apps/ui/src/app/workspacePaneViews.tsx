@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 
 import { WEB } from "../backend/target.ts";
 import { leadOf, modelLabel } from "../backend/view.ts";
@@ -6,22 +6,33 @@ import { reachOf } from "../features/account/model.ts";
 import { draftModeOf, isNewDraftKey } from "../features/composer/drafts.ts";
 import { taskFromIssue } from "../features/tasks/tasks.ts";
 import type { PaletteCommand } from "../features/palette/palette.ts";
-import { GitHubTabView } from "../features/github/GitHubTab.tsx";
 import { githubOfKey, type GitHubTab } from "../features/github/model.ts";
-import { IssueViewer } from "../features/issues/IssueViewer.tsx";
 import { CloudThreadBar, LoadingThreadBar, NoComputerBar } from "../features/threads/CloudThread.tsx";
 import { PreviewDock } from "../features/preview/PreviewDock.tsx";
 import { ThreadMark } from "../features/threads/StatusIndicator.tsx";
 import { type PaneLeaf } from "../features/split/model.ts";
 import { type PaneChrome, type PaneLabel } from "../features/split/SplitView.tsx";
-import { FileViewer } from "../features/viewer/FileViewer.tsx";
 import { commitFileOfKey, fileOfKey, turnFileOfKey } from "../features/viewer/model.ts";
-import { TurnFileView } from "../features/viewer/TurnFileView.tsx";
-import { CommitFileView } from "../features/git/history/CommitFileView.tsx";
 import { ProviderLogo } from "../components/ProviderLogo.tsx";
 import { CrashGuard } from "../features/crash/CrashGuard.tsx";
 import { PaneCrash } from "../features/crash/CrashViews.tsx";
 import { ThreadPane, type ThreadPaneActions, type ThreadPaneCloud } from "./ThreadPane.tsx";
+
+const GitHubTabView = lazy(() =>
+  import("../features/github/GitHubTab.tsx").then((m) => ({ default: m.GitHubTabView })),
+);
+const IssueViewer = lazy(() =>
+  import("../features/issues/IssueViewer.tsx").then((m) => ({ default: m.IssueViewer })),
+);
+const FileViewer = lazy(() =>
+  import("../features/viewer/FileViewer.tsx").then((m) => ({ default: m.FileViewer })),
+);
+const TurnFileView = lazy(() =>
+  import("../features/viewer/TurnFileView.tsx").then((m) => ({ default: m.TurnFileView })),
+);
+const CommitFileView = lazy(() =>
+  import("../features/git/history/CommitFileView.tsx").then((m) => ({ default: m.CommitFileView })),
+);
 
 import type { DrivenMachine } from "../backend/machine.ts";
 import type { SoloThread } from "./threadWindow.ts";
@@ -167,74 +178,84 @@ export function workspacePaneViews({
     const github = githubOfKey(key);
     if (github !== undefined) {
       return (
-        <GitHubTabView
-          onOpenThread={openThreadById}
-          key={key}
-          tab={github}
-          worktrees={worktreesOk}
-          onStartThread={({ text, worktree, workspace }) =>
-            startThreadFrom({ folder: github.root, text, worktree, ...(workspace ? { workspace } : {}) })
-          }
-          {...(issuesOk
-            ? {
-                issue: (tab: GitHubTab, pane: PaneChrome | undefined) => (
-                  <IssueViewer
-                    cwd={tab.root}
-                    number={tab.number}
-                    onClose={() => tabs.actions.onClose([key])}
-                    onStartThread={(text) => startThreadFrom({ folder: tab.root, text })}
-                    onAddTask={(issue) => openCapturedTask(taskFromIssue(issue, projectOf(tab.root)))}
-                    onOpenPull={(number) => openGitHubIn(tab.root, "pr", number)}
-                    pane={pane}
-                  />
-                ),
-              }
-            : {})}
-          onClose={() => tabs.actions.onClose([key])}
-          pane={chrome}
-        />
+        <Suspense fallback={null}>
+          <GitHubTabView
+            onOpenThread={openThreadById}
+            key={key}
+            tab={github}
+            worktrees={worktreesOk}
+            onStartThread={({ text, worktree, workspace }) =>
+              startThreadFrom({ folder: github.root, text, worktree, ...(workspace ? { workspace } : {}) })
+            }
+            {...(issuesOk
+              ? {
+                  issue: (tab: GitHubTab, pane: PaneChrome | undefined) => (
+                    <Suspense fallback={null}>
+                      <IssueViewer
+                        cwd={tab.root}
+                        number={tab.number}
+                        onClose={() => tabs.actions.onClose([key])}
+                        onStartThread={(text) => startThreadFrom({ folder: tab.root, text })}
+                        onAddTask={(issue) => openCapturedTask(taskFromIssue(issue, projectOf(tab.root)))}
+                        onOpenPull={(number) => openGitHubIn(tab.root, "pr", number)}
+                        pane={pane}
+                      />
+                    </Suspense>
+                  ),
+                }
+              : {})}
+            onClose={() => tabs.actions.onClose([key])}
+            pane={chrome}
+          />
+        </Suspense>
       );
     }
     const commit = commitFileOfKey(key);
     if (commit !== undefined) {
       return (
-        <CommitFileView
-          key={key}
-          root={commit.root}
-          sha={commit.sha}
-          path={commit.path}
-          from={commit.from}
-          onClose={() => tabs.actions.onClose([key])}
-          pane={chrome}
-        />
+        <Suspense fallback={null}>
+          <CommitFileView
+            key={key}
+            root={commit.root}
+            sha={commit.sha}
+            path={commit.path}
+            from={commit.from}
+            onClose={() => tabs.actions.onClose([key])}
+            pane={chrome}
+          />
+        </Suspense>
       );
     }
     const turn = turnFileOfKey(key);
     if (turn !== undefined) {
       return (
-        <TurnFileView
-          key={key}
-          tab={turn}
-          onClose={() => tabs.actions.onClose([key])}
-          pane={chrome}
-          messageBox={messageBox}
-          draftKey={routedDraftKey}
-        />
+        <Suspense fallback={null}>
+          <TurnFileView
+            key={key}
+            tab={turn}
+            onClose={() => tabs.actions.onClose([key])}
+            pane={chrome}
+            messageBox={messageBox}
+            draftKey={routedDraftKey}
+          />
+        </Suspense>
       );
     }
     const file = fileOfKey(key);
     if (file === undefined) return threadPane(key, focused, resolved);
     return (
-      <FileViewer
-        key={key}
-        root={file.root}
-        path={file.path}
-        messageBox={messageBox}
-        draftKey={routedDraftKey}
-        onOpenFile={openerIn(file.root)}
-        onClose={() => tabs.actions.onClose([key])}
-        pane={chrome}
-      />
+      <Suspense fallback={null}>
+        <FileViewer
+          key={key}
+          root={file.root}
+          path={file.path}
+          messageBox={messageBox}
+          draftKey={routedDraftKey}
+          onOpenFile={openerIn(file.root)}
+          onClose={() => tabs.actions.onClose([key])}
+          pane={chrome}
+        />
+      </Suspense>
     );
   };
 

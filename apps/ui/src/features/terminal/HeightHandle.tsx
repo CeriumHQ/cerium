@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 import { clampWidth } from "../../app/panelLayout.ts";
 
@@ -30,6 +30,9 @@ export function HeightHandle({
   onCommit: (height: number) => void;
 }) {
   const [drag, setDrag] = useState<{ readonly y: number; readonly height: number }>();
+  const frameRef = useRef(0);
+  const pendingHeightRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => cancelAnimationFrame(frameRef.current), []);
 
   const heightAt = (event: PointerEvent<HTMLDivElement>) =>
     drag ? clampWidth(drag.height + (drag.y - event.clientY), min, max) : height;
@@ -67,14 +70,32 @@ export function HeightHandle({
         setDrag({ y: event.clientY, height });
       }}
       onPointerMove={(event) => {
-        if (drag) onResize(heightAt(event));
+        if (!drag) return;
+        pendingHeightRef.current = heightAt(event);
+        if (frameRef.current !== 0) return;
+        frameRef.current = requestAnimationFrame(() => {
+          frameRef.current = 0;
+          const next = pendingHeightRef.current;
+          pendingHeightRef.current = undefined;
+          if (next !== undefined) onResize(next);
+        });
       }}
       onPointerUp={(event) => {
         if (!drag) return;
-        onCommit(heightAt(event));
+        cancelAnimationFrame(frameRef.current);
+        frameRef.current = 0;
+        pendingHeightRef.current = undefined;
+        const finalHeight = heightAt(event);
+        onResize(finalHeight);
+        onCommit(finalHeight);
         setDrag(undefined);
       }}
-      onPointerCancel={() => setDrag(undefined)}
+      onPointerCancel={() => {
+        cancelAnimationFrame(frameRef.current);
+        frameRef.current = 0;
+        pendingHeightRef.current = undefined;
+        setDrag(undefined);
+      }}
       onDoubleClick={() => set(fallback)}
       onKeyDown={onKeyDown}
       className="group absolute inset-x-0 -top-1 z-10 h-2 cursor-row-resize touch-none outline-none"

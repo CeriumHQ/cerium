@@ -90,15 +90,35 @@ export class CloudThreadState {
 
   /** Called with exactly the accepted suffix and inside its upload transaction. */
   append(start: number, previous: number | null, events: ReadonlyArray<UiEvent>): number | null {
-    this.indexBatch(start, events);
-    if (start !== 0 && previous !== start) return null;
-    const inputs = events.filter(affectsThreadState);
+    return this.appendBatches(start, previous, [{ start, events }]);
+  }
+
+  /** Indexes each batch's projections and folds the thread checkpoint once across all batches. */
+  appendBatches(
+    start: number,
+    previous: number | null,
+    batches: ReadonlyArray<{ readonly start: number; readonly events: ReadonlyArray<UiEvent> }>,
+  ): number | null {
+    let total = 0;
+    const inputs: Array<UiEvent> = [];
+    const contiguous = start === 0 || previous === start;
+    for (const batch of batches) {
+      this.indexBatch(batch.start, batch.events);
+      total += batch.events.length;
+      if (contiguous) {
+        for (let i = 0; i < batch.events.length; i++) {
+          const event = batch.events[i]!;
+          if (affectsThreadState(event)) inputs.push(event);
+        }
+      }
+    }
+    if (!contiguous) return null;
     if (inputs.length > 0 || start === 0) {
       const state = start === 0 ? emptyThreadState() : this.readCheckpoint();
       if (state === undefined || !canAdvanceThreadState(state, inputs)) return null;
       this.saveCheckpoint(advanceThreadState(state, inputs));
     }
-    return start + events.length;
+    return start + total;
   }
 
   private *uploads() {

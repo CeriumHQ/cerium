@@ -245,17 +245,16 @@ export const inspectHostService = (options: InspectHostServiceOptions = {}): Hos
       parsed = parseLaunchdService(content);
     }
   } else if (platform === "win32") {
+    const content = readUtf16OrUtf8(paths.windowsVbs);
     installed =
       options.checkWindowsTask !== undefined
         ? options.checkWindowsTask()
-        : spawnSync("schtasks", ["/Query", "/TN", WINDOWS_TASK], {
+        : content !== undefined &&
+          spawnSync("schtasks", ["/Query", "/TN", WINDOWS_TASK], {
             stdio: "ignore",
             windowsHide: true,
           }).status === 0;
-    if (installed) {
-      const content = readUtf16OrUtf8(paths.windowsVbs);
-      if (content !== undefined) parsed = parseWindowsService(content);
-    }
+    if (installed && content !== undefined) parsed = parseWindowsService(content);
   }
 
   const override = env["CERIUM_HOST_DATA_DIR"]?.trim();
@@ -353,18 +352,18 @@ export const discoverHostDaemon = async (
   for (const directory of service.candidateDirectories) {
     if (!isDaemonRunning(directory)) continue;
 
-    let connection = readRuntimeConnection(directory);
+    let connection = readRuntimeConnection(directory, { verifiedRunning: true });
     if (connection === undefined && startupWaitMs > 0) {
       const deadline = Date.now() + startupWaitMs;
       while (connection === undefined && Date.now() < deadline && isDaemonRunning(directory)) {
         await wait(pollMs);
-        connection = readRuntimeConnection(directory);
+        connection = readRuntimeConnection(directory, { verifiedRunning: true });
       }
     }
 
     if (connection === undefined) {
       if (!isDaemonRunning(directory)) continue;
-      const runtime = readRuntimeStatus(directory);
+      const runtime = readRuntimeStatus(directory, { verifiedRunning: true });
       if (runtime !== undefined) {
         return {
           kind: "incompatible",
@@ -401,7 +400,7 @@ export const discoverHostDaemon = async (
     }
     if (isDaemonRunning(directory)) {
       await wait(Math.min(250, pollMs));
-      const fresh = readRuntimeConnection(directory);
+      const fresh = readRuntimeConnection(directory, { verifiedRunning: true });
       if (fresh !== undefined) {
         const freshCompatibility = checkRpcCompatibility(fresh.rpcVersion, expectedRpcVersion);
         if (freshCompatibility !== "compatible") {

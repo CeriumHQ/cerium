@@ -94,33 +94,66 @@ export const makeEffortRouting = (ctx: OrchestratorContext) => {
         return;
       }
 
-      const history = yield* store.listEvents(rt.info.id, {
-        tags: ["TurnInput", "TodosUpdated", "ConversationRewound"],
-      });
-      let task = "";
-      let latestRequest = "";
-      let pending: string[] = [];
-      for (const { payload } of history) {
-        if (payload._tag === "ConversationRewound") {
-          task = "";
-          latestRequest = "";
-          pending = [];
-        }
-        if (payload._tag === "TurnInput")
-          for (const item of payload.items) {
-            if (item._tag === "FromUser") {
-              if (!task) task = item.text;
-              if (item.text.length >= 80) latestRequest = item.text;
+      let lastInput: { readonly sequence: number; readonly at: number } | undefined;
+      if (rt.effortContext === undefined || rt.recent === undefined) {
+        // Hydrate effortContext and recent exchanges together in one indexed query on cold resume.
+        const history = yield* store.listEvents(rt.info.id, {
+          tags: [
+            "TurnInput",
+            "TodosUpdated",
+            "ConversationRewound",
+            ...(rt.recent === undefined ? (["MessageCompleted", "TurnCompleted"] as const) : []),
+          ],
+        });
+        let task = "";
+        let latestRequest = "";
+        let pending: string[] = [];
+        const recent: Array<Exchange> = [];
+        let sent: string | undefined;
+        let replied = "";
+        for (const event of history) {
+          const { payload } = event;
+          if (payload._tag === "ConversationRewound") {
+            task = "";
+            latestRequest = "";
+            pending = [];
+            recent.length = 0;
+            sent = undefined;
+            replied = "";
+          } else if (payload._tag === "TurnInput") {
+            lastInput = { sequence: event.sequence, at: event.at };
+            for (const item of payload.items) {
+              if (item._tag === "FromUser") {
+                if (!task) task = item.text;
+                if (item.text.length >= 80) latestRequest = item.text;
+              }
             }
+            if (rt.recent === undefined) {
+              sent = renderTurn(payload.items);
+              replied = "";
+            }
+          } else if (payload._tag === "TodosUpdated") {
+            pending = payload.items
+              .filter((item) => item.status === "pending" || item.status === "inProgress")
+              .slice(0, 12)
+              .map((item) => clipContext(item.text, 200));
+          } else if (payload._tag === "MessageCompleted") {
+            replied = payload.text;
+          } else if (payload._tag === "TurnCompleted" && sent !== undefined) {
+            recent.push({ sent, replied });
+            sent = undefined;
           }
-        if (payload._tag === "TodosUpdated")
-          pending = payload.items
-            .filter((item) => item.status === "pending" || item.status === "inProgress")
-            .slice(0, 12)
-            .map((item) => clipContext(item.text, 200));
+        }
+        if (rt.effortContext === undefined) rt.effortContext = { task, latestRequest, pending };
+        if (rt.recent === undefined) rt.recent = recent.slice(-RECENT_EXCHANGES);
       }
+      const { task, latestRequest, pending } = rt.effortContext;
       if (rt.lastTurn === undefined) {
-        const lastInput = history.findLast((event) => event.payload._tag === "TurnInput");
+        if (lastInput === undefined) {
+          const latest = yield* store.listEvents(rt.info.id, { tags: ["TurnInput"], latest: 1 });
+          const found = latest[0];
+          if (found !== undefined) lastInput = { sequence: found.sequence, at: found.at };
+        }
         if (lastInput) {
           const facts = yield* store.listEvents(rt.info.id, {
             afterSequence: lastInput.sequence,

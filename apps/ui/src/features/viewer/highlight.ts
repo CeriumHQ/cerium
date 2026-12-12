@@ -32,7 +32,7 @@ type Pending = { readonly id: number; readonly key: string; readonly listeners: 
 type Session = { readonly id: number; subscribers: number; opened?: Worker };
 
 /** An idle worker holds grammars, parsed sources and checkpoints; drop it once nothing has used it for a while. */
-export const WORKER_IDLE_MS = 30_000;
+export const WORKER_IDLE_MS = 5 * 60_000;
 
 let worker: Worker | undefined;
 let subscribers = 0;

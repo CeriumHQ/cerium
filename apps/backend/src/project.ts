@@ -116,18 +116,42 @@ export class Projects extends Context.Service<
 
       const findIcon = Effect.fn("Projects.findIcon")(function* (cwd: string) {
         const roots = [cwd];
-        for (const workspace of WORKSPACE_FOLDERS) {
-          const names = yield* fs
-            .readDirectory(path.join(cwd, workspace))
-            .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
+        const workspaceLists = yield* Effect.forEach(
+          WORKSPACE_FOLDERS,
+          (workspace) =>
+            fs.readDirectory(path.join(cwd, workspace)).pipe(
+              Effect.orElseSucceed((): ReadonlyArray<string> => []),
+              Effect.map((names) => ({ workspace, names })),
+            ),
+          { concurrency: "unbounded" },
+        );
+        for (const { workspace, names } of workspaceLists) {
           roots.push(
             ...names.toSorted((a, b) => a.localeCompare(b)).map((name) => path.join(cwd, workspace, name)),
           );
         }
+        const wantedNames = new Set<string>(ICON_NAMES);
         for (const root of roots) {
+          // Read each candidate folder once concurrently instead of up to 84 sequential `stat` calls per root.
+          const folderEntries = yield* Effect.forEach(
+            ICON_FOLDERS,
+            (folder) =>
+              fs.readDirectory(path.join(root, folder)).pipe(
+                Effect.map((entries) => {
+                  const matched = new Set<string>();
+                  for (const entry of entries) {
+                    if (wantedNames.has(entry)) matched.add(entry);
+                  }
+                  return matched;
+                }),
+                Effect.orElseSucceed(() => new Set<string>()),
+              ),
+            { concurrency: "unbounded" },
+          );
           for (const name of ICON_NAMES) {
-            for (const folder of ICON_FOLDERS) {
-              const file = path.join(root, folder, name);
+            for (let i = 0; i < ICON_FOLDERS.length; i++) {
+              if (!folderEntries[i]!.has(name)) continue;
+              const file = path.join(root, ICON_FOLDERS[i]!, name);
               if (!(yield* isFile(file))) continue;
               const bytes = yield* Effect.option(fs.readFile(file));
               if (Option.isNone(bytes)) continue;

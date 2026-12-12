@@ -1,6 +1,6 @@
+import { startChrome } from "./chrome.ts";
 import "./styles/downloads.css";
 
-import { startChrome } from "./chrome.ts";
 import { bindCopyButtons } from "./copy.ts";
 import { armGuess, askProcessor, download, handheld, linux, windows } from "./platform.ts";
 

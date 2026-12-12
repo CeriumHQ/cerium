@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Option, Path } from "effect";
+import { Effect, FileSystem, Path } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { homedir, tmpdir } from "node:os";
 
@@ -39,18 +39,26 @@ export const executablesOnPath = Effect.fn("executablesOnPath")(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const found: Array<string> = [];
+  const seen = new Set<string>();
+  const candidates: Array<string> = [];
   for (const folder of pathList.split(":")) {
     // An empty entry means the current folder, which `which` skips too.
     if (folder === "") continue;
     const candidate = path.join(folder, program);
-    if (found.includes(candidate)) continue;
-    const info = yield* fs.stat(candidate).pipe(Effect.option);
-    if (Option.isSome(info) && info.value.type === "File" && (info.value.mode & 0o111) !== 0) {
-      found.push(candidate);
-    }
+    if (seen.has(candidate)) continue;
+    seen.add(candidate);
+    candidates.push(candidate);
   }
-  return found as ReadonlyArray<string>;
+  const checked = yield* Effect.forEach(
+    candidates,
+    (candidate) =>
+      fs.stat(candidate).pipe(
+        Effect.map((info) => (info.type === "File" && (info.mode & 0o111) !== 0 ? candidate : undefined)),
+        Effect.orElseSucceed(() => undefined),
+      ),
+    { concurrency: "unbounded" },
+  );
+  return checked.filter((item): item is string => item !== undefined);
 });
 
 /**

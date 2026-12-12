@@ -30,6 +30,7 @@ const noDrafts: AccountDrafts = { ready: false, drafts: [] };
 const noTasks: AccountTasks = { ready: false, tasks: [] };
 
 const decodeEvents = Schema.decodeUnknownEffect(UiEvents);
+const decodeHistoryPage = Schema.decodeUnknownEffect(CloudHistoryPage);
 
 /** The account's threads after a notice from the relay. */
 export const applyNotice = (current: AccountThreads, event: RelayEvent): AccountThreads => {
@@ -174,15 +175,29 @@ export class CloudThreads extends Context.Service<
         const events = yield* account.relayEvents;
         while (true) {
           const event = yield* PubSub.take(events);
-          yield* SubscriptionRef.updateSome(threads, (current) =>
-            changedFrom(current, applyNotice(current, event)),
-          );
-          yield* SubscriptionRef.updateSome(drafts, (current) =>
-            changedFrom(current, applyDraftNotice(current, event)),
-          );
-          yield* SubscriptionRef.updateSome(tasks, (current) =>
-            changedFrom(current, applyTaskNotice(current, event)),
-          );
+          switch (event._tag) {
+            case "AccountThreads":
+            case "ThreadsChanged":
+            case "ReadChanged":
+              yield* SubscriptionRef.updateSome(threads, (current) =>
+                changedFrom(current, applyNotice(current, event)),
+              );
+              break;
+            case "AccountDrafts":
+            case "DraftsChanged":
+              yield* SubscriptionRef.updateSome(drafts, (current) =>
+                changedFrom(current, applyDraftNotice(current, event)),
+              );
+              break;
+            case "AccountTasks":
+            case "TasksChanged":
+              yield* SubscriptionRef.updateSome(tasks, (current) =>
+                changedFrom(current, applyTaskNotice(current, event)),
+              );
+              break;
+            default:
+              break;
+          }
         }
       }).pipe(Effect.scoped, Effect.forkScoped);
 
@@ -227,7 +242,7 @@ export class CloudThreads extends Context.Service<
             Effect.flatMap((value) =>
               Array.isArray(value)
                 ? decodeEvents(value).pipe(Effect.map((events) => ({ events, more: false })))
-                : Schema.decodeUnknownEffect(CloudHistoryPage)(value),
+                : decodeHistoryPage(value),
             ),
             Effect.mapError((error) =>
               error._tag === "AccountError"

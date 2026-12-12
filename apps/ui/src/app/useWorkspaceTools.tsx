@@ -1,7 +1,7 @@
 import { type AgentEvent, type ThreadId } from "@cerium/protocol";
 import { RegistryContext, useAtomRefresh, useAtomSet, useAtomValue } from "@effect/atom-react";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { useContext, useLayoutEffect, useRef } from "react";
+import { lazy, Suspense, useContext, useLayoutEffect, useRef } from "react";
 
 import { artifactEventsAtom, sendMessage } from "../backend/atoms.ts";
 import { refreshIssueList } from "../backend/issues.ts";
@@ -27,10 +27,8 @@ import { FILES_VERSION, type OpenFile } from "../features/files/model.ts";
 import { useFilesExplorer } from "../features/files/useFilesExplorer.tsx";
 import { GIT_VERSION } from "../features/git/model.ts";
 import { useSourceControl } from "../features/git/useSourceControl.tsx";
-import { GitHubPanel } from "../features/github/GitHubPanel.tsx";
 import { GITHUB_VERSION, githubKey, githubOfKey, type GitHubKind } from "../features/github/model.ts";
 import { nameGitHubTab } from "../features/github/tabs.ts";
-import { IssuesTab } from "../features/issues/IssuesTab.tsx";
 import { ISSUES_VERSION } from "../features/issues/model.ts";
 import {
   ACTIONS_VERSION,
@@ -40,7 +38,14 @@ import {
   labelledTerminalOf,
   scriptTerminalOf,
 } from "../features/terminal/model.ts";
-import { fittedSize } from "../features/terminal/session.ts";
+import { fittedSize } from "../features/terminal/fittedSize.ts";
+
+const GitHubPanel = lazy(() =>
+  import("../features/github/GitHubPanel.tsx").then((m) => ({ default: m.GitHubPanel })),
+);
+const IssuesTab = lazy(() =>
+  import("../features/issues/IssuesTab.tsx").then((m) => ({ default: m.IssuesTab })),
+);
 import { closeTerminal, terminalsAtom } from "../backend/terminals.ts";
 import { useTerminalDrawer } from "../features/terminal/useTerminalDrawer.tsx";
 import {
@@ -353,32 +358,38 @@ export function useWorkspaceTools({
   };
   const githubPanel =
     githubRoot === undefined || !githubOpen || settingsOpen ? undefined : (
-      <GitHubPanel
-        cwd={githubRoot}
-        openPull={openGitHub?.kind === "pr" && openGitHub.root === githubRoot ? openGitHub.number : undefined}
-        onOpenPull={(number, title) => openGitHubIn(githubRoot, "pr", number, title)}
-        review={selected === undefined ? undefined : { threadId: selected.thread.id, messageBox }}
-        {...(issuesOk
-          ? {
-              issues: (repository) => ({
-                content: (
-                  <IssuesTab
-                    cwd={githubRoot}
-                    repository={repository}
-                    activeNumber={
-                      openGitHub?.kind === "issue" && openGitHub.root === githubRoot
-                        ? openGitHub.number
-                        : undefined
-                    }
-                    onOpen={(number, title) => openGitHubIn(githubRoot, "issue", number, title)}
-                  />
-                ),
-                refresh: () => refreshIssueList(registry, githubRoot),
-              }),
-            }
-          : {})}
-        onClose={() => closePanel("github")}
-      />
+      <Suspense fallback={null}>
+        <GitHubPanel
+          cwd={githubRoot}
+          openPull={
+            openGitHub?.kind === "pr" && openGitHub.root === githubRoot ? openGitHub.number : undefined
+          }
+          onOpenPull={(number, title) => openGitHubIn(githubRoot, "pr", number, title)}
+          review={selected === undefined ? undefined : { threadId: selected.thread.id, messageBox }}
+          {...(issuesOk
+            ? {
+                issues: (repository) => ({
+                  content: (
+                    <Suspense fallback={null}>
+                      <IssuesTab
+                        cwd={githubRoot}
+                        repository={repository}
+                        activeNumber={
+                          openGitHub?.kind === "issue" && openGitHub.root === githubRoot
+                            ? openGitHub.number
+                            : undefined
+                        }
+                        onOpen={(number, title) => openGitHubIn(githubRoot, "issue", number, title)}
+                      />
+                    </Suspense>
+                  ),
+                  refresh: () => refreshIssueList(registry, githubRoot),
+                }),
+              }
+            : {})}
+          onClose={() => closePanel("github")}
+        />
+      </Suspense>
     );
   // The artifacts the open thread's lead drew, and its project's, which its machine lists when it can.
   const viewedLead = viewed ? leadOf(viewed.agents) : undefined;

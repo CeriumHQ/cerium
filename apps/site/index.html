@@ -339,6 +339,7 @@
                   width="2880"
                   height="1920"
                   fetchpriority="high"
+                  decoding="async"
                   data-shot="thread"
                   data-shot-alt
                   alt="The Ship it team at work in the Cerium theme: the Planning lead on Opus 5.5 handed tests to Codex, docs to OpenCode, and a read-only final review to Cursor, then summarized what each role did."
@@ -357,17 +358,16 @@
               <picture>
                 <source
                   media="(max-width: 700px)"
-                  srcset="./src/media/app/effort-thread-cerium-phone.webp"
                   width="1236"
                   height="2676"
                   data-shot="effort-thread"
                   data-phone
                 />
                 <img
-                  src="./src/media/app/effort-thread-cerium.webp"
                   width="2880"
                   height="1920"
                   loading="lazy"
+                  decoding="async"
                   data-shot="effort-thread"
                   alt="A thread on Auto effort: a quick lookup ran light, then a subtle race fix ran on High, with the hover reading Auto picked High, 91% distribution confidence, 0.5 seconds, $0.000031."
                 />
@@ -385,17 +385,16 @@
               <picture>
                 <source
                   media="(max-width: 700px)"
-                  srcset="./src/media/app/computer-thread-cerium-phone.webp"
                   width="1236"
                   height="2676"
                   data-shot="computer-thread"
                   data-phone
                 />
                 <img
-                  src="./src/media/app/computer-thread-cerium.webp"
                   width="2880"
                   height="1920"
                   loading="lazy"
+                  decoding="async"
                   data-shot="computer-thread"
                   alt="Codex on GPT-6 Luna looking at Safari and Figma through accessibility snapshots, editing tokens.css, and reloading Safari to re-check header contrast, with no physical pointer input."
                 />
@@ -411,19 +410,12 @@
               inert
             >
               <picture>
-                <source
-                  media="(max-width: 700px)"
-                  srcset="./src/media/app/review-cerium-phone.webp"
-                  width="1140"
-                  height="2072"
-                  data-shot="review"
-                  data-phone
-                />
+                <source media="(max-width: 700px)" width="1140" height="2072" data-shot="review" data-phone />
                 <img
-                  src="./src/media/app/review-cerium.webp"
                   width="1478"
                   height="1089"
                   loading="lazy"
+                  decoding="async"
                   data-shot="review"
                   alt="Three files changed by a Claude turn, with GPT-6 Luna on Codex listing two findings quoting lines of src/queue.ts, each with Send to agent and Dismiss buttons."
                 />
@@ -439,10 +431,10 @@
               inert
             >
               <img
-                src="./src/media/app/ci-fix-cerium.webp"
                 width="2880"
                 height="1920"
                 loading="lazy"
+                decoding="async"
                 data-shot="ci-fix"
                 alt="A thread started by a failed CI run on main: the agent found a backoff test waiting on real timers, switched it to fake timers, and all 37 tests pass."
               />
@@ -512,6 +504,7 @@
                   width="1184"
                   height="642"
                   loading="lazy"
+                  decoding="async"
                   data-shot="teams"
                   alt="The Ship it team in Settings: Planning leads on Opus 5.5 High, Design runs Claude Opus 5.5 Medium on Devin, Copy and Docs runs Gemini 4 Neon Medium on Antigravity, and a read-only Final Review runs Grok 4.7 High."
                 />
@@ -543,6 +536,7 @@
                   width="1184"
                   height="525"
                   loading="lazy"
+                  decoding="async"
                   data-shot="effort"
                   alt="The Effort router settings: Pick effort automatically is on, agents a lead starts use Auto, an OpenRouter key ending 9f4a, $0.04 spent this month and $0.23 estimated by month end."
                 />
@@ -581,6 +575,7 @@
                   width="1184"
                   height="383"
                   loading="lazy"
+                  decoding="async"
                   data-shot="computer"
                   alt="The Computer use settings: Let agents use this computer is on, Mouse and keyboard is off so agents act through apps' accessibility only, and a button to open the system's accessibility settings."
                 />

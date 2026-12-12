@@ -143,10 +143,22 @@ export const cacheSafeFromCatalog = (text: string): ReadonlyMap<string, boolean>
 /** Asks the user's `codex` which models its picker offers. No thread is started. */
 export const listCodexModels = Effect.fn("CodexAdapter.listModels")(function* (executablePath: string) {
   const server = yield* connect(executablePath);
-  const models = yield* listAllModels(server, false).pipe(
-    Effect.mapError(
-      (cause) => new HarnessFailure({ provider: "codex", message: "Could not list Codex models", cause }),
-    ),
+  // Run `model/list`, `config/read`, and `configRequirements/read` concurrently; then read
+  // `models_cache.json` after `model/list` finishes refreshing it.
+  const [models, config, requirements] = yield* Effect.all(
+    [
+      listAllModels(server, false).pipe(
+        Effect.mapError(
+          (cause) => new HarnessFailure({ provider: "codex", message: "Could not list Codex models", cause }),
+        ),
+      ),
+      server.request("config/read", { includeLayers: false }).pipe(
+        Effect.map((answer) => answer.config),
+        Effect.orElseSucceed(() => ({ service_tier: null })),
+      ),
+      server.request("configRequirements/read", undefined).pipe(Effect.orElseSucceed(() => undefined)),
+    ],
+    { concurrency: 3 },
   );
   // Read after `model/list`, which has Codex refresh the catalog when it's stale.
   const fs = yield* FileSystem.FileSystem;
@@ -155,15 +167,6 @@ export const listCodexModels = Effect.fn("CodexAdapter.listModels")(function* (e
     Effect.map(cacheSafeFromCatalog),
     Effect.orElseSucceed(() => undefined),
   );
-  // Which tiers run: the user's config and managed requirements can turn Fast or Ultrafast off. Either
-  // unreadable leaves every tier the catalog lists.
-  const config = yield* server.request("config/read", { includeLayers: false }).pipe(
-    Effect.map((answer) => answer.config),
-    Effect.orElseSucceed(() => ({ service_tier: null })),
-  );
-  const requirements = yield* server
-    .request("configRequirements/read", undefined)
-    .pipe(Effect.orElseSucceed(() => undefined));
   const speed = speedPolicy(config, requirements);
   return models.map((model) => toModelInfo(model, catalog, speed));
 }, Effect.scoped);

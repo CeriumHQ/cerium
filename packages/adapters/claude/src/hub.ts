@@ -179,13 +179,17 @@ export const makeClaudeHub = (
 ): HarnessHub => {
   const read = Effect.fn("ClaudeAdapter.hub.read")(function* (project: string) {
     const path = yield* Path.Path;
-    const [global, mcpJson, ...settings] = yield* Effect.forEach(
-      [globalFile(), `${project}/.mcp.json`, ...settingsFiles(project)],
-      readConfig,
+    const [[global, mcpJson, ...settings], user, own] = yield* Effect.all(
+      [
+        Effect.forEach([globalFile(), `${project}/.mcp.json`, ...settingsFiles(project)], readConfig, {
+          concurrency: "unbounded",
+        }),
+        readSkillFolders(path.join(configDir(), "skills"), "user"),
+        // A project in the home folder shares the user's skills folder.
+        readSkillFolders(path.join(project, ".claude", "skills"), "project"),
+      ],
+      { concurrency: 3 },
     );
-    const user = yield* readSkillFolders(path.join(configDir(), "skills"), "user");
-    // A project in the home folder shares the user's skills folder.
-    const own = yield* readSkillFolders(path.join(project, ".claude", "skills"), "project");
     const skills = [...user, ...own.filter((skill) => !user.some((each) => each.path === skill.path))];
     return claudeListing({ project, global: global ?? "", mcpJson: mcpJson ?? "", settings, skills });
   });

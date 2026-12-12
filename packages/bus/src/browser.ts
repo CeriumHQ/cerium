@@ -391,7 +391,9 @@ export const BrowserTools = Layer.effectDiscard(
                   : [
                       {
                         type: "image" as const,
-                        data: new Uint8Array(Buffer.from(outcome.image, "base64")),
+                        data: ((raw) => new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength))(
+                          Buffer.from(outcome.image, "base64"),
+                        ),
                         mimeType: "image/png",
                       },
                     ]),

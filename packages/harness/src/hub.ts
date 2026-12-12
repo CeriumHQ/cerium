@@ -267,22 +267,25 @@ export const readSkillFolders = Effect.fn("Hub.readSkillFolders")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const entries = yield* fs.readDirectory(folder).pipe(Effect.orElseSucceed((): Array<string> => []));
-  const skills = yield* Effect.forEach(entries, (entry) =>
-    fs.readFileString(path.join(folder, entry, "SKILL.md")).pipe(
-      Effect.map((text): ReadonlyArray<HubSkill> => {
-        const { name, description } = skillFrontMatter(text);
-        return [
-          {
-            name: name ?? entry,
-            ...(description ? { description } : {}),
-            scope,
-            path: path.join(folder, entry),
-            enabled: true,
-          },
-        ];
-      }),
-      Effect.orElseSucceed((): ReadonlyArray<HubSkill> => []),
-    ),
+  const skills = yield* Effect.forEach(
+    entries,
+    (entry) =>
+      fs.readFileString(path.join(folder, entry, "SKILL.md")).pipe(
+        Effect.map((text): ReadonlyArray<HubSkill> => {
+          const { name, description } = skillFrontMatter(text);
+          return [
+            {
+              name: name ?? entry,
+              ...(description ? { description } : {}),
+              scope,
+              path: path.join(folder, entry),
+              enabled: true,
+            },
+          ];
+        }),
+        Effect.orElseSucceed((): ReadonlyArray<HubSkill> => []),
+      ),
+    { concurrency: 16 },
   );
   return skills.flat().sort((a, b) => a.name.localeCompare(b.name));
 });

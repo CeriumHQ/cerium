@@ -598,8 +598,15 @@
   translate: -50% 0;
   rotate: 45deg;
   border-radius: 0.012em;
+  overflow: hidden;
+  box-shadow: 0 0 0.3em color-mix(in oklab, var(--spectrum-4) 30%, transparent);
+}
+
+.facet::before {
+  content: "";
+  position: absolute;
+  inset: -50%;
   background: conic-gradient(
-    from var(--turn, 0deg),
     var(--spectrum-1),
     var(--spectrum-2),
     var(--spectrum-3),
@@ -607,25 +614,22 @@
     var(--spectrum-5),
     var(--spectrum-1)
   );
-  box-shadow: 0 0 0.3em color-mix(in oklab, var(--spectrum-4) 30%, transparent);
-  animation: turn 8s linear infinite;
+  animation: facet-spin 8s linear infinite;
+}
+
+.facet[data-paused]::before {
+  animation-play-state: paused;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .facet {
+  .facet::before {
     animation: none;
   }
 }
 
-@property --turn {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-
-@keyframes turn {
+@keyframes facet-spin {
   to {
-    --turn: 360deg;
+    transform: rotate(360deg);
   }
 }
 

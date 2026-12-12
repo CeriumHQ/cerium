@@ -261,6 +261,7 @@ export const makeTurns = (ctx: OrchestratorContext, requests: UserRequests, hook
             // An image that can't be read any more is still named in the text.
             Effect.option,
           ),
+        { concurrency: 4 },
       );
       const images = read.flatMap(Option.toArray);
       const skills = fromUser.flatMap((item) =>
@@ -306,9 +307,11 @@ export const makeTurns = (ctx: OrchestratorContext, requests: UserRequests, hook
   ) =>
     Effect.gen(function* () {
       if (before === after) return;
-      const differing = yield* checkpoints.changes(work.folder, before, after);
+      const [differing, lines] = yield* Effect.all(
+        [checkpoints.changes(work.folder, before, after), checkpoints.lines(work.folder, before, after)],
+        { concurrency: 2 },
+      );
       if (differing.length === 0) return;
-      const lines = yield* checkpoints.lines(work.folder, before, after);
       const { files, more } = turnFiles(differing, lines, work);
       const [first, ...rest] = files;
       if (first === undefined) return;

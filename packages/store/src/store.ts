@@ -304,6 +304,32 @@ export class Store extends Context.Service<
       limit: number,
     ): Effect.Effect<ReadonlyArray<AgentEvent>, StoreError>;
     /**
+     * Completed messages carrying artifacts across `threadIds` and `agentIds`, using the partial
+     * `events_thread_artifact` index instead of scanning every message in the database.
+     */
+    listArtifactMessages(
+      threadIds: ReadonlyArray<ThreadId>,
+      agentIds: ReadonlyArray<AgentId>,
+      limit: number,
+    ): Effect.Effect<ReadonlyArray<AgentEvent>, StoreError>;
+    /** File paths referenced in `TurnInput`/`MessageQueued` attachments, without decoding every message. */
+    readonly listAttachmentPaths: Effect.Effect<ReadonlySet<string>, StoreError>;
+    /** Unresolved `QuestionAsked` events (still open on disk), without scanning resolved history. */
+    readonly listOpenQuestions: Effect.Effect<
+      ReadonlyArray<{ readonly threadId: ThreadId; readonly agentId: AgentId; readonly requestId: string }>,
+      StoreError
+    >;
+    /** Lightweight `(at, costUsd)` projection of `EffortRouted` events for spend status checks. */
+    readonly listEffortCosts: Effect.Effect<
+      ReadonlyArray<{ readonly at: number; readonly costUsd: number }>,
+      StoreError
+    >;
+    /** Subset of `threadIds` that have at least one event at or after `since`. */
+    threadsActiveSince(
+      threadIds: ReadonlyArray<ThreadId>,
+      since: number,
+    ): Effect.Effect<ReadonlySet<ThreadId>, StoreError>;
+    /**
      * The usage reported in `[from, to)`, with the events that say which model each turn ran on
      * (these from all time), by agent and in the order they happened.
      */
@@ -383,6 +409,14 @@ export class Store extends Context.Service<
           Effect.all([
             db.run(sql`PRAGMA synchronous = NORMAL`),
             db.run(sql`PRAGMA foreign_keys = ON`),
+            db.run(sql`PRAGMA temp_store = MEMORY`),
+            db.run(sql`PRAGMA cache_size = -32768`),
+            ...(options.filename === ":memory:"
+              ? []
+              : [
+                  db.run(sql`PRAGMA mmap_size = 268435456`),
+                  db.run(sql`PRAGMA journal_size_limit = 67108864`),
+                ]),
             // Full-text search over transcripts depends on FTS5; fail at startup rather than at first search.
             db.run(sql`CREATE VIRTUAL TABLE temp.fts5_probe USING fts5(x)`),
             db.run(sql`DROP TABLE temp.fts5_probe`),
@@ -445,10 +479,17 @@ export class Store extends Context.Service<
             const rows = yield* db
               .select({
                 ...eventColumns,
-                payload:
-                  sql`coalesce(${uiEvents.payload}, case when ${events.tag} <> 'ToolCallCompleted' then ${events.payload} end)`.mapWith(
-                    events.payload,
-                  ),
+                // `withoutImages` only strips `ToolCallCompleted` images >= 8192 chars with `"image"`.
+                // Any smaller or image-free tool result needs no `ui_events` row or write transaction.
+                payload: sql`coalesce(
+                  ${uiEvents.payload},
+                  case
+                    when ${events.tag} <> 'ToolCallCompleted'
+                      or length(${events.payload}) < 8192
+                      or instr(${events.payload}, '"image"') = 0
+                    then ${events.payload}
+                  end
+                )`.mapWith(events.payload),
               })
               .from(events)
               .leftJoin(uiEvents, eq(uiEvents.id, events.id))
@@ -459,26 +500,43 @@ export class Store extends Context.Service<
             }
           }
           for (let offset = 0; offset < missing.length; offset += SLIM_STEP) {
-            const compact = yield* db.transaction((tx) =>
-              Effect.gen(function* () {
-                // Read and fill together so slimming cannot remove an image between the two.
-                const rows = yield* tx
-                  .select(eventColumns)
-                  .from(events)
-                  .where(inArray(events.id, missing.slice(offset, offset + SLIM_STEP)));
-                const decoded = yield* Effect.forEach(rows, decodeEvent);
-                const projections: AgentEvent[] = [];
-                const compact = decoded.map((event) => {
-                  const lean = withoutImages(event);
-                  if (lean !== event) projections.push(lean);
-                  return lean;
-                });
-                if (projections.length > 0)
-                  yield* tx.insert(uiEvents).values(projections).onConflictDoNothing();
-                return compact;
-              }),
-            );
-            for (const event of compact) found.set(event.id, event);
+            const stepIds = missing.slice(offset, offset + SLIM_STEP);
+            // Read outside a write transaction first; only take `BEGIN IMMEDIATE` when an image actually
+            // needs projecting into `ui_events`, avoiding empty write transactions for text outputs
+            // that happen to mention `"image"`.
+            const candidateRows = yield* db
+              .select(eventColumns)
+              .from(events)
+              .where(inArray(events.id, stepIds));
+            const candidateDecoded = yield* Effect.forEach(candidateRows, decodeEvent);
+            const needsProjection: Array<string> = [];
+            for (const event of candidateDecoded) {
+              const lean = withoutImages(event);
+              if (lean !== event) needsProjection.push(event.id);
+              else found.set(event.id, lean);
+            }
+            if (needsProjection.length > 0) {
+              const compact = yield* db.transaction((tx) =>
+                Effect.gen(function* () {
+                  // Read and fill together so slimming cannot remove an image between the two.
+                  const rows = yield* tx
+                    .select(eventColumns)
+                    .from(events)
+                    .where(inArray(events.id, needsProjection));
+                  const decoded = yield* Effect.forEach(rows, decodeEvent);
+                  const projections: AgentEvent[] = [];
+                  const compact = decoded.map((event) => {
+                    const lean = withoutImages(event);
+                    if (lean !== event) projections.push(lean);
+                    return lean;
+                  });
+                  if (projections.length > 0)
+                    yield* tx.insert(uiEvents).values(projections).onConflictDoNothing();
+                  return compact;
+                }),
+              );
+              for (const event of compact) found.set(event.id, event);
+            }
             yield* Effect.yieldNow;
           }
           return ids.flatMap((id) => {
@@ -660,8 +718,20 @@ export class Store extends Context.Service<
                       worktree: seed.lead.worktree ?? null,
                     });
                     // Stay within SQLite's bound parameter limit even for long conversations.
+                    const uiProjections: Array<AgentEvent> = [];
                     for (let at = 0; at < seed.history.length; at += 100) {
-                      yield* tx.insert(events).values(seed.history.slice(at, at + 100).map(eventValues));
+                      const slice = seed.history.slice(at, at + 100);
+                      yield* tx.insert(events).values(slice.map(eventValues));
+                      for (const event of slice) {
+                        const compact = withoutImages(event);
+                        if (compact !== event) uiProjections.push(compact);
+                      }
+                    }
+                    for (let at = 0; at < uiProjections.length; at += 100) {
+                      yield* tx
+                        .insert(uiEvents)
+                        .values(uiProjections.slice(at, at + 100))
+                        .onConflictDoNothing();
                     }
                   }
                   const checkpoint = emptyThreadState();
@@ -683,11 +753,7 @@ export class Store extends Context.Service<
               ),
               allThreads.changed(thread.id),
             ),
-          getThread: (id) =>
-            query("Could not read the thread", db.select().from(threads).where(eq(threads.id, id))).pipe(
-              Effect.flatMap((rows) => Effect.forEach(rows, decodeThread)),
-              Effect.map((rows) => Option.fromNullishOr(rows[0])),
-            ),
+          getThread: (id) => allThreads.find(id),
           listThreads: allThreads.read,
           updateThread: (id, patch) =>
             query(
@@ -777,16 +843,17 @@ export class Store extends Context.Service<
             query("Could not update the agent", db.update(agents).set(patch).where(eq(agents.id, id))).pipe(
               allAgents.changed(id),
             ),
-          getAgent: (id) =>
-            query("Could not read the agent", db.select().from(agents).where(eq(agents.id, id))).pipe(
-              Effect.flatMap((rows) => Effect.forEach(rows, decodeAgent)),
-              Effect.map((rows) => Option.fromNullishOr(rows[0])),
-            ),
+          getAgent: (id) => allAgents.find(id),
           listAgents: (threadId) =>
-            query(
-              "Could not list agents",
-              db.select().from(agents).where(eq(agents.threadId, threadId)).orderBy(asc(agents.createdAt)),
-            ).pipe(Effect.flatMap((rows) => Effect.forEach(rows, decodeAgent))),
+            Effect.suspend(() => {
+              const cached = allAgents.peek();
+              if (cached !== undefined)
+                return Effect.succeed(cached.filter((agent) => agent.threadId === threadId));
+              return query(
+                "Could not list agents",
+                db.select().from(agents).where(eq(agents.threadId, threadId)).orderBy(asc(agents.createdAt)),
+              ).pipe(Effect.flatMap((rows) => Effect.forEach(rows, decodeAgent)));
+            }),
           listAllAgents: allAgents.read,
           overviewChanges: PubSub.subscribe(overviewChanges),
           syncedEventChanges: PubSub.subscribe(syncedEventChanges),
@@ -799,43 +866,57 @@ export class Store extends Context.Service<
                     db.transaction((tx) =>
                       restore(
                         Effect.gen(function* () {
-                          const stateInputs = new Map<
-                            ThreadId,
-                            {
-                              readonly checkpoint: ThreadStateCheckpoint | undefined;
-                              readonly events: Array<AgentEvent>;
-                            }
-                          >();
-                          for (const event of batch) {
+                          const stateByThread = new Map<ThreadId, Array<AgentEvent>>();
+                          const eventRows: Array<ReturnType<typeof eventValues>> = new Array(batch.length);
+                          const uiProjections: Array<AgentEvent> = [];
+                          for (let i = 0; i < batch.length; i++) {
+                            const event = batch[i]!;
                             const compact = withoutImages(event);
                             if (affectsThreadState(compact)) {
-                              let inputs = stateInputs.get(event.threadId);
-                              if (inputs === undefined) {
-                                // The insert trigger invalidates checkpoints even when an older binary writes.
-                                const [row] = yield* tx
-                                  .select()
-                                  .from(threadStates)
-                                  .where(eq(threadStates.threadId, event.threadId));
-                                inputs = {
-                                  checkpoint: Option.getOrUndefined(decodeCheckpoint(row?.checkpoint)),
-                                  events: [],
-                                };
-                                stateInputs.set(event.threadId, inputs);
+                              let list = stateByThread.get(event.threadId);
+                              if (list === undefined) {
+                                list = [];
+                                stateByThread.set(event.threadId, list);
                               }
-                              inputs.events.push(compact);
+                              list.push(compact);
                             }
                             // The harness's own payload stays out: nothing reads it back, and it was
                             // twice the size of the rest of the database.
-                            yield* tx.insert(events).values(eventValues(event));
-                            if (compact !== event) yield* tx.insert(uiEvents).values(compact);
+                            eventRows[i] = eventValues(event);
+                            if (compact !== event) uiProjections.push(compact);
                           }
-                          for (const [threadId, { checkpoint, events }] of stateInputs) {
+                          // Read checkpoints before inserting events because the insert trigger
+                          // deletes `thread_states` for any thread with state-affecting inserts.
+                          const checkpoints = new Map<ThreadId, ThreadStateCheckpoint | undefined>();
+                          if (stateByThread.size > 0) {
+                            const threadIds = [...stateByThread.keys()];
+                            const rows = yield* tx
+                              .select()
+                              .from(threadStates)
+                              .where(inArray(threadStates.threadId, threadIds));
+                            for (const row of rows) {
+                              checkpoints.set(
+                                row.threadId as ThreadId,
+                                Option.getOrUndefined(decodeCheckpoint(row.checkpoint)),
+                              );
+                            }
+                          }
+                          // Batch inserts (100 rows per statement) to avoid per-row round-trips while
+                          // staying well within SQLite's bound-parameter limit.
+                          for (let at = 0; at < eventRows.length; at += 100) {
+                            yield* tx.insert(events).values(eventRows.slice(at, at + 100));
+                          }
+                          for (let at = 0; at < uiProjections.length; at += 100) {
+                            yield* tx.insert(uiEvents).values(uiProjections.slice(at, at + 100));
+                          }
+                          for (const [threadId, threadEvents] of stateByThread) {
+                            const checkpoint = checkpoints.get(threadId);
                             // Older databases and late imports rebuild once, on the first state read.
-                            if (checkpoint === undefined || !canAdvanceThreadState(checkpoint, events))
+                            if (checkpoint === undefined || !canAdvanceThreadState(checkpoint, threadEvents))
                               continue;
                             yield* tx.insert(threadStates).values({
                               threadId,
-                              checkpoint: advanceThreadState(checkpoint, events),
+                              checkpoint: advanceThreadState(checkpoint, threadEvents),
                             });
                           }
                         }),
@@ -1140,12 +1221,121 @@ export class Store extends Context.Service<
                     .orderBy(desc(events.at), desc(events.sequence))
                     .limit(limit),
                 ).pipe(Effect.flatMap((rows) => Effect.forEach(rows, decodeEvent))),
+          listArtifactMessages: (threadIds, agentIds, limit) =>
+            threadIds.length === 0 || agentIds.length === 0
+              ? Effect.succeed([])
+              : query(
+                  "Could not list artifact messages",
+                  db
+                    .select(eventColumns)
+                    .from(events)
+                    .where(
+                      and(
+                        inArray(events.threadId, [...threadIds]),
+                        sql`${events.tag} = 'MessageCompleted' AND instr(json_extract(${events.payload}, '$.text'), 'artifact') > 0`,
+                        inArray(events.agentId, [...agentIds]),
+                      ),
+                    )
+                    .orderBy(desc(events.at), desc(events.sequence))
+                    .limit(limit),
+                ).pipe(Effect.flatMap((rows) => Effect.forEach(rows, decodeEvent))),
+          listAttachmentPaths: query(
+            "Could not list attachment paths",
+            db.values<[string]>(sql`
+              SELECT payload FROM events
+              WHERE tag IN ('TurnInput', 'MessageQueued')
+                AND instr(payload, '"attachments"') > 0
+            `),
+          ).pipe(
+            Effect.map((rows) => {
+              const paths = new Set<string>();
+              for (const [raw] of rows) {
+                try {
+                  const payload = JSON.parse(raw) as {
+                    readonly _tag?: string;
+                    readonly items?: ReadonlyArray<{
+                      readonly attachments?: ReadonlyArray<{ readonly path?: string }>;
+                    }>;
+                    readonly message?: { readonly attachments?: ReadonlyArray<{ readonly path?: string }> };
+                  };
+                  if (payload._tag === "TurnInput" && Array.isArray(payload.items)) {
+                    for (const item of payload.items) {
+                      if (Array.isArray(item.attachments)) {
+                        for (const attachment of item.attachments) {
+                          if (typeof attachment.path === "string") paths.add(attachment.path);
+                        }
+                      }
+                    }
+                  } else if (
+                    payload._tag === "MessageQueued" &&
+                    Array.isArray(payload.message?.attachments)
+                  ) {
+                    for (const attachment of payload.message.attachments) {
+                      if (typeof attachment.path === "string") paths.add(attachment.path);
+                    }
+                  }
+                } catch {
+                  // Malformed row ignored.
+                }
+              }
+              return paths;
+            }),
+          ),
+          listOpenQuestions: query(
+            "Could not list open questions",
+            db.values<[string, string, string]>(sql`
+              SELECT asked.thread_id, asked.agent_id, json_extract(asked.payload, '$.requestId') AS request_id
+              FROM events AS asked
+              WHERE asked.tag = 'QuestionAsked'
+                AND NOT EXISTS (
+                  SELECT 1 FROM events AS resolved
+                  WHERE resolved.agent_id = asked.agent_id
+                    AND resolved.tag = 'QuestionResolved'
+                    AND json_extract(resolved.payload, '$.requestId') = json_extract(asked.payload, '$.requestId')
+                )
+              ORDER BY asked.at, asked.sequence
+            `),
+          ).pipe(
+            Effect.map((rows) =>
+              rows.flatMap(([threadId, agentId, requestId]) =>
+                typeof requestId === "string"
+                  ? [{ threadId: threadId as ThreadId, agentId: agentId as AgentId, requestId }]
+                  : [],
+              ),
+            ),
+          ),
+          listEffortCosts: query(
+            "Could not read effort router usage",
+            db.values<[number, number]>(sql`
+              SELECT at, COALESCE(json_extract(payload, '$.costUsd'), 0)
+              FROM events
+              WHERE tag = 'EffortRouted'
+              ORDER BY at, sequence
+            `),
+          ).pipe(Effect.map((rows) => rows.map(([at, costUsd]) => ({ at, costUsd: Number(costUsd) })))),
+          threadsActiveSince: (threadIds, since) =>
+            threadIds.length === 0
+              ? Effect.succeed(new Set<ThreadId>())
+              : query(
+                  "Could not list active threads",
+                  db.values<[string]>(sql`
+                    SELECT DISTINCT thread_id FROM events
+                    WHERE thread_id IN (${sql.join(
+                      threadIds.map((id) => sql`${id}`),
+                      sql`, `,
+                    )}) AND at >= ${since}
+                  `),
+                ).pipe(Effect.map((rows) => new Set(rows.map(([id]) => id as ThreadId)))),
           // The fields are read in SQL, and only from the events that hold them: a turn's input can
           // carry attachments, which parsing for a model would read through.
           listSpendEvents: (from, to) =>
             query(
               "Could not read usage",
               db.values<[string, string, number, SpendEvent["tag"], ...Array<string | number | null>]>(sql`
+                WITH active(agent_id) AS (
+                  SELECT DISTINCT agent_id FROM events
+                  WHERE tag = 'UsageReported' AND at >= ${from} AND at < ${to}
+                )
                 SELECT agent_id, thread_id, at, tag,
                   CASE WHEN tag IN ('SessionStarted', 'ModelChanged', 'UsageReported')
                     THEN json_extract(payload, '$.model') END,
@@ -1160,8 +1350,13 @@ export class Store extends Context.Service<
                     THEN json_extract(payload, '$.effort') END,
                   CASE WHEN tag = 'ModelChanged' THEN json_extract(payload, '$.speed') END
                 FROM events
-                WHERE tag IN ('SessionStarted', 'ModelChanged', 'TurnInput', 'EffortRouted')
-                  OR (tag = 'UsageReported' AND at >= ${from} AND at < ${to})
+                WHERE (
+                  agent_id IN (SELECT agent_id FROM active)
+                  AND tag IN ('SessionStarted', 'ModelChanged', 'TurnInput', 'EffortRouted')
+                  AND at < ${to}
+                ) OR (
+                  tag = 'UsageReported' AND at >= ${from} AND at < ${to}
+                )
                 ORDER BY agent_id, sequence`),
             ).pipe(
               Effect.map((rows) =>

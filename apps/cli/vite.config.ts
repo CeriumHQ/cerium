@@ -5,6 +5,7 @@ export default defineConfig({
     entry: { cli: "src/cli.ts", backend: "../backend/src/main.ts" },
     format: "esm",
     platform: "node",
+    minify: true,
     deps: {
       neverBundle: true,
       alwaysBundle: [/^@cerium\//, /^@effect\/platform-node/],

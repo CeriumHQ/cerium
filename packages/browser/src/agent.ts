@@ -144,8 +144,6 @@ const stepOf = (step: AgentStep) =>
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-const base64 = (png: Uint8Array) => Buffer.from(png).toString("base64");
-
 const reviews = new Map<string, ReviewLedger>();
 let captureSequence = 0;
 
@@ -156,12 +154,15 @@ const reviewCapture = async (
     readonly fullPage: boolean;
     readonly of?: AgentTarget | undefined;
     readonly review?: ReviewRequest | undefined;
+    readonly settled?: boolean;
   },
 ): Promise<BrowserReport> => {
-  const inspection = (await page.inspect(false)) as Inspection;
-  const theme = await page.evaluate<string>(
-    "document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')",
-  );
+  const inspection = (await page.inspect(false)) as Inspection & { readonly theme?: string };
+  const theme =
+    inspection.theme ??
+    (await page.evaluate<string>(
+      "document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')",
+    ));
   const key = JSON.stringify([
     inspection.url,
     inspection.viewport,
@@ -190,10 +191,10 @@ const reviewCapture = async (
     ...requests.map((r) => `Request ${r.method} ${r.url}: ${r.failure}`),
   ].join("\n");
   if (issue) return { text: `${context}\n${issue}` };
-  const png = await page.screenshot(options);
+  const shot = await page.screenshotBase64(options);
   const result = ledger?.record(
     key,
-    createHash("sha256").update(png).digest("hex"),
+    createHash("sha256").update(shot.bytes).digest("hex"),
     `capture-${++captureSequence}`,
     options.review ?? {},
   );
@@ -201,7 +202,7 @@ const reviewCapture = async (
     return { text: `${context}\nUnchanged; reuse ${result.capture}. No image sent.` };
   return {
     text: `${context}\n${result ? `${result.capture}, visual review ${result.rounds}.` : ""}`,
-    image: base64(png),
+    image: shot.base64,
   };
 };
 
@@ -246,9 +247,16 @@ export const runCommand = async (
         }
       }
       await page.settle();
-      lines.push(await pageLine(page), ...unreadLine(page));
-      if (!command.screenshot) return { text: lines.join("\n") };
-      const capture = await reviewCapture(page, { fullPage: false, of: command.of, review: command.review });
+      if (!command.screenshot) {
+        lines.push(await pageLine(page), ...unreadLine(page));
+        return { text: lines.join("\n") };
+      }
+      const capture = await reviewCapture(page, {
+        fullPage: false,
+        of: command.of,
+        review: command.review,
+        settled: true,
+      });
       return { ...capture, text: `${lines.join("\n")}\n${capture.text}` };
     }
     case "Screenshot": {

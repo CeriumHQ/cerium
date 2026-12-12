@@ -39,6 +39,7 @@ import { artifactFilesAtom, renderArtifact, type ArtifactFile } from "../../back
 import { shellBridge } from "../../backend/shell.ts";
 import { dialogBackdropClass } from "../../components/ui/FormDialog.tsx";
 import { MenuItem, MenuPopup, MenuRoot, MenuTrigger } from "../../components/ui/Menu.tsx";
+import { subscribeThemeAttributes } from "../../lib/themeObserver.ts";
 import { useMessageBox } from "../composer/messageBox.ts";
 import { artifactFileName, download, openInTab } from "./artifactExport.ts";
 import { CopyButton } from "./CopyButton.tsx";
@@ -72,15 +73,31 @@ const rememberHeight = (id: string, height: number) => {
 };
 
 /**
- * Changes to the mode (`data-theme`), the palette or the desktop's colours (`data-desktop`), which
- * together decide the window's colours.
+ * Single shared `window` "message" dispatcher for all mounted artifact frames: routes each
+ * postMessage in O(1) by `event.source` instead of fanning out to N window listeners.
  */
-const subscribeTheme = (onChange: () => void) => {
-  const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, {
-    attributeFilter: ["data-theme", "data-palette", "data-desktop"],
-  });
-  return () => observer.disconnect();
+const frameMessageHandlers = new Map<MessageEventSource, (event: MessageEvent) => void>();
+let frameMessageBound = false;
+const dispatchFrameMessage = (event: MessageEvent) => {
+  if (event.source === null) return;
+  frameMessageHandlers.get(event.source)?.(event);
+};
+const subscribeFrameMessage = (
+  source: MessageEventSource,
+  handler: (event: MessageEvent) => void,
+): (() => void) => {
+  frameMessageHandlers.set(source, handler);
+  if (!frameMessageBound) {
+    frameMessageBound = true;
+    window.addEventListener("message", dispatchFrameMessage);
+  }
+  return () => {
+    if (frameMessageHandlers.get(source) === handler) frameMessageHandlers.delete(source);
+    if (frameMessageHandlers.size === 0 && frameMessageBound) {
+      frameMessageBound = false;
+      window.removeEventListener("message", dispatchFrameMessage);
+    }
+  };
 };
 
 /** The theme last read, by the mode and palette it was read under. */
@@ -492,7 +509,7 @@ function ArtifactFrame({
   onPointer?: (inside: boolean) => void;
   onReply?: ((text: string) => void) | undefined;
 }) {
-  const themeKey = useSyncExternalStore(subscribeTheme, themeSnapshot);
+  const themeKey = useSyncExternalStore(subscribeThemeAttributes, themeSnapshot);
   const frame = useRef<HTMLIFrameElement>(null);
   const id = artifactId(code);
   const [height, setHeight] = useState(() => (remember ? heights.get(id) : startHeight));
@@ -516,9 +533,10 @@ function ArtifactFrame({
   }, [code, hostReady, filesRead, themeKey]);
 
   useEffect(() => {
+    const target = frame.current?.contentWindow;
+    if (!target) return;
     const onMessage = (event: MessageEvent) => {
-      const target = frame.current?.contentWindow;
-      if (!target || event.source !== target) return;
+      if (event.source !== target) return;
       const message = readFrameMessage(event.data);
       switch (message?.kind) {
         case "ready":
@@ -552,8 +570,7 @@ function ArtifactFrame({
           return;
       }
     };
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
+    return subscribeFrameMessage(target, onMessage);
   }, [id, remember, onError, onPointer, onReply]);
 
   // A new theme goes to the page, which restyles in place. Before the page is drawn, the host page

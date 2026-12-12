@@ -3,13 +3,17 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal, type IBuffer, type ITheme } from "@xterm/xterm";
 
+import "../../styles/terminal.css";
 import { usesCommandKey } from "../../lib/keys.ts";
 import { currentBinding, matchesBinding } from "../../lib/shortcuts.ts";
 import { lastText, OUTPUT_TAIL_CHARS, OUTPUT_TAIL_LINES } from "../composer/agentFix.ts";
 import { openLocally } from "../preview/model.ts";
 import { isOpenableLink } from "../transcript/menus.ts";
+import { fittedSize, setFittedSize, type Size } from "./fittedSize.ts";
 import { arrowSequence, type Arrow } from "./keys.ts";
 import { readTheme } from "./theme.ts";
+
+export { fittedSize, type Size };
 
 // One terminal's emulator on this side: xterm.js, kept for as long as the terminal is in use rather
 // than as long as the drawer shows it, so switching threads or tabs finds the screen and scrollback
@@ -48,10 +52,7 @@ const FIT_MS = 80;
 /** How long the visible part of the page holds still before a phone's keyboard counts as settled. */
 const KEYBOARD_SETTLE_MS = 120;
 
-export interface Size {
-  readonly cols: number;
-  readonly rows: number;
-}
+const isWindows = () => /win/i.test(navigator.platform);
 
 export interface SessionOptions {
   /** The Windows build whose ConPTY runs the shell, which wraps lines itself. */
@@ -61,13 +62,6 @@ export interface SessionOptions {
   /** The terminal's size changed, as its container did. */
   readonly onSize: (size: Size) => void;
 }
-
-const isWindows = () => /win/i.test(navigator.platform);
-
-let lastFitted: Size = { cols: 100, rows: 20 };
-
-/** The size a terminal was last fitted to, which a new one opens at, to draw its first prompt at the width it will have. */
-export const fittedSize = (): Size => lastFitted;
 
 /** Puts text on the clipboard; the page's clipboard needs a secure context, so a plain-http one falls back. */
 export const copyToClipboard = (text: string): void => {
@@ -283,7 +277,7 @@ export class TerminalSession {
     )
       return;
     this.#fit.fit();
-    lastFitted = this.size();
+    setFittedSize(this.size());
     this.#onFirstFit?.();
     this.#onFirstFit = undefined;
   }

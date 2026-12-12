@@ -46,9 +46,14 @@ if (!window.__ceriumUi) {
     const st = getComputedStyle(el);
     return st.visibility !== "hidden" && st.display !== "none" && Number(st.opacity) > 0.01;
   };
-  const names = (el) => {
+  const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "META", "LINK", "HEAD", "BR", "HR"]);
+  const attrNames = (el) => {
     const out = [el.getAttribute("aria-label"), el.getAttribute("title"), el.getAttribute("placeholder"), el.getAttribute("alt")];
     if (el instanceof HTMLInputElement && ["button", "submit", "reset"].includes(el.type)) out.push(el.value);
+    return out;
+  };
+  const names = (el) => {
+    const out = attrNames(el);
     out.push(el.innerText);
     return out.filter((n) => n !== null && n !== undefined && String(n).trim() !== "");
   };
@@ -73,13 +78,21 @@ if (!window.__ceriumUi) {
     const want = norm(target.text);
     let scored = [];
     for (const el of document.querySelectorAll("body *")) {
+      if (SKIP_TAGS.has(el.tagName) || !visible(el)) continue;
       let score = 0;
-      for (const n of names(el)) {
+      for (const n of attrNames(el)) {
+        if (n === null || n === undefined) continue;
         const v = norm(n);
-        if (v === want) score = 2;
+        if (v === "") continue;
+        if (v === want) { score = 2; break; }
         else if (score === 0 && v.includes(want)) score = 1;
       }
-      if (score > 0 && visible(el)) scored.push({ el, score, inter: el.matches(interactive) });
+      if (score < 2) {
+        const text = norm(el.innerText);
+        if (text === want) score = 2;
+        else if (score === 0 && text !== "" && text.includes(want)) score = 1;
+      }
+      if (score > 0) scored.push({ el, score, inter: el.matches(interactive) });
     }
     const best = Math.max(0, ...scored.map((c) => c.score));
     scored = scored.filter((c) => c.score === best);
@@ -120,7 +133,8 @@ if (!window.__ceriumUi) {
         if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.value) item.value = el.value.slice(0, 80);
         elements.push(item);
       }
-      const result = { url: location.href, title: document.title, viewport: [innerWidth, innerHeight], scroll: [Math.round(scrollX), Math.round(scrollY)], elements };
+      const theme = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      const result = { url: location.href, title: document.title, theme, viewport: [innerWidth, innerHeight], scroll: [Math.round(scrollX), Math.round(scrollY)], elements };
       if (withText) result.text = (document.body?.innerText ?? "").slice(0, 6000);
       return result;
     },
@@ -279,7 +293,11 @@ export class Page {
   static async open(webSocketUrl: string, options: { readonly front?: boolean } = {}): Promise<Page> {
     const page = new Page(await Cdp.connect(webSocketUrl));
     page.front = options.front ?? false;
-    await Promise.all([page.cdp.send("Page.enable"), page.cdp.send("Runtime.enable")]);
+    await Promise.all([
+      page.cdp.send("Page.enable"),
+      page.cdp.send("Runtime.enable"),
+      page.cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: HELPERS }),
+    ]);
     if (page.front) await page.bringBack();
     return page;
   }
@@ -294,7 +312,13 @@ export class Page {
     await Promise.all([
       session.send("Page.enable"),
       session.send("Runtime.enable"),
-      session.send("Network.enable"),
+      session.send("Page.addScriptToEvaluateOnNewDocument", { source: HELPERS }),
+      // We never call `Network.getResponseBody`, so disable Chromium's 100 MB response body buffer.
+      session.send("Network.enable", {
+        maxTotalBufferSize: 0,
+        maxResourceBufferSize: 0,
+        maxPostDataSize: 0,
+      }),
     ]);
     return page;
   }
@@ -396,7 +420,11 @@ export class Page {
     return result.result?.value as T;
   }
 
-  private helper<T>(call: string): Promise<T> {
+  private async helper<T>(call: string): Promise<T> {
+    const result = await this.evaluate<{ readonly hit: true; readonly value: T } | { readonly hit: false }>(
+      `window.__ceriumUi ? { hit: true, value: ${call} } : { hit: false }`,
+    );
+    if (result.hit) return result.value;
     return this.evaluate<T>(`${HELPERS}\n${call}`);
   }
 
@@ -501,10 +529,21 @@ export class Page {
 
   /** `find` for an action: gives the target up to `ACTION_WAIT_MS` to show before failing. */
   private async locate(target: Target): Promise<Found> {
-    if (target.x === undefined) {
-      await this.waitFor(target, { gone: false, timeoutMs: ACTION_WAIT_MS }).catch(() => undefined);
+    if (target.x !== undefined && target.y !== undefined) return this.find(target);
+    const deadline = Date.now() + ACTION_WAIT_MS;
+    for (;;) {
+      try {
+        return await this.find(target);
+      } catch (error: unknown) {
+        if (
+          !(error instanceof CdpError && /^Nothing visible|^Only/.test(error.message)) ||
+          Date.now() > deadline
+        ) {
+          throw error;
+        }
+      }
+      await sleep(150);
     }
-    return this.find(target);
   }
 
   /** Waits until the target shows, or with `gone` until it no longer does. */
@@ -705,12 +744,13 @@ export class Page {
     return this.helper(`window.__ceriumUi.inspect(${withText})`);
   }
 
-  /** A PNG of the viewport, the whole page, or one element. */
-  async screenshot(options: {
+  /** A PNG of the viewport, the whole page, or one element, returning the raw CDP base64 string too. */
+  async screenshotBase64(options: {
     readonly fullPage: boolean;
     readonly of?: Target | undefined;
-  }): Promise<Uint8Array> {
-    await this.settle(60);
+    readonly settled?: boolean;
+  }): Promise<{ readonly base64: string; readonly bytes: Uint8Array }> {
+    if (!options.settled) await this.settle(60);
     let clip: { x: number; y: number; width: number; height: number; scale: number } | undefined;
     if (options.of !== undefined) {
       const found = await this.locate(options.of);
@@ -739,6 +779,15 @@ export class Page {
       { format: "png", ...(clip ? { clip, captureBeyondViewport: true } : {}) },
       30_000,
     );
-    return Buffer.from(shot.data as string, "base64");
+    const base64 = shot.data as string;
+    return { base64, bytes: Buffer.from(base64, "base64") };
+  }
+
+  /** A PNG of the viewport, the whole page, or one element. */
+  async screenshot(options: {
+    readonly fullPage: boolean;
+    readonly of?: Target | undefined;
+  }): Promise<Uint8Array> {
+    return (await this.screenshotBase64(options)).bytes;
   }
 }

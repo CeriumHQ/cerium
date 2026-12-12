@@ -1,6 +1,15 @@
 import type { AccountState, Channel } from "@cerium/protocol";
 import { Option, Schema } from "effect";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -54,9 +63,25 @@ export const isDaemonRunning = (directory: string): boolean => {
   }
 };
 
+export interface ReadRuntimeOptions {
+  /** Skip re-probing `daemon.lock` when the caller just verified `isDaemonRunning(directory)`. */
+  readonly verifiedRunning?: boolean;
+}
+
+interface CachedConnection {
+  readonly mtimeMs: number;
+  readonly size: number;
+  readonly ino: number;
+  readonly record: RuntimeConnection | undefined;
+}
+const connectionCache = new Map<string, CachedConnection>();
+
 /** Only a process holding the OS lock for this directory can publish live status. */
-export const readRuntimeStatus = (directory: string): RuntimeStatus | undefined => {
-  if (!isDaemonRunning(directory)) return undefined;
+export const readRuntimeStatus = (
+  directory: string,
+  options?: ReadRuntimeOptions,
+): RuntimeStatus | undefined => {
+  if (!options?.verifiedRunning && !isDaemonRunning(directory)) return undefined;
   try {
     return Option.getOrUndefined(decodeStatus(readFileSync(join(directory, "runtime.json"), "utf8")));
   } catch (error) {
@@ -70,15 +95,36 @@ export const readRuntimeStatus = (directory: string): RuntimeStatus | undefined 
  * Reads the local RPC handoff published by a live headless daemon in `directory`.
  * Verified against `daemon.lock` so stale files left after a crash are ignored.
  */
-export const readRuntimeConnection = (directory: string): RuntimeConnection | undefined => {
-  if (!isDaemonRunning(directory)) return undefined;
+export const readRuntimeConnection = (
+  directory: string,
+  options?: ReadRuntimeOptions,
+): RuntimeConnection | undefined => {
+  if (!options?.verifiedRunning && !isDaemonRunning(directory)) {
+    connectionCache.delete(directory);
+    return undefined;
+  }
+  const file = join(directory, "connection.json");
   try {
-    const record = Option.getOrUndefined(
-      decodeConnection(readFileSync(join(directory, "connection.json"), "utf8")),
-    );
-    if (record === undefined || record.token.length === 0 || !isLoopbackWsUrl(record.url)) return undefined;
+    const stat = statSync(file);
+    const cached = connectionCache.get(directory);
+    if (
+      cached !== undefined &&
+      cached.mtimeMs === stat.mtimeMs &&
+      cached.size === stat.size &&
+      cached.ino === stat.ino
+    ) {
+      return cached.record;
+    }
+    const decoded = Option.getOrUndefined(decodeConnection(readFileSync(file, "utf8")));
+    const record =
+      decoded === undefined || decoded.token.length === 0 || !isLoopbackWsUrl(decoded.url)
+        ? undefined
+        : decoded;
+    if (connectionCache.size > 16) connectionCache.clear();
+    connectionCache.set(directory, { mtimeMs: stat.mtimeMs, size: stat.size, ino: stat.ino, record });
     return record;
   } catch (error) {
+    connectionCache.delete(directory);
     if (typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT")
       return undefined;
     throw error;

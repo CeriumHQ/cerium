@@ -2,7 +2,7 @@ import { Schema } from "effect";
 
 import { AssistantOrigin } from "./assistants.ts";
 import { ReasoningEffort, StoredSpeed } from "./capabilities.ts";
-import { withFallback } from "./compat.ts";
+import { OpaqueJson, withFallback } from "./compat.ts";
 import { AgentId, EpochMillis, EventId, NonNegativeInt, ProviderId, ThreadId } from "./ids.ts";
 import { AccessMode, AgentState } from "./orchestration.ts";
 import { TaskEntry } from "./tasks.ts";
@@ -65,12 +65,12 @@ export const ReasoningCompleted = Schema.TaggedStruct("ReasoningCompleted", {
 export const ToolCallStarted = Schema.TaggedStruct("ToolCallStarted", {
   callId: Schema.NonEmptyString,
   toolName: Schema.NonEmptyString,
-  input: Schema.Unknown,
+  input: OpaqueJson,
 });
 
 export const ToolCallCompleted = Schema.TaggedStruct("ToolCallCompleted", {
   callId: Schema.NonEmptyString,
-  output: Schema.Unknown,
+  output: OpaqueJson,
   isError: Schema.Boolean,
 });
 
@@ -139,7 +139,7 @@ export const PermissionRequested = Schema.TaggedStruct("PermissionRequested", {
   toolName: Schema.NonEmptyString,
   /** One-line, human-readable description of what the agent wants to do. */
   summary: Schema.String,
-  input: Schema.Unknown,
+  input: OpaqueJson,
 });
 
 export const PermissionResolved = Schema.TaggedStruct("PermissionResolved", {
@@ -647,7 +647,7 @@ export const EffortRouted = Schema.TaggedStruct("EffortRouted", {
   decisionModel: Schema.optionalKey(Schema.String),
   levels: Schema.optionalKey(Schema.Array(ReasoningEffort)),
   probabilities: Schema.optionalKey(Schema.Array(Schema.Finite)),
-  question: Schema.optionalKey(Schema.Unknown),
+  question: Schema.optionalKey(OpaqueJson),
   beforeEffort: Schema.optionalKey(ReasoningEffort),
   /** The level the turn runs at when the router can't decide: the user's fallback, on this model. */
   baselineEffort: Schema.optionalKey(ReasoningEffort),
@@ -782,6 +782,6 @@ export const AgentEvent = Schema.Struct({
   at: EpochMillis,
   payload: EventPayload,
   /** The untouched provider payload this event was translated from. */
-  raw: Schema.optionalKey(Schema.Unknown),
+  raw: Schema.optionalKey(OpaqueJson),
 });
 export type AgentEvent = typeof AgentEvent.Type;

@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { access, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, normalize } from "node:path";
 
@@ -55,8 +55,73 @@ interface Family {
   readonly label: string;
   readonly style: Style;
   /** Where its program lives, by platform; `PATH` entries are looked up by file name. */
-  readonly locations: (platform: Platform, env: Env) => ReadonlyArray<string>;
+  readonly locations: (platform: Platform, env: Env, fs: ScanCache) => Promise<ReadonlyArray<string>>;
 }
+
+interface ScanCache {
+  readonly list: (parent: string) => Promise<ReadonlyArray<string>>;
+  readonly lookup: (folder: string, name: string) => Promise<string | undefined>;
+  readonly exists: (path: string) => Promise<boolean>;
+}
+
+const createScanCache = (platform: Platform): ScanCache => {
+  const dirs = new Map<string, Promise<ReadonlyArray<string>>>();
+  const maps = new Map<string, Promise<ReadonlyMap<string, string> | undefined>>();
+  const seen = new Map<string, Promise<boolean>>();
+  const caseInsensitive = platform === "win32";
+
+  const list = (parent: string): Promise<ReadonlyArray<string>> => {
+    let entry = dirs.get(parent);
+    if (entry === undefined) {
+      entry = readdir(parent).catch(() => []);
+      dirs.set(parent, entry);
+    }
+    return entry;
+  };
+
+  const exists = (path: string): Promise<boolean> => {
+    let entry = seen.get(path);
+    if (entry === undefined) {
+      entry = access(path).then(
+        () => true,
+        () => false,
+      );
+      seen.set(path, entry);
+    }
+    return entry;
+  };
+
+  const dirMap = (folder: string): Promise<ReadonlyMap<string, string> | undefined> => {
+    let entry = maps.get(folder);
+    if (entry === undefined) {
+      entry = readdir(folder).then(
+        (names) => {
+          const map = new Map<string, string>();
+          for (const name of names) {
+            const key = caseInsensitive ? name.toLowerCase() : name;
+            if (!map.has(key)) map.set(key, name);
+          }
+          return map;
+        },
+        () => undefined,
+      );
+      maps.set(folder, entry);
+    }
+    return entry;
+  };
+
+  const lookup = async (folder: string, name: string): Promise<string | undefined> => {
+    const map = await dirMap(folder);
+    if (map !== undefined) {
+      const matched = map.get(caseInsensitive ? name.toLowerCase() : name);
+      return matched === undefined ? undefined : join(folder, matched);
+    }
+    const candidate = join(folder, name);
+    return (await exists(candidate)) ? candidate : undefined;
+  };
+
+  return { list, lookup, exists };
+};
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -76,7 +141,7 @@ const vscodeFamily = (
   id,
   label,
   style: "vscode",
-  locations: (platform, env) => {
+  locations: async (platform, env) => {
     if (platform === "win32") {
       const local = env["LOCALAPPDATA"];
       return [
@@ -126,7 +191,7 @@ const FAMILIES: ReadonlyArray<Family> = [
     id: "zed",
     label: "Zed",
     style: "zed",
-    locations: (platform, env) => {
+    locations: async (platform, env) => {
       if (platform === "win32") {
         const local = env["LOCALAPPDATA"];
         return local
@@ -146,67 +211,81 @@ const FAMILIES: ReadonlyArray<Family> = [
     id,
     label,
     style: "jetbrains",
-    locations: (platform, env) => {
-      if (platform === "win32") return jetbrainsWindows(env, folder, launcher);
-      if (platform === "darwin") return jetbrainsMac(folder, launcher);
-      return jetbrainsLinux(folder, launcher);
+    locations: (platform, env, fs) => {
+      if (platform === "win32") return jetbrainsWindows(env, folder, launcher, fs);
+      if (platform === "darwin") return jetbrainsMac(folder, launcher, fs);
+      return jetbrainsLinux(folder, launcher, fs);
     },
   })),
   {
     id: "visualStudio",
     label: "Visual Studio",
     style: "visualStudio",
-    locations: () => [],
+    locations: async () => [],
   },
 ];
 
 /** The subfolders of `parent` whose name starts with `prefix`, newest name first; none when it isn't there. */
-const children = (parent: string, prefix: string): ReadonlyArray<string> => {
-  try {
-    return readdirSync(parent)
-      .filter((name) => name.startsWith(prefix))
-      .toSorted()
-      .toReversed()
-      .map((name) => join(parent, name));
-  } catch {
-    return [];
-  }
+const children = async (parent: string, prefix: string, fs: ScanCache): Promise<ReadonlyArray<string>> => {
+  const entries = await fs.list(parent);
+  return entries
+    .filter((name) => name.startsWith(prefix))
+    .toSorted()
+    .toReversed()
+    .map((name) => join(parent, name));
 };
 
 /**
  * A JetBrains IDE on Windows: the installer's own folder under Program Files, the Toolbox app's
  * install under Local\Programs, and the builds Toolbox keeps under its own folder.
  */
-const jetbrainsWindows = (env: Env, folder: string, launcher: string): ReadonlyArray<string> => {
+const jetbrainsWindows = async (
+  env: Env,
+  folder: string,
+  launcher: string,
+  fs: ScanCache,
+): Promise<ReadonlyArray<string>> => {
   const exe = join("bin", `${launcher}64.exe`);
   const local = env["LOCALAPPDATA"];
-  return [
-    ...programFiles(env).flatMap((root) => children(join(root, "JetBrains"), folder)),
+  const roots = await Promise.all([
+    ...programFiles(env).map((root) => children(join(root, "JetBrains"), folder, fs)),
     ...(local
       ? [
-          ...children(join(local, "Programs"), folder),
-          ...children(
-            join(local, "JetBrains", "Toolbox", "apps", folder.replaceAll(" ", "-")),
-            "ch-",
-          ).flatMap((channel) => children(channel, "")),
+          children(join(local, "Programs"), folder, fs),
+          children(join(local, "JetBrains", "Toolbox", "apps", folder.replaceAll(" ", "-")), "ch-", fs).then(
+            async (channels) =>
+              (await Promise.all(channels.map((channel) => children(channel, "", fs)))).flat(),
+          ),
         ]
       : []),
-  ].map((root) => join(root, exe));
+  ]);
+  return roots.flat().map((root) => join(root, exe));
 };
 
-const jetbrainsMac = (folder: string, launcher: string): ReadonlyArray<string> =>
-  [
-    ...children("/Applications", folder),
-    ...children(join(homedir(), "Applications"), folder),
-    ...children(join(homedir(), "Applications", "JetBrains Toolbox"), folder),
-  ]
+const jetbrainsMac = async (
+  folder: string,
+  launcher: string,
+  fs: ScanCache,
+): Promise<ReadonlyArray<string>> => {
+  const groups = await Promise.all([
+    children("/Applications", folder, fs),
+    children(join(homedir(), "Applications"), folder, fs),
+    children(join(homedir(), "Applications", "JetBrains Toolbox"), folder, fs),
+  ]);
+  return groups
+    .flat()
     .filter((app) => app.endsWith(".app"))
     .map((app) => join(app, "Contents", "MacOS", launcher));
+};
 
-const jetbrainsLinux = (folder: string, launcher: string): ReadonlyArray<string> => [
+const jetbrainsLinux = async (
+  folder: string,
+  launcher: string,
+  fs: ScanCache,
+): Promise<ReadonlyArray<string>> => [
   join(homedir(), ".local", "share", "JetBrains", "Toolbox", "scripts", launcher),
   join("/snap/bin", launcher),
-  ...children("/opt", folder.replaceAll(" ", "-").toLowerCase()).map((root) =>
+  ...(await children("/opt", folder.replaceAll(" ", "-").toLowerCase(), fs)).map((root) =>
     join(root, "bin", `${launcher}.sh`),
   ),
   join("/usr/local/bin", launcher),
@@ -216,11 +295,11 @@ const jetbrainsLinux = (folder: string, launcher: string): ReadonlyArray<string>
  * Visual Studio's newest install that has the editor, which its installer's `vswhere` names (the Build
  * Tools have none, and name a script); nothing off Windows.
  */
-const visualStudioProgram = (env: Env): Promise<string | undefined> => {
+const visualStudioProgram = async (env: Env, fs: ScanCache): Promise<string | undefined> => {
   const root = env["ProgramFiles(x86)"] ?? env["ProgramFiles"];
-  if (root === undefined) return Promise.resolve(undefined);
+  if (root === undefined) return undefined;
   const vswhere = join(root, "Microsoft Visual Studio", "Installer", "vswhere.exe");
-  if (!existsSync(vswhere)) return Promise.resolve(undefined);
+  if (!(await fs.exists(vswhere))) return undefined;
   return new Promise((resolve) => {
     execFile(
       vswhere,
@@ -236,36 +315,54 @@ const visualStudioProgram = (env: Env): Promise<string | undefined> => {
       { windowsHide: true, timeout: 5_000 },
       (error, stdout) => {
         const found = error ? "" : (stdout.trim().split(/\r?\n/)[0] ?? "");
-        resolve(/devenv\.exe$/i.test(found) && existsSync(found) ? found : undefined);
+        if (!/devenv\.exe$/i.test(found)) {
+          resolve(undefined);
+          return;
+        }
+        void fs.exists(found).then((ok) => resolve(ok ? found : undefined));
       },
     );
   });
 };
 
 /** The first of `locations` that exists, which is a file for every editor but a JetBrains `.app`'s launcher. */
-const firstExisting = (locations: ReadonlyArray<string>): string | undefined =>
-  locations.find((location) => existsSync(location));
+const firstExisting = async (
+  locations: ReadonlyArray<string>,
+  fs: ScanCache,
+): Promise<string | undefined> => {
+  if (locations.length === 0) return undefined;
+  const results = await Promise.all(locations.map((location) => fs.exists(location)));
+  const index = results.indexOf(true);
+  return index === -1 ? undefined : locations[index];
+};
 
 /**
  * Where an editor on the `PATH` lives, for ones a package manager put there: the program's file name
  * looked up in each folder, with `.exe` too on Windows.
  */
-const onPath = (names: ReadonlyArray<string>, platform: Platform, env: Env): string | undefined => {
-  const separator = platform === "win32" ? ";" : ":";
-  const folders = (env["PATH"] ?? env["Path"] ?? "").split(separator).filter((each) => each !== "");
+const onPath = async (
+  names: ReadonlyArray<string>,
+  platform: Platform,
+  folders: ReadonlyArray<string>,
+  fs: ScanCache,
+): Promise<string | undefined> => {
   for (const folder of folders) {
     for (const name of names) {
-      const candidate = join(folder, platform === "win32" ? `${name}.exe` : name);
-      if (existsSync(candidate)) return candidate;
+      const found = await fs.lookup(folder, platform === "win32" ? `${name}.exe` : name);
+      if (found !== undefined) return found;
     }
   }
   return undefined;
 };
 
 /** On Windows, a launcher script on the `PATH` (`code.cmd`) sits in `bin`, beside the executable above it. */
-const windowsLauncherSibling = (cmd: string, exe: string): string | undefined => {
+const windowsLauncherSibling = async (
+  cmd: string,
+  exe: string,
+  fs: ScanCache,
+): Promise<string | undefined> => {
   const candidate = join(dirname(cmd), "..", exe);
-  return existsSync(candidate) ? normalize(candidate) : undefined;
+  return (await fs.exists(candidate)) ? normalize(candidate) : undefined;
 };
 
 /** The names an editor answers to on the `PATH`. */
@@ -284,31 +381,38 @@ export const findEditors = async (
   platform: Platform = process.platform as Platform,
   env: Env = process.env,
 ): Promise<ReadonlyArray<FoundEditor>> => {
-  const found: FoundEditor[] = [];
-  for (const family of FAMILIES) {
-    if (family.id === "visualStudio") {
-      if (platform !== "win32") continue;
-      const program = await visualStudioProgram(env);
-      if (program !== undefined) found.push({ id: family.id, label: family.label, program });
-      continue;
-    }
-    let program = firstExisting(family.locations(platform, env));
-    if (program === undefined) {
-      const named = PATH_NAMES[family.id];
-      const onTheWay = named === undefined ? undefined : onPath(named, platform, env);
-      if (onTheWay !== undefined) program = onTheWay;
-      else if (platform === "win32" && WINDOWS_EXE[family.id] !== undefined) {
-        // `code.cmd`, not `code.exe`, is what the PATH holds; its executable is one folder up.
-        const folders = (env["PATH"] ?? env["Path"] ?? "").split(";");
-        const cmd = folders
-          .map((folder) => join(folder, `${PATH_NAMES[family.id]?.[0]}.cmd`))
-          .find((candidate) => existsSync(candidate));
-        program = cmd === undefined ? undefined : windowsLauncherSibling(cmd, WINDOWS_EXE[family.id]!);
+  const fs = createScanCache(platform);
+  const separator = platform === "win32" ? ";" : ":";
+  const pathFolders = (env["PATH"] ?? env["Path"] ?? "").split(separator).filter((each) => each !== "");
+
+  const detected = await Promise.all(
+    FAMILIES.map(async (family): Promise<FoundEditor | undefined> => {
+      if (family.id === "visualStudio") {
+        if (platform !== "win32") return undefined;
+        const program = await visualStudioProgram(env, fs);
+        return program === undefined ? undefined : { id: family.id, label: family.label, program };
       }
-    }
-    if (program !== undefined) found.push({ id: family.id, label: family.label, program });
-  }
-  return found;
+      let program = await firstExisting(await family.locations(platform, env, fs), fs);
+      if (program === undefined) {
+        const named = PATH_NAMES[family.id];
+        const onTheWay = named === undefined ? undefined : await onPath(named, platform, pathFolders, fs);
+        if (onTheWay !== undefined) program = onTheWay;
+        else if (platform === "win32" && WINDOWS_EXE[family.id] !== undefined) {
+          // `code.cmd`, not `code.exe`, is what the PATH holds; its executable is one folder up.
+          const cmdName = `${PATH_NAMES[family.id]?.[0]}.cmd`;
+          let cmd: string | undefined;
+          for (const folder of pathFolders) {
+            cmd = await fs.lookup(folder, cmdName);
+            if (cmd !== undefined) break;
+          }
+          program =
+            cmd === undefined ? undefined : await windowsLauncherSibling(cmd, WINDOWS_EXE[family.id]!, fs);
+        }
+      }
+      return program === undefined ? undefined : { id: family.id, label: family.label, program };
+    }),
+  );
+  return detected.filter((editor): editor is FoundEditor => editor !== undefined);
 };
 
 /** What the UI is told: the editors, without where they live. */

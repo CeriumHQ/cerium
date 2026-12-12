@@ -171,6 +171,12 @@ export function createHighlightWorker(send: (response: HighlightResponse) => voi
       }
       case "close":
         sources.delete(request.document);
+        for (const [key, checkpoint] of checkpoints) {
+          if (checkpoint.document === request.document) checkpoints.delete(key);
+        }
+        for (const [id, job] of jobs) {
+          if (job.request.document === request.document) cancel(id);
+        }
         break;
       case "cancel":
         cancel(request.id);

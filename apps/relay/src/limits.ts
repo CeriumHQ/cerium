@@ -55,11 +55,13 @@ export const checksFor = (
   request: Request,
   resource: string | undefined,
   id: string | undefined,
+  parsedCredential?: Credential | null,
 ): ReadonlyArray<Check> => {
   const address = request.headers.get("CF-Connecting-IP") ?? "unknown";
   if (resource === "links" && id === undefined && request.method === "POST")
     return [{ limiter: "SIGN_IN_LIMIT", key: address }];
-  const device = deviceOf(request, resource);
+  const device =
+    parsedCredential === undefined ? deviceOf(request, resource) : (parsedCredential ?? undefined);
   if (device === undefined) return [{ limiter: "PUBLIC_LIMIT", key: address }];
   return [
     { limiter: "ADDRESS_LIMIT", key: address },
@@ -86,8 +88,9 @@ export const limit = async (
   request: Request,
   resource: string | undefined,
   id: string | undefined,
+  parsedCredential?: Credential | null,
 ): Promise<Response | undefined> => {
-  for (const { limiter, key } of checksFor(request, resource, id)) {
+  for (const { limiter, key } of checksFor(request, resource, id, parsedCredential)) {
     const { success } = await limiters[limiter].limit({ key });
     if (!success) return tooMany(PERIODS[limiter]);
   }

@@ -81,8 +81,17 @@ const policiesOf = (documents: ReadonlyArray<ConfigDocument>): ReadonlyArray<Pol
       : [],
   );
 
-const globMatches = (pattern: string, value: string) =>
-  new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*")}$`).test(value);
+const globCache = new Map<string, RegExp>();
+
+const globMatches = (pattern: string, value: string) => {
+  let regex = globCache.get(pattern);
+  if (regex === undefined) {
+    regex = new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*")}$`);
+    if (globCache.size > 256) globCache.clear();
+    globCache.set(pattern, regex);
+  }
+  return regex.test(value);
+};
 
 /** Whether OpenCode's policies leave `resource` (`mcp:<name>`, `skill:<name>`) on: the last match wins. */
 export const allowedBy = (policies: ReadonlyArray<Policy>, resource: string) =>
@@ -248,13 +257,18 @@ export const makeOpenCodeHub = (
 
   const read = (project: string) =>
     Effect.gen(function* () {
-      const documents = yield* documentsOf(project);
-      const policies = policiesOf(documents);
-      const listed = yield* withClient((client) =>
-        call("list its skills", (signal) =>
-          client.skill.list({ location: { directory: project } }, { signal }),
-        ),
+      const [documents, listed] = yield* Effect.all(
+        [
+          documentsOf(project),
+          withClient((client) =>
+            call("list its skills", (signal) =>
+              client.skill.list({ location: { directory: project } }, { signal }),
+            ),
+          ),
+        ],
+        { concurrency: 2 },
       );
+      const policies = policiesOf(documents);
       const path = yield* Path.Path;
       const scopeOf = (file: string): HubScope =>
         inside(file, project) ? "project" : inside(file, userFolder()) ? "user" : "bundled";
@@ -281,8 +295,13 @@ export const makeOpenCodeHub = (
           [path.join(homedir(), ".agents", "skills"), "user"],
           [path.join(homedir(), ".claude", "skills"), "user"],
         ];
-        for (const [folder, scope] of folders) {
-          for (const skill of yield* readSkillFolders(folder, scope)) {
+        const folderResults = yield* Effect.forEach(
+          folders,
+          ([folder, scope]) => readSkillFolders(folder, scope),
+          { concurrency: "unbounded" },
+        );
+        for (const found of folderResults) {
+          for (const skill of found) {
             if (
               !allowedBy(policies, `skill:${skill.name}`) &&
               !skills.some((each) => each.name === skill.name)

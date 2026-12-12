@@ -185,17 +185,26 @@ export class SourceControl extends Context.Service<
               worktree: { ...thread.worktree, id: checkoutId(thread.worktree.root), managed: true },
             });
         }
+        const capMap = <K, V>(map: Map<K, V>, max = 512) => {
+          while (map.size > max) {
+            const oldest = map.keys().next().value;
+            if (oldest === undefined) break;
+            map.delete(oldest);
+          }
+        };
         const discovered = new Map<ThreadId, { root: string; branch: string; at: number }>();
         const refreshedLinks = new Map<string, number>();
         yield* Stream.runForEach(scripts.ended, (event) =>
           Effect.sync(() => {
-            if (event.kind === "setup")
+            if (event.kind === "setup") {
               preparing.set(
                 event.threadId,
                 event.code === 0
                   ? "Ready"
                   : `Setup failed${event.code === undefined ? " or stopped" : ` (exit ${event.code})`}. Open its terminal or retry setup.`,
               );
+              capMap(preparing);
+            }
           }),
         ).pipe(Effect.forkScoped);
         let links: Array<SavedLink> = [];
@@ -435,33 +444,57 @@ export class SourceControl extends Context.Service<
               ),
             );
           }
-          for (const link of links.filter(
-            (link) => !link.unlinked && (link.threadId === threadId || sameCheckout(link.root, root)),
-          )) {
+          const staleLinks: Array<{
+            readonly url: string;
+            readonly kind: SavedLink["kind"];
+            readonly key: string;
+          }> = [];
+          const seenUrls = new Set<string>();
+          for (const link of links) {
+            if (link.unlinked || !(link.threadId === threadId || sameCheckout(link.root, root))) continue;
+            if (seenUrls.has(link.url)) continue;
+            seenUrls.add(link.url);
             const key = `${checkoutId(root)}:${link.url}`;
             const lastRefresh = refreshedLinks.get(key);
             if (lastRefresh !== undefined && now - lastRefresh < 30_000) continue;
             refreshedLinks.set(key, now);
-            yield* Effect.gen(function* () {
-              const current = yield* pullRead(root, link.url, link.kind === "issue");
-              yield* lock.withPermits(1)(
-                Effect.gen(function* () {
-                  links = links.map((saved) =>
-                    saved.url === link.url && sameCheckout(saved.root, root)
-                      ? { ...saved, value: current.value }
-                      : saved,
-                  );
-                  yield* save;
-                }),
-              );
-            }).pipe(
-              Effect.ignore,
-              Effect.onInterrupt(() =>
-                Effect.sync(() => {
-                  if (refreshedLinks.get(key) === now) refreshedLinks.delete(key);
-                }),
-              ),
+            capMap(refreshedLinks);
+            staleLinks.push({ url: link.url, kind: link.kind, key });
+          }
+          if (staleLinks.length > 0) {
+            const refreshed = yield* Effect.forEach(
+              staleLinks,
+              (link) =>
+                pullRead(root, link.url, link.kind === "issue").pipe(
+                  Effect.map((current) => ({ url: link.url, value: current.value })),
+                  Effect.option,
+                  Effect.onInterrupt(() =>
+                    Effect.sync(() => {
+                      if (refreshedLinks.get(link.key) === now) refreshedLinks.delete(link.key);
+                    }),
+                  ),
+                ),
+              { concurrency: 4 },
             );
+            const updatedByUrl = new Map<string, SavedLink["value"]>();
+            for (const item of refreshed) {
+              if (Option.isSome(item)) updatedByUrl.set(item.value.url, item.value.value);
+            }
+            if (updatedByUrl.size > 0) {
+              yield* lock
+                .withPermits(1)(
+                  Effect.gen(function* () {
+                    links = links.map((saved) => {
+                      const nextValue = sameCheckout(saved.root, root)
+                        ? updatedByUrl.get(saved.url)
+                        : undefined;
+                      return nextValue === undefined ? saved : { ...saved, value: nextValue };
+                    });
+                    yield* save;
+                  }),
+                )
+                .pipe(Effect.ignore);
+            }
           }
           const relevant = links.filter(
             (link) => !link.unlinked && (link.threadId === threadId || sameCheckout(link.root, root)),
@@ -767,9 +800,21 @@ export class SourceControl extends Context.Service<
             );
             const selected = command.scope === "turn" ? turns.slice(-1) : turns;
             const diff = (yield* Effect.forEach(selected, (turn) =>
-              Effect.forEach(turn.files, (file) =>
-                checkpoints.diff(thread.cwd, turn.before, turn.after, file.path, 3),
-              ),
+              checkpoints.diffFiles !== undefined
+                ? checkpoints
+                    .diffFiles(
+                      thread.cwd,
+                      turn.before,
+                      turn.after,
+                      turn.files.map((file) => file.path),
+                      3,
+                    )
+                    .pipe(Effect.map((part) => (part === "" ? [] : [part])))
+                : Effect.forEach(
+                    turn.files,
+                    (file) => checkpoints.diff(thread.cwd, turn.before, turn.after, file.path, 3),
+                    { concurrency: 4 },
+                  ),
             ))
               .flat()
               .join("\n");

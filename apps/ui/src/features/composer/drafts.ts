@@ -182,11 +182,97 @@ const decodeStamps = Schema.decodeUnknownOption(
 
 /** How long a gone draft's stamp is kept, against a device that was offline bringing it back. */
 const GONE_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+const SAVE_DEBOUNCE_MS = 250;
 
-export const readStamps = (): DraftStamps =>
-  Option.getOrElse(decodeStamps(stored(STAMPS_KEY) ?? ""), () => ({}));
+let stampsCache:
+  | { readonly key: string | undefined; readonly raw: string | undefined; readonly value: DraftStamps }
+  | undefined;
+let pendingSave:
+  | {
+      readonly storage: Storage | undefined;
+      readonly draftsKey: string | undefined;
+      readonly stampsKey: string | undefined;
+      readonly drafts: Drafts;
+      stamps?: DraftStamps;
+    }
+  | undefined;
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
-export const writeStamps = (stamps: DraftStamps) => remember(STAMPS_KEY, JSON.stringify(stamps));
+const currentStorage = (): Storage | undefined =>
+  typeof localStorage === "undefined" ? undefined : localStorage;
+
+const flushDraftsSave = () => {
+  if (saveTimer !== undefined) {
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+  }
+  const pending = pendingSave;
+  if (pending === undefined) return;
+  pendingSave = undefined;
+  if (
+    pending.storage === undefined ||
+    currentStorage() !== pending.storage ||
+    storageKey(DRAFTS_KEY) !== pending.draftsKey
+  ) {
+    return;
+  }
+  if (pending.stamps !== undefined) writeStamps(pending.stamps);
+  remember(DRAFTS_KEY, serializeDrafts(pending.drafts));
+};
+
+const scheduleDraftsSave = (drafts: Drafts, stamps: DraftStamps | undefined, immediate: boolean) => {
+  const storage = currentStorage();
+  const draftsKey = storageKey(DRAFTS_KEY);
+  const stampsKey = storageKey(STAMPS_KEY);
+  const sameScope =
+    pendingSave !== undefined && pendingSave.storage === storage && pendingSave.draftsKey === draftsKey;
+  const nextStamps = stamps ?? (sameScope ? pendingSave?.stamps : undefined);
+  pendingSave = {
+    storage,
+    draftsKey,
+    stampsKey,
+    drafts,
+    ...(nextStamps === undefined ? {} : { stamps: nextStamps }),
+  };
+  if (immediate) {
+    flushDraftsSave();
+    return;
+  }
+  if (saveTimer !== undefined) clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushDraftsSave, SAVE_DEBOUNCE_MS);
+};
+
+export const readStamps = (): DraftStamps => {
+  const key = storageKey(STAMPS_KEY);
+  if (
+    pendingSave?.stamps !== undefined &&
+    pendingSave.storage === currentStorage() &&
+    pendingSave.stampsKey === key
+  ) {
+    return pendingSave.stamps;
+  }
+  const raw = stored(STAMPS_KEY);
+  if (stampsCache !== undefined && stampsCache.key === key && stampsCache.raw === raw) {
+    return stampsCache.value;
+  }
+  const value = Option.getOrElse(decodeStamps(raw ?? ""), () => ({}));
+  stampsCache = { key, raw, value };
+  return value;
+};
+
+export const writeStamps = (stamps: DraftStamps) => {
+  const key = storageKey(STAMPS_KEY);
+  if (
+    pendingSave !== undefined &&
+    pendingSave.storage === currentStorage() &&
+    pendingSave.stampsKey === key
+  ) {
+    delete pendingSave.stamps;
+  }
+  const raw = JSON.stringify(stamps);
+  remember(STAMPS_KEY, raw);
+  stampsCache = { key, raw, value: stamps };
+};
 
 /** A short fingerprint of what a draft keeps, `""` when it keeps nothing. */
 export const fingerprint = (kept: StoredDraft | undefined): string => {
@@ -259,23 +345,47 @@ export const mergeDrafts = (current: Drafts, incoming: Drafts): Drafts =>
 export const draftsAtom: Atom.Writable<Drafts> = Atom.writable(
   (get): Drafts => {
     const onStorage = (event: StorageEvent) => {
+      if (event.key === storageKey(STAMPS_KEY)) {
+        stampsCache = undefined;
+        return;
+      }
       if (event.key !== storageKey(DRAFTS_KEY)) return;
+      pendingSave = undefined;
+      if (saveTimer !== undefined) {
+        clearTimeout(saveTimer);
+        saveTimer = undefined;
+      }
       const current = Option.getOrElse(get.self<Drafts>(), () => ({}));
       const merged = mergeDrafts(current, parseDrafts(event.newValue ?? undefined));
       revokeLostPreviews(current, merged);
       get.setSelf(merged);
     };
-    window.addEventListener("storage", onStorage);
-    get.addFinalizer(() => window.removeEventListener("storage", onStorage));
+    const onHide = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") flushDraftsSave();
+    };
+    const win = typeof window === "undefined" ? undefined : window;
+    const doc = typeof document === "undefined" ? undefined : document;
+    win?.addEventListener("storage", onStorage);
+    win?.addEventListener("pagehide", flushDraftsSave);
+    win?.addEventListener("beforeunload", flushDraftsSave);
+    doc?.addEventListener("visibilitychange", onHide);
+    get.addFinalizer(() => {
+      flushDraftsSave();
+      win?.removeEventListener("storage", onStorage);
+      win?.removeEventListener("pagehide", flushDraftsSave);
+      win?.removeEventListener("beforeunload", flushDraftsSave);
+      doc?.removeEventListener("visibilitychange", onHide);
+    });
     return parseDrafts(stored(DRAFTS_KEY));
   },
   (context, drafts: Drafts) => {
     const previous = context.get(draftsAtom);
     const stamps = readStamps();
     const stamped = stampChanges(previous, drafts, stamps, Date.now());
-    if (stamped !== stamps) writeStamps(stamped);
     context.setSelf(drafts);
-    remember(DRAFTS_KEY, serializeDrafts(drafts));
+    // Persist structural deletions/clears immediately; debounce rapid typing to keep keystrokes off storage I/O.
+    const immediate = Object.keys(drafts).length < Object.keys(previous).length;
+    scheduleDraftsSave(drafts, stamped !== stamps ? stamped : undefined, immediate);
   },
 ).pipe(Atom.keepAlive);
 

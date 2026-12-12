@@ -9,6 +9,7 @@ import { restartTerminal, terminalSessionAtom } from "../../backend/terminals.ts
 import { ContextMenuArea, MenuItem, MenuSeparator } from "../../components/ui/Menu.tsx";
 import { primaryHeld, usesCommandKey } from "../../lib/keys.ts";
 import { isCapturingBinding } from "../../lib/shortcuts.ts";
+import { subscribeThemeAttributes } from "../../lib/themeObserver.ts";
 import { appendAgentText, terminalSnippet, type AskAgentFix } from "../composer/agentFix.ts";
 import { AskAgentToFix } from "../composer/AskAgentToFix.tsx";
 import type { MessageBox } from "../composer/messageBox.ts";
@@ -52,12 +53,7 @@ export function TerminalView({
   useEffect(() => {
     if (session === undefined) return;
     session.setTheme();
-    const observer = new MutationObserver(() => session.setTheme());
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["data-theme", "data-palette", "data-desktop"],
-    });
-    return () => observer.disconnect();
+    return subscribeThemeAttributes(() => session.setTheme());
   }, [session]);
 
   useEffect(() => {

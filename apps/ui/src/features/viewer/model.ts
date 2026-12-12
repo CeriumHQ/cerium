@@ -95,11 +95,13 @@ export type FileView = "diff" | "file" | "rendered";
  * pane, the main area), it shows the same. Opening a file from the explorer's Changes sets "diff".
  */
 export const fileViewAtom = Atom.family((_key: string) =>
-  Atom.make<FileView | undefined>(undefined).pipe(Atom.keepAlive),
+  Atom.make<FileView | undefined>(undefined).pipe(Atom.setIdleTTL("15 minutes")),
 );
 
 /** A file's diff shows every unchanged line, not just those around its changes; by tab key. */
-export const wholeDiffAtom = Atom.family((_key: string) => Atom.make(false).pipe(Atom.keepAlive));
+export const wholeDiffAtom = Atom.family((_key: string) =>
+  Atom.make(false).pipe(Atom.setIdleTTL("15 minutes")),
+);
 
 export const DIFF_LAYOUT_KEY = "cerium:diffLayout";
 export const WRAP_KEY = "cerium:wrapLines";

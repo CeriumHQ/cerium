@@ -24,6 +24,7 @@ import {
   relayProtocols,
   type AssistantNotice,
   type ChannelId,
+  type ConnectionId,
   type ConnectedAssistant,
   type CloudThreadStateView,
   type ClaimLinkRequest,
@@ -202,6 +203,7 @@ interface Awaiting {
 }
 
 const SavedJson = Schema.fromJsonString(Schema.Union([Linked, Pending]));
+const decodeSaved = Schema.decodeOption(SavedJson);
 
 const decodeLinked = Schema.decodeUnknownOption(Schema.fromJsonString(Linked));
 
@@ -215,7 +217,96 @@ export const savedAccountId = (text: string | null, relayUrl: string): string | 
     : undefined;
 };
 
-const decodeMessage = Schema.decodeUnknownOption(Schema.fromJsonString(RelayMessage));
+const decodeRelayValue = Schema.decodeUnknownOption(RelayMessage);
+const ID_TOKEN = /^[A-Za-z0-9_-]+$/;
+const CHANNEL_OR_CONN_TOKEN = /^[A-Za-z0-9_-]{8,64}$/;
+
+const isTunnelPeer = (
+  value: unknown,
+): value is { readonly device: DeviceId; readonly connection: ConnectionId } =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as { device?: unknown }).device === "string" &&
+  ID_TOKEN.test((value as { device: string }).device) &&
+  typeof (value as { connection?: unknown }).connection === "string" &&
+  CHANNEL_OR_CONN_TOKEN.test((value as { connection: string }).connection);
+
+/**
+ * Fast-path JSON envelope decode for high-frequency tunnel frames (`Receive`, `Closed`,
+ * `Undeliverable`, `Gone`), falling back to Effect Schema for all other relay messages without
+ * double-parsing JSON.
+ */
+const decodeRelayFrame = (text: string): RelayMessage | undefined => {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const msg = raw as Record<string, unknown>;
+  const tag = msg["_tag"];
+  if (tag === "Receive") {
+    if (
+      isTunnelPeer(msg["from"]) &&
+      typeof msg["channel"] === "string" &&
+      CHANNEL_OR_CONN_TOKEN.test(msg["channel"]) &&
+      typeof msg["data"] === "string" &&
+      (msg["more"] === undefined || typeof msg["more"] === "boolean")
+    ) {
+      return {
+        _tag: "Receive",
+        from: { device: msg["from"].device, connection: msg["from"].connection },
+        channel: msg["channel"] as ChannelId,
+        data: msg["data"],
+        ...(msg["more"] === undefined ? {} : { more: msg["more"] }),
+      };
+    }
+    return undefined;
+  }
+  if (tag === "Closed") {
+    const reason = msg["reason"];
+    if (
+      isTunnelPeer(msg["from"]) &&
+      typeof msg["channel"] === "string" &&
+      CHANNEL_OR_CONN_TOKEN.test(msg["channel"]) &&
+      (reason === undefined || reason === "tooLarge")
+    ) {
+      return {
+        _tag: "Closed",
+        from: { device: msg["from"].device, connection: msg["from"].connection },
+        channel: msg["channel"] as ChannelId,
+        ...(reason === undefined ? {} : { reason }),
+      };
+    }
+    return undefined;
+  }
+  if (tag === "Undeliverable") {
+    const reason = msg["reason"];
+    if (
+      typeof msg["channel"] === "string" &&
+      CHANNEL_OR_CONN_TOKEN.test(msg["channel"]) &&
+      (reason === "offline" || reason === "forbidden")
+    ) {
+      return {
+        _tag: "Undeliverable",
+        channel: msg["channel"] as ChannelId,
+        reason,
+      };
+    }
+    return undefined;
+  }
+  if (tag === "Gone") {
+    if (typeof msg["connection"] === "string" && CHANNEL_OR_CONN_TOKEN.test(msg["connection"])) {
+      return {
+        _tag: "Gone",
+        connection: msg["connection"] as ConnectionId,
+      };
+    }
+    return undefined;
+  }
+  return Option.getOrUndefined(decodeRelayValue(raw));
+};
 
 /** How often a connected device pings the relay, and how long a silent connection is trusted. */
 const PING_EVERY = "15 seconds";
@@ -334,6 +425,11 @@ export class Account extends Context.Service<
     readonly openChannel: Effect.Effect<ChannelId, never, Scope.Scope>;
     /** Whether this device opened the channel, rather than another device. */
     isOwnChannel(channel: ChannelId): boolean;
+    /** Direct O(1) listener for a channel opened by this device, bypassing global PubSub fanout. */
+    readonly watchChannel?: (
+      channel: ChannelId,
+      onEvent: (event: RelayEvent) => void,
+    ) => Effect.Effect<void, never, Scope.Scope>;
   }
 >()("cerium/account/Account") {
   /** Requires `Vault`, an `HttpClient` and a `WebSocketConstructor`. */
@@ -351,6 +447,9 @@ export class Account extends Context.Service<
         const live = yield* Ref.make<Option.Option<Socket.Writer>>(Option.none());
         const tunnelEvents = yield* PubSub.unbounded<RelayEvent>();
         const ownChannels = new Set<string>();
+        const channelListeners = new Map<string, (event: RelayEvent) => void>();
+        /** Cached active credential to avoid repeated Vault/Keychain reads on every HTTP request. */
+        let cachedCredential: Credential | undefined;
         /**
          * Asks for the connection to be checked now; one waiting check stands for any number, with
          * the quickest of their waits.
@@ -455,11 +554,17 @@ export class Account extends Context.Service<
           Schema.encodeEffect(SavedJson)(saved).pipe(
             Effect.orDie,
             Effect.flatMap((text) => vault.write(text)),
+            Effect.tap(() =>
+              Effect.sync(() => {
+                cachedCredential = "_tag" in saved ? undefined : parseCredential(saved.credential);
+              }),
+            ),
           );
 
         /** Forgets the sign-in here, telling the user why when the relay ended it. */
         const forget = (error?: string) =>
           Effect.gen(function* () {
+            cachedCredential = undefined;
             const saved = yield* vault.write(undefined).pipe(Effect.result);
             let message = error;
             if (saved._tag === "Failure") {
@@ -491,6 +596,12 @@ export class Account extends Context.Service<
             yield* Ref.set(live, Option.some(writer));
             yield* Effect.addFinalizer(() =>
               Ref.set(live, Option.none()).pipe(
+                Effect.andThen(
+                  Effect.sync(() => {
+                    const lost: RelayEvent = { _tag: "RelayLost" };
+                    for (const listener of channelListeners.values()) listener(lost);
+                  }),
+                ),
                 Effect.andThen(PubSub.publish(tunnelEvents, { _tag: "RelayLost" })),
               ),
             );
@@ -551,7 +662,7 @@ export class Account extends Context.Service<
                     Queue.offerUnsafe(pongs, undefined);
                     continue;
                   }
-                  const message = Option.getOrUndefined(decodeMessage(frame));
+                  const message = decodeRelayFrame(frame);
                   if (message === undefined) {
                     // The relay and this build disagree on a message: reported, never with the frame.
                     yield* Effect.logWarning("Couldn't read a message from the relay").pipe(
@@ -561,6 +672,19 @@ export class Account extends Context.Service<
                   }
                   if (message._tag === "SignedOut") return yield* new SignedOff({ reason: message.reason });
                   if (message._tag !== "State") {
+                    if (
+                      message._tag === "Receive" ||
+                      message._tag === "Closed" ||
+                      message._tag === "Undeliverable"
+                    ) {
+                      const direct = channelListeners.get(message.channel);
+                      if (direct !== undefined) {
+                        direct(message);
+                        continue;
+                      }
+                    } else if (message._tag === "Gone") {
+                      for (const listener of channelListeners.values()) listener(message);
+                    }
                     yield* PubSub.publish(
                       tunnelEvents,
                       message._tag === "AccountThreads"
@@ -851,18 +975,23 @@ export class Account extends Context.Service<
         // ---- Acting on devices ---------------------------------------------------------------
 
         const readSaved = (text: string | undefined) =>
-          text === undefined ? undefined : Option.getOrUndefined(Schema.decodeOption(SavedJson)(text));
+          text === undefined ? undefined : Option.getOrUndefined(decodeSaved(text));
 
-        const signedIn = vault.read.pipe(
+        const readVaultCredential = vault.read.pipe(
           Effect.mapError((error) => new AccountError({ message: error.message })),
           Effect.map(readSaved),
           Effect.flatMap((saved) => {
             const credential =
               saved === undefined || "_tag" in saved ? undefined : parseCredential(saved.credential);
+            cachedCredential = credential;
             return credential === undefined
               ? Effect.fail(new AccountError({ message: "This device isn't signed in." }))
               : Effect.succeed(credential);
           }),
+        );
+
+        const signedIn = Effect.suspend(() =>
+          cachedCredential !== undefined ? Effect.succeed(cachedCredential) : readVaultCredential,
         );
 
         const sendAuthenticated = (request: HttpClientRequest.HttpClientRequest) =>
@@ -873,7 +1002,7 @@ export class Account extends Context.Service<
                 error.status !== 401
                   ? Effect.void
                   : Effect.gen(function* () {
-                      const current = yield* signedIn;
+                      const current = yield* readVaultCredential;
                       // A response can arrive after another sign-in replaced the rejected credential.
                       if (formatCredential(current) !== formatCredential(credential)) return;
                       yield* FiberHandle.clear(session);
@@ -899,7 +1028,8 @@ export class Account extends Context.Service<
           const current = yield* SubscriptionRef.get(state);
           if (current._tag === "SigningIn") return yield* cancelSignIn;
           if (current._tag !== "SignedIn") return;
-          const saved = yield* signedIn.pipe(Effect.result);
+          const saved = yield* readVaultCredential.pipe(Effect.result);
+          cachedCredential = undefined;
           yield* vault.write(undefined).pipe(
             Effect.mapError(
               (error) =>
@@ -962,9 +1092,10 @@ export class Account extends Context.Service<
           if (found === undefined || found.relayUrl !== relay) yield* forget();
           else if (!("_tag" in found)) {
             const credential = parseCredential(found.credential);
-            if (credential?.accountId === found.account.id && credential.deviceId === found.deviceId)
+            if (credential?.accountId === found.account.id && credential.deviceId === found.deviceId) {
+              cachedCredential = credential;
               yield* start(found);
-            else yield* forget(signedOffMessage.invalid);
+            } else yield* forget(signedOffMessage.invalid);
           } else if (found.link.expiresAt > Date.now()) yield* resumeLink(found);
           else yield* forget();
         }
@@ -1045,6 +1176,16 @@ export class Account extends Context.Service<
             (channel) => Effect.sync(() => ownChannels.delete(channel)),
           ),
           isOwnChannel: (channel) => ownChannels.has(channel),
+          watchChannel: (channel, onEvent) =>
+            Effect.acquireRelease(
+              Effect.sync(() => {
+                channelListeners.set(channel, onEvent);
+              }),
+              () =>
+                Effect.sync(() => {
+                  channelListeners.delete(channel);
+                }),
+            ),
           changes: SubscriptionRef.changes(state),
           signIn,
           cancelSignIn,
