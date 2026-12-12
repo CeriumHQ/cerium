@@ -1,5 +1,3 @@
-@import "./base.css";
-
 /* The home page's own rhythm: bands a little closer than the other pages', so the story stays short. */
 main {
   --band: clamp(4.5rem, 10vh, 7rem);

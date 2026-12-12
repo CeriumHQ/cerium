@@ -1,11 +1,12 @@
 // What every page shares: smooth scrolling, the top bar hardening once the page moves under it, and
 // download buttons that name the visitor's system and fetch its build.
 
-import Lenis from "lenis";
+import "./styles/base.css";
 
 import { armGuess, askProcessor, download, handheld, system } from "./platform.ts";
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const finePointer = matchMedia("(pointer: fine)").matches;
 
 /** The primary download buttons fetch this machine's build directly; the bar's goes to the list. */
 const pointDownloads = () => {
@@ -35,7 +36,8 @@ const pointApp = () => {
     use.setAttribute("href", "/icons.svg#mark-cerium");
 };
 
-const smoothScroll = () => {
+const smoothScroll = async () => {
+  const { default: Lenis } = await import("lenis");
   let frame = 0;
   const lenis = new Lenis({ lerp: 0.11, anchors: { onStart: wake } });
   function advance(time: number) {
@@ -53,15 +55,20 @@ const smoothScroll = () => {
 };
 
 /** `appOnHandheld`: on a phone or tablet, which runs no build, the download buttons open the web app. */
-export const startChrome = ({ appOnHandheld = false } = {}) => {
-  const lenis = reduced ? undefined : smoothScroll();
+export const startChrome = ({ appOnHandheld = false } = {}): void => {
+  // Touch devices use native inertial scrolling; only load Lenis on desktop fine-pointer devices.
+  if (!reduced && finePointer) void smoothScroll();
   const bar = document.querySelector<HTMLElement>("[data-bar]");
-  const onScroll = () => bar?.toggleAttribute("data-scrolled", scrollY > 24);
+  let scrolled: boolean | undefined;
+  const onScroll = () => {
+    const next = scrollY > 24;
+    if (next === scrolled) return;
+    scrolled = next;
+    bar?.toggleAttribute("data-scrolled", next);
+  };
   addEventListener("scroll", onScroll, { passive: true });
   onScroll();
 
   if (appOnHandheld && handheld) pointApp();
   else pointDownloads();
-
-  return lenis;
 };

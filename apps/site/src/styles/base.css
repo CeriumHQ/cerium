@@ -289,19 +289,27 @@ html.lenis body {
   height: 3.25rem;
   padding: 0 0.5rem 0 1rem;
   border-radius: 0.875rem;
-  transition:
-    background-color 300ms var(--ease-out),
-    box-shadow 300ms var(--ease-out),
-    backdrop-filter 300ms var(--ease-out);
 }
 
-.bar[data-scrolled] {
+.bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: -1;
+  pointer-events: none;
   background: var(--surface-overlay);
   box-shadow:
     inset 0 1px 0 oklch(1 0 0 / 0.08),
     inset 0 0 0 1px var(--line-subtle),
     0 1.25rem 2.75rem -1.5rem oklch(0 0 0 / 0.7);
   backdrop-filter: blur(1.375rem) saturate(1.4);
+  opacity: 0;
+  transition: opacity 300ms var(--ease-out);
+}
+
+.bar[data-scrolled]::before {
+  opacity: 1;
 }
 
 .brand {
