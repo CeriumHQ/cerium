@@ -363,7 +363,7 @@ runs:
           export CERIUM_SMOKE_INSTALLER
           CERIUM_SMOKE_INSTALLER="$(cygpath -aw "${installers[0]}")"
           # shellcheck disable=SC2016 # PowerShell expands these variables.
-          powershell.exe -NoProfile -NonInteractive -Command '
+          pwsh -NoProfile -NonInteractive -Command '
             $ErrorActionPreference = "Stop"
             $directory = Join-Path $env:RUNNER_TEMP "cerium-installed"
             $temporary = Join-Path $env:RUNNER_TEMP "cerium-installer"

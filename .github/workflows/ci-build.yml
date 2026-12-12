@@ -288,7 +288,7 @@ jobs:
     if: ${{ needs.plan.outputs.test_linux == 'true' }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.tests == '[]' && '{"include":[{"name":"unit-1","shard":"unit:1/2","browser":false},{"name":"unit-2","shard":"unit:2/2","browser":false},{"name":"isolated","shard":"browser+loopback","browser":true}]}' || '{"include":[{"name":"selected","shard":"","browser":true}]}') }}
+      matrix: ${{ fromJSON(needs.plan.outputs.tests == '[]' && '{"include":[{"name":"unit-1","shard":"unit:1/2","browser":false},{"name":"unit-2","shard":"unit:2/2+loopback","browser":false},{"name":"browser","shard":"browser","browser":true}]}' || '{"include":[{"name":"selected","shard":"","browser":true}]}') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

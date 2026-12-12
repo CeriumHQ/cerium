@@ -31,7 +31,7 @@ runs:
       run: |
         try {
           Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction SilentlyContinue
-          Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP -ErrorAction SilentlyContinue
+          Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, $env:RUNNER_TEMP, $env:RUNNER_TOOL_CACHE -ErrorAction SilentlyContinue
         } catch {
           "Defender left as it was: $_"
         }
@@ -59,10 +59,12 @@ runs:
       with:
         no-cache: ${{ runner.os == 'Windows' }}
 
-    # Fast-path Node 24 when it is already default on PATH (avoids setup-node's ~3-5s startup and
-    # `npm --version` check), falling back to actions/setup-node otherwise.
-    - id: node-check
+    # Fast-path Node 24 on images that ship Node 24 on default PATH (Ubuntu and Windows Arm64).
+    # Windows x64 and macOS keep Node 24 only in the toolcache, so go straight to actions/setup-node
+    # there instead of paying shell-launch overhead on a guaranteed miss.
+    - id: node-check-linux
       name: Check preinstalled Node 24
+      if: runner.os == 'Linux'
       shell: bash
       run: |
         if command -v node >/dev/null 2>&1 && node -e 'const [M, m] = process.versions.node.split(".").map(Number); process.exit(M === 24 && m >= 11 ? 0 : 1)'; then
@@ -71,8 +73,22 @@ runs:
           echo "found=false" >> "$GITHUB_OUTPUT"
         fi
 
+    - id: node-check-win-arm64
+      name: Check preinstalled Node 24
+      if: runner.os == 'Windows' && runner.arch == 'ARM64'
+      shell: pwsh
+      run: |
+        $found = 'false'
+        if (Get-Command node -ErrorAction SilentlyContinue) {
+          $v = (& node -p 'process.versions.node' 2>$null)
+          if ($LASTEXITCODE -eq 0 -and $v -match '^24\.(\d+)\.') {
+            if ([int]$Matches[1] -ge 11) { $found = 'true' }
+          }
+        }
+        "found=$found" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
     # Code runs on Node 24, the Node that Electron bundles in production.
-    - if: steps.node-check.outputs.found != 'true'
+    - if: steps.node-check-linux.outputs.found != 'true' && steps.node-check-win-arm64.outputs.found != 'true'
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version: 24
