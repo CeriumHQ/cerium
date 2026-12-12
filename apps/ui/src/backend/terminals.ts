@@ -4,7 +4,7 @@ import { Effect, Option, Queue, Schedule, Stream } from "effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { inputPieces } from "../features/terminal/model.ts";
-import { TerminalSession } from "../features/terminal/session.ts";
+import type { TerminalSession } from "../features/terminal/session.ts";
 import { Backend } from "./client.ts";
 import { machineAtom } from "./machine.ts";
 
@@ -83,11 +83,14 @@ export const commandSessionAtom = Atom.family((key: string) =>
 /** An emulator for terminal `id`, fed by the backend, and the pumps of what's typed and its size. */
 const follow = (id: TerminalId, windowsBuild: number | undefined) =>
   Effect.gen(function* () {
-    const client = yield* Backend;
+    const [client, { TerminalSession }] = yield* Effect.all([
+      Backend,
+      Effect.promise(() => import("../features/terminal/session.ts")),
+    ]);
 
     const typed = yield* Queue.unbounded<string>();
     const sizes = yield* Queue.sliding<{ readonly cols: number; readonly rows: number }>(1);
-    const session = new TerminalSession({
+    const session: TerminalSession = new TerminalSession({
       windowsBuild,
       onInput: (data) => void Queue.offerUnsafe(typed, data),
       onSize: (size) => void Queue.offerUnsafe(sizes, size),

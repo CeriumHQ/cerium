@@ -13,9 +13,11 @@ import { Button } from "@base-ui/react/button";
 import { ArrowLeft, CircleStop, GitBranch, Pause } from "lucide-react";
 import { AsyncResult, Atom } from "effect/reactivity";
 import {
+  useCallback,
   useContext,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -97,6 +99,7 @@ import {
 import { ThreadLog, type ThreadHistory, type AgentHistory } from "../backend/threadLog.ts";
 import type { ForkRequest } from "../features/transcript/fork.ts";
 import type { MoveToWorkChoice } from "../features/transcript/MoveToWorkDialog.tsx";
+import { LiveTextStore } from "../features/transcript/liveText.ts";
 import { Transcript } from "../features/transcript/Transcript.tsx";
 import type { PromptSteps } from "../features/transcript/PromptStepper.tsx";
 import { EmptyThread } from "./EmptyThread.tsx";
@@ -405,10 +408,11 @@ export function ThreadPane({
   // An ended lead picks the thread back up on the user's next message.
   const leadEnded = lead?.state === "stopped" || lead?.state === "failed" ? lead.state : undefined;
   const { attempt, restore, fork, turnFiles, handOff, askSide, suggestFollowup } = actions;
+  const leadProvider = lead?.provider;
+  const childProvider = child?.provider;
   /** Whether two of the lead's model ids name the same model. */
-  const sameModel = (a: string, b: string) =>
-    a === b ||
-    (lead !== undefined && modelLabel(models, lead.provider, a) === modelLabel(models, lead.provider, b));
+  const sameModel = useSameModel(models, leadProvider);
+  const sameChildModel = useSameModel(models, childProvider);
   const queueResult = useAtomValue(queueAtom);
   const queueEvents = AsyncResult.getOrElse(queueResult, (): ReadonlyArray<AgentEvent> => []);
   const promptHistory = () => {
@@ -636,9 +640,7 @@ export function ThreadPane({
                   key={child.id}
                   events={eventsAtom}
                   lead={child.id}
-                  sameModel={(a, b) =>
-                    a === b || modelLabel(models, child.provider, a) === modelLabel(models, child.provider, b)
-                  }
+                  sameModel={sameChildModel}
                   folder={child.worktree?.root ?? viewed.thread.cwd}
                   threadId={viewed.thread.id}
                   onAddTask={addMessageTask}
@@ -983,16 +985,51 @@ function LeadTranscript({
   const leadHistory = history.agents.get(lead) ?? emptyAgent;
   const [projection] = useState(() => new IncrementalTranscript());
   const transcript = projection.project(leadHistory.events, leadHistory.generation, sameModel);
+  const [liveStore] = useState(() => new LiveTextStore());
+  useLayoutEffect(() => {
+    liveStore.update(leadHistory.live);
+  }, [liveStore, leadHistory.live]);
+  const historyMeta = useMemo<ThreadHistory>(
+    () => ({
+      settled: emptyHistory.settled,
+      agents: emptyHistory.agents,
+      ...(history.more === undefined ? {} : { more: history.more }),
+      ...(history.loadOlder === undefined ? {} : { loadOlder: history.loadOlder }),
+      ...(history.loadThrough === undefined ? {} : { loadThrough: history.loadThrough }),
+      ...(history.pageRevision === undefined ? {} : { pageRevision: history.pageRevision }),
+      ...(history.loadError === undefined ? {} : { loadError: history.loadError }),
+      ...(history.skipped === undefined ? {} : { skipped: history.skipped }),
+      ...(history.fillGaps === undefined ? {} : { fillGaps: history.fillGaps }),
+    }),
+    [
+      history.more,
+      history.loadOlder,
+      history.loadThrough,
+      history.pageRevision,
+      history.loadError,
+      history.skipped,
+      history.fillGaps,
+    ],
+  );
   return (
     <Transcript
       {...props}
       focused={focused === true && !hidden}
       blocks={transcript.blocks}
       queued={transcript.queued}
-      live={leadHistory.live}
-      history={history}
+      liveStore={liveStore}
+      history={historyMeta}
       searchAgent={lead}
     />
+  );
+}
+
+function useSameModel(models: ReturnType<typeof useModels>, provider: ProviderId | undefined) {
+  return useCallback(
+    (a: string, b: string) =>
+      a === b ||
+      (provider !== undefined && modelLabel(models, provider, a) === modelLabel(models, provider, b)),
+    [models, provider],
   );
 }
 
@@ -1011,13 +1048,15 @@ function LeadActivity({
 }) {
   const history = AsyncResult.getOrElse(useAtomValue(eventsAtom), () => emptyHistory);
   const leadEvents = (history.agents.get(lead) ?? emptyAgent).events;
-  // The step lies in the running turn: folding only that keeps each batch cheap in a long thread.
-  const turn = leadEvents.slice(
-    Math.max(
-      0,
-      leadEvents.findLastIndex((event) => event.payload._tag === "TurnInput"),
-    ),
-  );
-  const activity = liveActivity(buildTranscript(turn, sameModel), turn);
+  // Recompute only when structural events change, never on MessageDelta/ReasoningDelta token chunks.
+  const activity = useMemo(() => {
+    const turn = leadEvents.slice(
+      Math.max(
+        0,
+        leadEvents.findLastIndex((event) => event.payload._tag === "TurnInput"),
+      ),
+    );
+    return liveActivity(buildTranscript(turn, sameModel), turn);
+  }, [leadEvents, sameModel]);
   return activity ? <ActivityLine activity={activity} /> : null;
 }

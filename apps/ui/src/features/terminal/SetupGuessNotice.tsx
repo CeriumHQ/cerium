@@ -12,7 +12,7 @@ import { buttonClass } from "../../components/ui/Button.tsx";
 import { IconButton } from "../../components/ui/IconButton.tsx";
 import { remember, stored } from "../../lib/storage.ts";
 import { scriptTerminalOf } from "./model.ts";
-import { fittedSize } from "./session.ts";
+import { fittedSize } from "./fittedSize.ts";
 
 // A new worktree's setup that Cerium only guessed (from the project's package manager) never runs by
 // itself. The thread asks above its message box instead: run it once, run it and keep it as the

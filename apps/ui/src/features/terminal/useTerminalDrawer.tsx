@@ -1,6 +1,6 @@
 import type { TerminalId } from "@cerium/rpc";
 import { useAtomValue } from "@effect/atom-react";
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
 import { usesCommandKey } from "../../lib/keys.ts";
 import { isCapturingBinding, matchesBinding, shortcutBindingsAtom } from "../../lib/shortcuts.ts";
@@ -8,7 +8,10 @@ import { remember, stored } from "../../lib/storage.ts";
 import type { AskAgentFix } from "../composer/agentFix.ts";
 import type { MessageBox } from "../composer/messageBox.ts";
 import { ownerKey, type TerminalOwner } from "./model.ts";
-import { TerminalDrawer } from "./TerminalDrawer.tsx";
+
+const TerminalDrawer = lazy(() =>
+  import("./TerminalDrawer.tsx").then((m) => ({ default: m.TerminalDrawer })),
+);
 
 const OPEN_KEY = "cerium:terminalsOpen";
 /** How many threads' (and projects') open drawers are remembered. */
@@ -109,18 +112,20 @@ export function useTerminalDrawer({
     },
     drawer:
       open && owner !== undefined && key !== undefined ? (
-        <TerminalDrawer
-          key={key}
-          owner={owner}
-          chosen={chosen[key]}
-          onChoose={(id: TerminalId) => setChosen((current) => ({ ...current, [key]: id }))}
-          focus={compact ? 0 : focus}
-          compact={compact}
-          messageBox={messageBox}
-          onAskFix={onAskFix}
-          onHide={hide}
-          onNewFocus={() => setFocus((count) => count + 1)}
-        />
+        <Suspense fallback={null}>
+          <TerminalDrawer
+            key={key}
+            owner={owner}
+            chosen={chosen[key]}
+            onChoose={(id: TerminalId) => setChosen((current) => ({ ...current, [key]: id }))}
+            focus={compact ? 0 : focus}
+            compact={compact}
+            messageBox={messageBox}
+            onAskFix={onAskFix}
+            onHide={hide}
+            onNewFocus={() => setFocus((count) => count + 1)}
+          />
+        </Suspense>
       ) : null,
   };
 }

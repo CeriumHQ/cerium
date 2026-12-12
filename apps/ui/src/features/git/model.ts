@@ -13,7 +13,7 @@ export const GIT_VERSION = 18;
  * what's staged and any other on what isn't. Without one, the viewer compares with the last commit.
  */
 export const diffSideAtom = Atom.family((_key: string) =>
-  Atom.make<GitSide | undefined>(undefined).pipe(Atom.keepAlive),
+  Atom.make<GitSide | undefined>(undefined).pipe(Atom.setIdleTTL("15 minutes")),
 );
 
 /** The commit message being written for a repository, by its top, kept while the panel is closed. */

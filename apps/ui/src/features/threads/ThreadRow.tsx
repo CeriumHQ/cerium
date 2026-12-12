@@ -64,6 +64,8 @@ export function ThreadRow({
   selection,
 }: ThreadRowProps) {
   const [deleting, setDeleting] = useState(false);
+  const [deleteMounted, setDeleteMounted] = useState(false);
+  if (deleting && !deleteMounted) setDeleteMounted(true);
   const { editing, start, finish, title, row } = useRename(thread, onRename);
   const unread = thread.unread && !selected;
   const tick =
@@ -77,18 +79,20 @@ export function ThreadRow({
         className="left-2 top-1/2 -translate-y-1/2"
       />
     );
-  const menuItems =
-    menu === undefined ? undefined : (
-      <>
-        {selection && !selection.active ? (
-          <MenuItem icon={CheckSquare} onClick={() => selection.onToggle(thread.id, "toggle")}>
-            Select
-          </MenuItem>
-        ) : null}
-        {menu({ rename: start, remove: () => setDeleting(true) })}
-      </>
-    );
-  const rowClass = `flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-body transition-[background-color,padding-left] duration-[150ms,180ms] ease-out-soft data-popup-open:bg-surface-active max-md:h-11 max-md:gap-3 max-md:rounded-lg max-md:text-[15px] ${menuItems === undefined ? "" : moreRoom} ${selection?.active ? "pl-8 max-md:pl-8" : ""} ${
+  const renderMenuItems =
+    menu === undefined
+      ? undefined
+      : () => (
+          <>
+            {selection && !selection.active ? (
+              <MenuItem icon={CheckSquare} onClick={() => selection.onToggle(thread.id, "toggle")}>
+                Select
+              </MenuItem>
+            ) : null}
+            {menu({ rename: start, remove: () => setDeleting(true) })}
+          </>
+        );
+  const rowClass = `flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-body transition-[background-color,padding-left] duration-[150ms,180ms] ease-out-soft data-popup-open:bg-surface-active max-md:h-11 max-md:gap-3 max-md:rounded-lg max-md:text-[15px] ${renderMenuItems === undefined ? "" : moreRoom} ${selection?.active ? "pl-8 max-md:pl-8" : ""} ${
     selected || editing
       ? "bg-surface-selected text-fg-primary"
       : quiet
@@ -163,7 +167,7 @@ export function ThreadRow({
       {content}
     </Button>
   );
-  if (menuItems === undefined)
+  if (renderMenuItems === undefined)
     return selection === undefined ? (
       button
     ) : (
@@ -174,10 +178,10 @@ export function ThreadRow({
     );
   return (
     <>
-      <RowFrame label={title} menu={menuItems} extra={tick}>
+      <RowFrame label={title} menu={renderMenuItems} extra={tick}>
         {button}
       </RowFrame>
-      {onDelete ? (
+      {onDelete && deleteMounted ? (
         <DeleteThreadDialog
           thread={thread}
           open={deleting}

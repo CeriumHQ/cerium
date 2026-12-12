@@ -47,7 +47,7 @@ import { HANDOFF_VERSION } from "../features/composer/models.ts";
 import { linkTaskThreads, tasksAtom } from "../features/tasks/tasks.ts";
 import { SCRIPT_BOOT_VERSION } from "../features/terminal/model.ts";
 import { autocompleteAtom } from "../features/settings/preferences.ts";
-import { type SettingsCategory } from "../features/settings/Settings.tsx";
+import { type SettingsCategory } from "../features/settings/categories.ts";
 import {
   EDIT_VERSION,
   SIDE_QUESTION_VERSION,

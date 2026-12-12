@@ -237,17 +237,21 @@ export function ThreadTabs({
     tab.style.transform = `translateX(${left - tab.offsetLeft}px)`;
   };
 
-  useLayoutEffect(() => {
+  const syncLayout = useEffectEvent(() => {
     closingWidths.current.clear();
     placeDraggedTab();
+    return placeIndicator();
+  });
+  const stepIndicator = useEffectEvent(() => placeIndicator());
+  useLayoutEffect(() => {
     // A selected tab can still be gliding after a quick drop. A translation does not fire resize.
     let frame = 0;
     const follow = () => {
-      if (placeIndicator()) frame = requestAnimationFrame(follow);
+      if (stepIndicator()) frame = requestAnimationFrame(follow);
     };
-    follow();
+    if (syncLayout()) frame = requestAnimationFrame(follow);
     return () => cancelAnimationFrame(frame);
-  });
+  }, [shown, active, dragging]);
   const onResize = useEffectEvent(() => {
     measure();
     placeDraggedTab();

@@ -209,6 +209,7 @@ export default defineConfig(async ({ command, mode }) => {
       : {}),
     build: web ? { outDir: "dist-web" } : local ? { outDir: "dist-local" } : {},
     worker: {
+      format: "es",
       plugins: () => (web || local ? [withoutSpeech()] : optionalSpeech ? [optionalSpeechWorker()] : []),
     },
     plugins: [

@@ -16,7 +16,7 @@ import {
   dialogTitleClass,
 } from "../../components/ui/FormDialog.tsx";
 import { messageOf } from "../terminal/model.ts";
-import { fittedSize } from "../terminal/session.ts";
+import { fittedSize } from "../terminal/fittedSize.ts";
 
 // The one place a harness, or `gh`, signs in or updates from Settings: a dialog over the harness's own
 // flow. A CLI's command runs in a terminal inside it; an SDK's browser sign-in shows its progress.

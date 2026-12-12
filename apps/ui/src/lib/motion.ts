@@ -114,6 +114,8 @@ class Glide {
         return () => {
           this.observer.unobserve(element);
           this.elements.delete(key);
+          this.positions.delete(key);
+          this.refs.delete(key);
           this.cancel(key);
         };
       };
@@ -138,6 +140,7 @@ class Glide {
 
   /** Glides each element that moved since it was last measured from there to where it stands. */
   settle(enabled: boolean, skip: string | undefined, duration: number) {
+    if (this.elements.size === 0) return;
     const before = this.positions;
     this.measure();
     if (skip !== undefined) this.cancel(skip);
@@ -146,6 +149,13 @@ class Glide {
       return;
     }
     if (!enabled) return;
+    // Phase 1: read all computed styles before mutating/starting animations to prevent interleaved layout thrash.
+    const planned: Array<{
+      readonly key: string;
+      readonly element: HTMLElement;
+      readonly distance: number;
+      readonly easing: string;
+    }> = [];
     for (const [key, element] of this.elements) {
       const position = this.positions.get(key)!;
       const was = before.get(key);
@@ -154,12 +164,24 @@ class Glide {
       const current = this.animations.has(key)
         ? parseFloat(style.translate.split(" ")[this.axis === "x" ? 0 : 1] ?? "0") || 0
         : 0;
-      this.cancel(key);
       const distance = was + current - position;
-      if (distance === 0) continue;
+      if (distance === 0) {
+        this.cancel(key);
+        continue;
+      }
+      planned.push({
+        key,
+        element,
+        distance,
+        easing: style.getPropertyValue("--ease-out-soft").trim() || "ease-out",
+      });
+    }
+    // Phase 2: start animations together.
+    for (const { key, element, distance, easing } of planned) {
+      this.cancel(key);
       const animation = element.animate(
         [{ translate: this.axis === "x" ? `${distance}px 0` : `0 ${distance}px` }, { translate: "0 0" }],
-        { duration, easing: style.getPropertyValue("--ease-out-soft").trim() || "ease-out" },
+        { duration, easing },
       );
       this.animations.set(key, animation);
       animation.onfinish = () => {
@@ -300,6 +322,18 @@ export function useMorph(
     const changed = current.shape !== shape;
     const busy = moving(current.running);
     if (!changed && busy && current.layout === layout) return;
+    // Steady-state renders (e.g. typing in the composer) do not change shape or run an animation:
+    // ResizeObserver already keeps `current.frame` fresh whenever the box actually changes size.
+    if (!changed && !busy && current.frame !== undefined) {
+      current.layout = layout;
+      if (motion.active) {
+        const activeRun = current.running;
+        queueMicrotask(() => {
+          if (current.running === activeRun) setMotion({ shape, active: false });
+        });
+      }
+      return;
+    }
     const before = busy ? morphFrame(box, current.frame) : current.frame;
     for (const animation of current.running) animation.cancel();
     const after = morphFrame(box);

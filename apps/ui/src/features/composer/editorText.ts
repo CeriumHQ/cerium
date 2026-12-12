@@ -158,10 +158,21 @@ export const decorate = (root: HTMLElement, owned: Decorations) => {
   undecorate(owned);
   const model = editorText(root);
   const texts = model.pieces.filter((piece) => piece.kind === "text" && piece.length > 0);
+  if (texts.length === 0) return;
   for (const span of markdownSpans(model.text)) {
     const highlight = highlightFor(highlights, span.kind);
-    // One range per text node it covers: chips keep their own look.
-    for (const piece of texts) {
+    // Binary search for the first text piece ending after `span.start`, then scan only overlapping pieces.
+    let lo = 0;
+    let hi = texts.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      const piece = texts[mid]!;
+      if (piece.start + piece.length <= span.start) lo = mid + 1;
+      else hi = mid;
+    }
+    for (let i = lo; i < texts.length; i++) {
+      const piece = texts[i]!;
+      if (piece.start >= span.end) break;
       const start = Math.max(span.start, piece.start);
       const end = Math.min(span.end, piece.start + piece.length);
       if (start >= end) continue;

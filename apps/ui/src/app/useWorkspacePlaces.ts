@@ -3,7 +3,7 @@ import { useContext, useState } from "react";
 
 import { captureTask, type NewTask } from "../features/tasks/tasks.ts";
 import { type GitHubTab } from "../features/github/model.ts";
-import { type SettingsCategory, type SettingsJump } from "../features/settings/Settings.tsx";
+import { type SettingsCategory, type SettingsJump } from "../features/settings/categories.ts";
 
 import type { SoloThread } from "./threadWindow.ts";
 

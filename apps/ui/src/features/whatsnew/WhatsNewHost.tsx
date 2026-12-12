@@ -1,15 +1,17 @@
 import { useAtom, useAtomValue } from "@effect/atom-react";
 import { useEffect, useRef, useState } from "react";
 
-import changelog from "../../../../../CHANGELOG.md?raw";
 import { BUILD_VERSION, WEB } from "../../backend/target.ts";
 import { remember, stored } from "../../lib/storage.ts";
 import { windowCoveredAtom } from "../onboarding/state.ts";
-import { opensAfterUpdate, parseChangelog, SEEN_KEY, seenValue, unseenIds } from "./model.ts";
+import { opensAfterUpdate, SEEN_KEY, seenValue, unseenIds } from "./model.ts";
 import { whatsNewOpenAtom } from "./state.ts";
-import { WhatsNew } from "./WhatsNew.tsx";
 
-const changes = parseChangelog(changelog);
+type WhatsNewModule = typeof import("./whatsNewData.ts");
+const CHECKED_VERSION_KEY = "cerium:whats-new-version";
+
+let loadingData: Promise<WhatsNewModule> | undefined;
+const loadWhatsNew = () => (loadingData ??= import("./whatsNewData.ts"));
 
 /** How long after the window shows the panel opens: once the launch screen's mark has landed. */
 const SETTLE_MS = 900;
@@ -22,12 +24,35 @@ const SETTLE_MS = 900;
 export function WhatsNewHost() {
   const [open, setOpen] = useAtom(whatsNewOpenAtom);
   const covered = useAtomValue(windowCoveredAtom);
-  const [unseen] = useState(() => unseenIds(changes, stored(SEEN_KEY)));
+  const [loaded, setLoaded] = useState<{
+    readonly mod: WhatsNewModule;
+    readonly unseen: ReadonlySet<string>;
+  }>();
   const offered = useRef(false);
+
+  // Defer loading CHANGELOG.md (~332 KB) until the user opens What's new or a new desktop build starts.
   useEffect(() => {
-    if (covered || offered.current) return;
+    if (loaded !== undefined) return;
+    const needsUpgradeCheck =
+      !covered && !WEB && (stored(SEEN_KEY) === undefined || stored(CHECKED_VERSION_KEY) !== BUILD_VERSION);
+    if (!open && !needsUpgradeCheck) return;
+    let active = true;
+    void loadWhatsNew().then((mod) => {
+      if (!active) return;
+      const unseen = unseenIds(mod.changes, stored(SEEN_KEY));
+      setLoaded({ mod, unseen });
+    });
+    return () => {
+      active = false;
+    };
+  }, [open, covered, loaded]);
+
+  useEffect(() => {
+    if (covered || offered.current || loaded === undefined) return;
+    const { mod, unseen } = loaded;
     // A first run only notes what the build holds: it's all simply how Cerium is.
-    if (stored(SEEN_KEY) === undefined) remember(SEEN_KEY, seenValue(changes));
+    if (stored(SEEN_KEY) === undefined) remember(SEEN_KEY, seenValue(mod.changes));
+    remember(CHECKED_VERSION_KEY, BUILD_VERSION);
     // The web client updates unannounced, as a page does.
     if (WEB || !opensAfterUpdate(unseen.size, BUILD_VERSION)) return;
     // Once only: the welcome opened again later doesn't bring it back.
@@ -36,11 +61,24 @@ export function WhatsNewHost() {
       setOpen(true);
     }, SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [covered, unseen, setOpen]);
+  }, [covered, loaded, setOpen]);
+
   useEffect(() => {
-    if (open) remember(SEEN_KEY, seenValue(changes));
-  }, [open]);
+    if (open && loaded !== undefined) {
+      remember(SEEN_KEY, seenValue(loaded.mod.changes));
+      remember(CHECKED_VERSION_KEY, BUILD_VERSION);
+    }
+  }, [open, loaded]);
+
+  if (loaded === undefined) return null;
+  const { WhatsNew, changes } = loaded.mod;
   return (
-    <WhatsNew open={open} onOpenChange={setOpen} changes={changes} unseen={unseen} version={BUILD_VERSION} />
+    <WhatsNew
+      open={open}
+      onOpenChange={setOpen}
+      changes={changes}
+      unseen={loaded.unseen}
+      version={BUILD_VERSION}
+    />
   );
 }

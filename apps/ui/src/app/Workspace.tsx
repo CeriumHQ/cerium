@@ -1,7 +1,7 @@
 import { ThreadTeamContext } from "../features/teams/teams.ts";
 import { type ThreadId } from "@cerium/protocol";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useState } from "react";
 
 import { connectionProblemAtom, reconnectNow } from "../backend/client.ts";
 import { machineAtom } from "../backend/machine.ts";
@@ -10,32 +10,49 @@ import { WEB } from "../backend/target.ts";
 import { welcomeProjectAtom } from "../features/onboarding/state.ts";
 import { presenceLabel, reachOf } from "../features/account/model.ts";
 import { hasContent } from "../features/composer/draft.ts";
-import { draftsAtom } from "../features/composer/drafts.ts";
+import { draftAtom } from "../features/composer/drafts.ts";
 import { takeShared } from "../features/composer/shareTarget.ts";
-import { Inspector } from "../features/agents/Inspector.tsx";
-import { ArtifactsPanel } from "../features/artifacts/ArtifactsPanel.tsx";
 import { OutboxDrain } from "../features/composer/OutboxDrain.tsx";
 import { DraftSync } from "../features/composer/useDraftSync.ts";
 import { TaskSync } from "../features/tasks/TaskSync.ts";
-import { CommandPalette } from "../features/palette/CommandPalette.tsx";
 import {
   CompactWorkspaceSubtitle,
   ThreadLineage,
   WorkspaceStatus,
 } from "../features/git/WorkspaceStatus.tsx";
-import { settingsLabel, SettingsNav, SettingsView } from "../features/settings/Settings.tsx";
+import { settingsLabel } from "../features/settings/categories.ts";
 import { ThreadTabs } from "../features/tabs/ThreadTabs.tsx";
 import { nextWaitingThread, type ThreadSummary } from "../features/threads/model.ts";
 import { NextWaitingPill } from "../features/threads/NextWaitingPill.tsx";
 import { Sidebar } from "../features/threads/Sidebar.tsx";
-import { MoveToWorkDialog } from "../features/transcript/MoveToWorkDialog.tsx";
-import { TriageSheet } from "../features/threads/TriageSheet.tsx";
 import { THREAD_SEARCH_VERSION } from "../features/threads/threadSearch.ts";
 import { welcomeShownAtom } from "../features/onboarding/state.ts";
 import { SplitView } from "../features/split/SplitView.tsx";
 import { bindingFor, shortcutBindingsAtom, type ShortcutId } from "../lib/shortcuts.ts";
 import { remember, stored } from "../lib/storage.ts";
 import { useLaunchRequests } from "../features/launch/launchRequests.ts";
+
+const Inspector = lazy(() =>
+  import("../features/agents/Inspector.tsx").then((m) => ({ default: m.Inspector })),
+);
+const ArtifactsPanel = lazy(() =>
+  import("../features/artifacts/ArtifactsPanel.tsx").then((m) => ({ default: m.ArtifactsPanel })),
+);
+const CommandPalette = lazy(() =>
+  import("../features/palette/CommandPalette.tsx").then((m) => ({ default: m.CommandPalette })),
+);
+const SettingsNav = lazy(() =>
+  import("../features/settings/Settings.tsx").then((m) => ({ default: m.SettingsNav })),
+);
+const SettingsView = lazy(() =>
+  import("../features/settings/Settings.tsx").then((m) => ({ default: m.SettingsView })),
+);
+const MoveToWorkDialog = lazy(() =>
+  import("../features/transcript/MoveToWorkDialog.tsx").then((m) => ({ default: m.MoveToWorkDialog })),
+);
+const TriageSheet = lazy(() =>
+  import("../features/threads/TriageSheet.tsx").then((m) => ({ default: m.TriageSheet })),
+);
 import { AppFrame } from "./AppFrame.tsx";
 import { useCompact } from "./compact.ts";
 import { connectionStatusOf } from "./connectionStatus.ts";
@@ -387,6 +404,12 @@ export function Workspace() {
   };
   const [threadSheetOpen, setThreadSheetOpen] = useState(false);
   const [triageOpen, setTriageOpen] = useState(false);
+  const [mountedSettings, setMountedSettings] = useState(settingsOpen);
+  if (settingsOpen && !mountedSettings) setMountedSettings(true);
+  const [mountedSearch, setMountedSearch] = useState(searchOpen);
+  if (searchOpen && !mountedSearch) setMountedSearch(true);
+  const [mountedTriage, setMountedTriage] = useState(triageOpen);
+  if (triageOpen && !mountedTriage) setMountedTriage(true);
 
   // Threads waiting on the user's approval, for the capsules and the triage sheet.
   const viewedId = viewed?.thread.id;
@@ -583,25 +606,29 @@ export function Workspace() {
       {...(searchOpen ? { closeDialog: () => setSearchOpen(false) } : {})}
       settings={{
         open: settingsOpen,
-        nav: (
-          <SettingsNav
-            category={settingsCategory}
-            onSelect={selectSettings}
-            active={settingsOpen}
-            compact={compact}
-          />
-        ),
-        page: (
-          <SettingsView
-            category={settingsCategory}
-            jump={settingsJump.jump}
-            jumpSeq={settingsJump.seq}
-            active={settingsOpen && (!compact || settingsPane === "page")}
-            harnesses={indicators}
-            onOpen={selectSettings}
-            project={scriptsProject ?? newProject}
-          />
-        ),
+        nav: mountedSettings ? (
+          <Suspense fallback={null}>
+            <SettingsNav
+              category={settingsCategory}
+              onSelect={selectSettings}
+              active={settingsOpen}
+              compact={compact}
+            />
+          </Suspense>
+        ) : null,
+        page: mountedSettings ? (
+          <Suspense fallback={null}>
+            <SettingsView
+              category={settingsCategory}
+              jump={settingsJump.jump}
+              jumpSeq={settingsJump.seq}
+              active={settingsOpen && (!compact || settingsPane === "page")}
+              harnesses={indicators}
+              onOpen={selectSettings}
+              project={scriptsProject ?? newProject}
+            />
+          </Suspense>
+        ) : null,
         pane: settingsPane,
         title: settingsLabel(settingsCategory),
         onBackToNav: () => setSettingsPane("nav"),
@@ -614,19 +641,21 @@ export function Workspace() {
               panel: "agents",
               content: (
                 <ThreadTeamContext value={selected.thread?.team}>
-                  <Inspector
-                    agents={agents}
-                    selectedId={inspectedAgent}
-                    onSelect={setInspectedAgent}
-                    onClose={() => closePanel("agents")}
-                    onMessageLead={() => focusComposer()}
-                    onInterrupt={interruptFromInspector}
-                    onStop={stopFromInspector}
-                    {...(canStopAll ? { onStopAll: askStopAll } : {})}
-                    onAnswerApproval={answerApproval}
-                    onAnswerSpawn={answerSpawn}
-                    onAnswerQuestion={answerQuestionOf}
-                  />
+                  <Suspense fallback={null}>
+                    <Inspector
+                      agents={agents}
+                      selectedId={inspectedAgent}
+                      onSelect={setInspectedAgent}
+                      onClose={() => closePanel("agents")}
+                      onMessageLead={() => focusComposer()}
+                      onInterrupt={interruptFromInspector}
+                      onStop={stopFromInspector}
+                      {...(canStopAll ? { onStopAll: askStopAll } : {})}
+                      onAnswerApproval={answerApproval}
+                      onAnswerSpawn={answerSpawn}
+                      onAnswerQuestion={answerQuestionOf}
+                    />
+                  </Suspense>
                 </ThreadTeamContext>
               ),
             }
@@ -640,20 +669,22 @@ export function Workspace() {
                   ? {
                       panel: "artifacts",
                       content: (
-                        <ArtifactsPanel
-                          threadId={viewed.thread.id}
-                          artifacts={viewedArtifacts}
-                          project={artifactsProject}
-                          threadTitle={(threadId) => threadOf(threadId)?.title}
-                          folderOf={(threadId) => threadOf(threadId)?.cwd}
-                          onShow={showArtifact}
-                          onReply={
-                            cloudSelected
-                              ? undefined
-                              : (text) => messageBox.append({ segments: [{ kind: "text", text }] })
-                          }
-                          onClose={() => closePanel("artifacts")}
-                        />
+                        <Suspense fallback={null}>
+                          <ArtifactsPanel
+                            threadId={viewed.thread.id}
+                            artifacts={viewedArtifacts}
+                            project={artifactsProject}
+                            threadTitle={(threadId) => threadOf(threadId)?.title}
+                            folderOf={(threadId) => threadOf(threadId)?.cwd}
+                            onShow={showArtifact}
+                            onReply={
+                              cloudSelected
+                                ? undefined
+                                : (text) => messageBox.append({ segments: [{ kind: "text", text }] })
+                            }
+                            onClose={() => closePanel("artifacts")}
+                          />
+                        </Suspense>
                       ),
                     }
                   : undefined
@@ -721,31 +752,35 @@ export function Workspace() {
           <TaskSync signedIn={account._tag === "SignedIn"} />
         </>
       )}
-      {solo ? null : (
-        <TriageSheet
-          open={triageOpen}
-          onOpenChange={setTriageOpen}
-          threads={summaries}
-          current={viewedId}
-          onOpen={openThreadById}
-        />
+      {solo || !mountedTriage ? null : (
+        <Suspense fallback={null}>
+          <TriageSheet
+            open={triageOpen}
+            onOpenChange={setTriageOpen}
+            threads={summaries}
+            current={viewedId}
+            onOpen={openThreadById}
+          />
+        </Suspense>
       )}
       {stopAllDialog}
       {archiveDialog}
       {moveChatId && paneActions.moveToWork ? (
-        <MoveToWorkDialog
-          open={moveChatId !== undefined}
-          onOpenChange={(open) => {
-            if (!open) setMoveChatId(undefined);
-          }}
-          actions={{
-            projects: sessionState.projects,
-            defaultFolder: sessionState.defaultFolder,
-            available: threads.available,
-            worktrees: tabView.worktreesOk,
-            onMove: (choice) => paneActions.moveToWork!(moveChatId as ThreadId, choice),
-          }}
-        />
+        <Suspense fallback={null}>
+          <MoveToWorkDialog
+            open={moveChatId !== undefined}
+            onOpenChange={(open) => {
+              if (!open) setMoveChatId(undefined);
+            }}
+            actions={{
+              projects: sessionState.projects,
+              defaultFolder: sessionState.defaultFolder,
+              available: threads.available,
+              worktrees: tabView.worktreesOk,
+              onMove: (choice) => paneActions.moveToWork!(moveChatId as ThreadId, choice),
+            }}
+          />
+        </Suspense>
       ) : null}
     </AppFrame>
   );
@@ -753,21 +788,23 @@ export function Workspace() {
     <>
       <OutboxDrain />
       {frame}
-      {solo ? null : (
-        <CommandPalette
-          open={searchOpen}
-          onOpenChange={setSearchOpen}
-          mode={mode}
-          threads={summaries}
-          messageSearch={
-            drivenDevice === undefined || (drivenDevice.rpcVersion ?? 0) >= THREAD_SEARCH_VERSION
-          }
-          onOpenThread={openPaletteThread}
-          fileRoots={fileRoots}
-          onOpenFile={openPaletteFile}
-          modifierShortcuts={!compact}
-          commands={paletteCommands}
-        />
+      {solo || !mountedSearch ? null : (
+        <Suspense fallback={null}>
+          <CommandPalette
+            open={searchOpen}
+            onOpenChange={setSearchOpen}
+            mode={mode}
+            threads={summaries}
+            messageSearch={
+              drivenDevice === undefined || (drivenDevice.rpcVersion ?? 0) >= THREAD_SEARCH_VERSION
+            }
+            onOpenThread={openPaletteThread}
+            fileRoots={fileRoots}
+            onOpenFile={openPaletteFile}
+            modifierShortcuts={!compact}
+            commands={paletteCommands}
+          />
+        </Suspense>
       )}
     </>
   );
@@ -785,6 +822,6 @@ function WaitingPill({
   draftKey: string;
   onOpen: (threadId: string) => void;
 }) {
-  const typing = hasContent(useAtomValue(draftsAtom)[draftKey]);
+  const typing = hasContent(useAtomValue(draftAtom(draftKey)));
   return <NextWaitingPill current={current} next={next} onOpen={onOpen} dismissed={typing} />;
 }

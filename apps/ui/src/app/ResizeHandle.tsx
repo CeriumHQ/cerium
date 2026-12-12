@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 import { remember, stored } from "../lib/storage.ts";
 import { clampWidth } from "./panelLayout.ts";
@@ -75,13 +75,29 @@ export function ResizeHandle({
 }) {
   const [drag, setDrag] = useState<{ readonly x: number; readonly width: number }>();
   const direction = edge === "end" ? 1 : -1;
+  const frameRef = useRef(0);
+  const pendingWidthRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => cancelAnimationFrame(frameRef.current), []);
 
   const move = (event: PointerEvent<HTMLDivElement>) => {
-    if (drag) onResize(clampWidth(drag.width + (event.clientX - drag.x) * direction, min, max));
+    if (!drag) return;
+    pendingWidthRef.current = clampWidth(drag.width + (event.clientX - drag.x) * direction, min, max);
+    if (frameRef.current !== 0) return;
+    frameRef.current = requestAnimationFrame(() => {
+      frameRef.current = 0;
+      const next = pendingWidthRef.current;
+      pendingWidthRef.current = undefined;
+      if (next !== undefined) onResize(next);
+    });
   };
   const release = (event: PointerEvent<HTMLDivElement>) => {
     if (!drag) return;
-    onCommit(clampWidth(drag.width + (event.clientX - drag.x) * direction, min, max));
+    cancelAnimationFrame(frameRef.current);
+    frameRef.current = 0;
+    pendingWidthRef.current = undefined;
+    const finalWidth = clampWidth(drag.width + (event.clientX - drag.x) * direction, min, max);
+    onResize(finalWidth);
+    onCommit(finalWidth);
     setDrag(undefined);
     onDragChange(false);
   };

@@ -1,5 +1,5 @@
 import { mentionToken, type Mention } from "@cerium/protocol";
-import { memo, useState, type ReactNode } from "react";
+import { memo, startTransition, useEffect, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize, { defaultSchema, type Options as Schema } from "rehype-sanitize";
@@ -55,14 +55,33 @@ const schema: Schema = {
 };
 /**
  * A file's Markdown resolves its own images' addresses; anywhere else, one on disk is read by path.
- * An agent's finished block previews the image files it names.
+ * An agent's finished block previews the image files it names. Skip `rehypeRaw` (parse5) when the
+ * block contains no `<` character so plain markdown never invokes the full HTML parser.
  */
-const sanitize = (folder: boolean, previews: boolean): PluggableList => [
-  rehypeRaw,
+const makeSanitize = (folder: boolean, previews: boolean, hasHtml: boolean): PluggableList => [
+  ...(hasHtml ? [rehypeRaw] : []),
   ...(folder ? [] : [rehypeLocalImages]),
   ...(previews ? [rehypeImageReferences] : []),
   [rehypeSanitize, schema],
+  rehypeAlerts,
 ];
+
+const REHYPE_PRESETS: Readonly<Record<string, PluggableList>> = {
+  "000": makeSanitize(false, false, false),
+  "001": makeSanitize(false, false, true),
+  "010": makeSanitize(false, true, false),
+  "011": makeSanitize(false, true, true),
+  "100": makeSanitize(true, false, false),
+  "101": makeSanitize(true, false, true),
+  "110": makeSanitize(true, true, false),
+  "111": makeSanitize(true, true, true),
+};
+
+const baseRehype = (folder: boolean, previews: boolean, hasHtml: boolean): PluggableList =>
+  REHYPE_PRESETS[`${folder ? 1 : 0}${previews ? 1 : 0}${hasHtml ? 1 : 0}`]!;
+
+/** Strictly longer than `.ink` animation (620ms) + max word stagger (`INK_SPREAD`, 260ms). */
+const INK_SETTLE_MS = 1_000;
 
 const agentRemark: PluggableList = [remarkGfm, remarkMath, remarkDollarGuard];
 const userRemark: PluggableList = [remarkGfm, remarkTypedBreaks];
@@ -119,12 +138,17 @@ const Block = memo(function Block({
       from: source.startsWith(seen.source) ? seen.source.length : 0,
     });
   }
-  const rehypePlugins: PluggableList = [
-    ...sanitize(folder !== undefined, !user && !writing && folder === undefined),
-    rehypeAlerts,
-    ...(folder ? [rehypeFolderAddresses(folder.resolve)] : []),
-    ...(ink ? [rehypeInk(seen.from)] : []),
-  ];
+  const rendered = writing ? closeOpenSyntax(source) : source;
+  const hasHtml = rendered.includes("<");
+  const base = baseRehype(folder !== undefined, !user && !writing && folder === undefined, hasHtml);
+  const rehypePlugins: PluggableList =
+    folder === undefined && !ink
+      ? base
+      : [
+          ...base,
+          ...(folder ? [rehypeFolderAddresses(folder.resolve)] : []),
+          ...(ink ? [rehypeInk(seen.from)] : []),
+        ];
   const components: Components = folder
     ? {
         ...parts,
@@ -139,11 +163,11 @@ const Block = memo(function Block({
       <ReactMarkdown
         remarkPlugins={user ? userRemark : agentRemark}
         rehypePlugins={rehypePlugins}
-        remarkRehypeOptions={{ allowDangerousHtml: true }}
+        remarkRehypeOptions={{ allowDangerousHtml: hasHtml }}
         components={components}
         urlTransform={defaultUrlTransform}
       >
-        {writing ? closeOpenSyntax(source) : source}
+        {rendered}
       </ReactMarkdown>
     </Unfinished>
   );
@@ -169,16 +193,36 @@ export function Markdown({
   /** A file's Markdown, whose images and links point at files beside it. */
   folder?: MarkdownFolder;
 }) {
-  // A reply that streamed in while it was on screen keeps its words' spans once it's done, so
-  // finishing doesn't draw it all again.
-  const [ink] = useState(streaming);
+  // A reply that streamed in keeps its word spans until every `.ink` animation has settled, then
+  // collapses them back to normal text nodes so settled threads never accumulate tens of thousands
+  // of stagnant `<span class="ink">` elements.
+  const [ink, setInk] = useState(streaming);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (streaming || !ink) return;
+    const timer = setTimeout(() => {
+      const node = rootRef.current;
+      const selection = typeof document !== "undefined" ? document.getSelection() : null;
+      if (
+        node &&
+        selection &&
+        !selection.isCollapsed &&
+        selection.anchorNode !== null &&
+        node.contains(selection.anchorNode)
+      ) {
+        return;
+      }
+      startTransition(() => setInk(false));
+    }, INK_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [streaming, ink]);
   const mentions = new Map((user?.mentions ?? []).map((mention) => [mentionToken(mention), mention]));
   const source = user ? markMentions(text, [...mentions.keys()]) : text;
   // Text with a reference link's definition renders whole, so its links find it.
   const blocks = streaming || !REFERENCE_DEFINITION.test(source) ? splitBlocks(source) : [source];
   return (
     <Mentions value={mentions}>
-      <div data-md="root" className={compact ? "md md-compact" : "md"}>
+      <div ref={rootRef} data-md="root" className={compact ? "md md-compact" : "md"}>
         {blocks.map((block, index) => (
           <Block
             key={index}

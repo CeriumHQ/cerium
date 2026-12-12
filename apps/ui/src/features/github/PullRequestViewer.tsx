@@ -66,7 +66,9 @@ import { RelatedThreadsFact, useRelatedThreads } from "./RelatedWorkThreads.tsx"
 type PullTab = "conversation" | "commits" | "checks" | "files";
 
 /** The tab each pull request shows, by its key, while the window is open. */
-const pullTabAtom = Atom.family((_id: string) => Atom.make<PullTab>("conversation").pipe(Atom.keepAlive));
+const pullTabAtom = Atom.family((_id: string) =>
+  Atom.make<PullTab>("conversation").pipe(Atom.setIdleTTL("15 minutes")),
+);
 
 const toggleClass = toggleClassSmall;
 

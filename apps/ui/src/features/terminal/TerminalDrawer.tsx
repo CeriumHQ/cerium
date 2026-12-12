@@ -25,7 +25,7 @@ import {
   terminalsOf,
   type TerminalOwner,
 } from "./model.ts";
-import { fittedSize } from "./session.ts";
+import { fittedSize } from "./fittedSize.ts";
 import { TerminalView } from "./TerminalView.tsx";
 
 /**

@@ -59,10 +59,14 @@ export const refreshIssueList = (registry: AtomRegistry.AtomRegistry, cwd: strin
 export const issueKey = (cwd: string, number: number) => key(cwd, String(number));
 
 /** Counts up whenever an issue may have changed, so it is read again. */
-export const issueVersionAtom = Atom.family((_id: string) => Atom.make(0).pipe(Atom.keepAlive));
+export const issueVersionAtom = Atom.family((_id: string) =>
+  Atom.make(0).pipe(Atom.setIdleTTL("15 minutes")),
+);
 
 /** How many entries of the conversation the viewer wants; reading on adds a step. */
-export const issueItemsAtom = Atom.family((_id: string) => Atom.make(ITEMS_STEP).pipe(Atom.keepAlive));
+export const issueItemsAtom = Atom.family((_id: string) =>
+  Atom.make(ITEMS_STEP).pipe(Atom.setIdleTTL("15 minutes")),
+);
 
 /** An issue with the first entries of its conversation, keyed with `issueKey`. */
 export const issueAtom = Atom.family((id: string) => {

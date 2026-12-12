@@ -8,7 +8,7 @@ import { useContext } from "react";
 import { machineAtom } from "../../backend/machine.ts";
 import { closeTerminal, harnessCommandAtom } from "../../backend/terminals.ts";
 import { messageOf } from "../terminal/model.ts";
-import { fittedSize } from "../terminal/session.ts";
+import { fittedSize } from "../terminal/fittedSize.ts";
 
 // Harness updates under way, each in its own command terminal, side by side. They're kept here
 // rather than in the row that started them, so leaving Settings and coming back finds them as they were.

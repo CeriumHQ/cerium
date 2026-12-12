@@ -2,7 +2,7 @@ import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { useAtom } from "@effect/atom-react";
 import { Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
-import { useRef, type CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 
 import { paletteAtom, paletteEntry, palettes, type Palette } from "../../settings/palettes.ts";
@@ -49,19 +49,38 @@ export function Glass({ number, titleId }: StepProps) {
   const shown = useShownTheme();
   /** Where the pointer last pressed, which a pick's wipe spreads from. */
   const pressed = useRef<{ x: number; y: number }>(undefined);
+  const tiltRect = useRef<DOMRect | undefined>(undefined);
+  const tiltFrame = useRef(0);
+  const tiltPending = useRef<{ target: HTMLDivElement; clientX: number; clientY: number } | undefined>(
+    undefined,
+  );
+  useEffect(() => () => cancelAnimationFrame(tiltFrame.current), []);
 
+  const syncTiltRect = (event: React.PointerEvent<HTMLDivElement>) => {
+    tiltRect.current = event.currentTarget.getBoundingClientRect();
+  };
   const tilt = (event: React.PointerEvent<HTMLDivElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    event.currentTarget.style.setProperty(
-      "--tilt-x",
-      String(((event.clientX - box.left) / box.width) * 2 - 1),
-    );
-    event.currentTarget.style.setProperty(
-      "--tilt-y",
-      String(((event.clientY - box.top) / box.height) * 2 - 1),
-    );
+    tiltPending.current = {
+      target: event.currentTarget,
+      clientX: event.clientX,
+      clientY: event.clientY,
+    };
+    if (tiltFrame.current !== 0) return;
+    tiltFrame.current = requestAnimationFrame(() => {
+      tiltFrame.current = 0;
+      const next = tiltPending.current;
+      if (next === undefined) return;
+      const box = (tiltRect.current ??= next.target.getBoundingClientRect());
+      if (box.width === 0 || box.height === 0) return;
+      next.target.style.setProperty("--tilt-x", String(((next.clientX - box.left) / box.width) * 2 - 1));
+      next.target.style.setProperty("--tilt-y", String(((next.clientY - box.top) / box.height) * 2 - 1));
+    });
   };
   const untilt = (event: React.PointerEvent<HTMLDivElement>) => {
+    cancelAnimationFrame(tiltFrame.current);
+    tiltFrame.current = 0;
+    tiltPending.current = undefined;
+    tiltRect.current = undefined;
     event.currentTarget.style.removeProperty("--tilt-x");
     event.currentTarget.style.removeProperty("--tilt-y");
   };
@@ -136,6 +155,7 @@ export function Glass({ number, titleId }: StepProps) {
             wipe(() => setPalette(value as Palette), fromElement(details.event.target as Element | null))
           }
           aria-label="Theme"
+          onPointerEnter={syncTiltRect}
           onPointerMove={tilt}
           onPointerLeave={untilt}
           style={{ gridTemplateColumns: `repeat(${palettes.length}, minmax(0, 1fr))` }}

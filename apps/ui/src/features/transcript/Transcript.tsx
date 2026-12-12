@@ -12,12 +12,15 @@ import { useAtomValue } from "@effect/atom-react";
 import { ArrowDown, History, ShieldCheck, Workflow } from "lucide-react";
 import {
   createContext,
+  lazy,
   memo,
+  Suspense,
   use,
   useMemo,
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type ReactNode,
   type Ref,
@@ -54,6 +57,7 @@ import {
 } from "./Blocks.tsx";
 import { WorkspaceFolder } from "./FileChip.tsx";
 import { layout, runTimings, showsProgress, type ChildApprovalEntry, type Item } from "./layout.ts";
+import { emptyLive, emptyLiveStore, LiveTextStore } from "./liveText.ts";
 import { Markdown } from "./Markdown.tsx";
 import { MessageMenuArea } from "./MessageMenu.tsx";
 import {
@@ -68,8 +72,12 @@ import { PushCard } from "./PushCard.tsx";
 import { previewFailure } from "./restore.ts";
 import { ForkDialog } from "./ForkDialog.tsx";
 import type { ForkActions, ForkCheck } from "./fork.ts";
-import { MoveToWorkDialog, type MoveToWorkActions } from "./MoveToWorkDialog.tsx";
+import type { MoveToWorkActions } from "./MoveToWorkDialog.tsx";
 import { RestoreDialog, type RestoreCheck } from "./RestoreDialog.tsx";
+
+const MoveToWorkDialog = lazy(() =>
+  import("./MoveToWorkDialog.tsx").then((m) => ({ default: m.MoveToWorkDialog })),
+);
 import { SelectionReply } from "./SelectionReply.tsx";
 import { TranscriptFind } from "./FindBar.tsx";
 import { ToolGroup, ToolRun } from "./ToolGroup.tsx";
@@ -84,6 +92,7 @@ interface TranscriptProps {
   readonly blocks: ReadonlyArray<TranscriptBlock>;
   readonly promptSteps?: Ref<PromptSteps> | undefined;
   readonly live?: ReadonlyMap<string, AgentEvent>;
+  readonly liveStore?: LiveTextStore;
   readonly history?: ThreadHistory;
   readonly searchAgent?: AgentId | undefined;
   readonly searchCloudKey?: string | undefined;
@@ -263,10 +272,11 @@ const containsBlock = (item: Item, id: string): boolean => {
   return false;
 };
 
-export function Transcript({
+export const Transcript = memo(function Transcript({
   blocks,
   promptSteps,
   live,
+  liveStore,
   history,
   searchAgent,
   searchCloudKey,
@@ -293,30 +303,50 @@ export function Transcript({
   onAddTask,
   focused = false,
 }: TranscriptProps) {
-  // Read from the spawns as text, which stays equal while they do, so `actions` below stays the same
-  // object: every card that reads it renders again when it changes, which was every streamed batch.
-  const spawned = JSON.stringify(
-    blocks.flatMap((block) => (block.kind === "spawn" ? [[block.childId, block.role, block.provider]] : [])),
-  );
+  const [internalLive] = useState(() => new LiveTextStore());
+  const activeLiveStore = liveStore ?? internalLive;
+  useLayoutEffect(() => {
+    if (liveStore === undefined) internalLive.update(live ?? emptyLive);
+  }, [live, liveStore, internalLive]);
+
+  // Keep roleOf/providerOf stable across block updates when spawns have not changed.
+  let spawnKey = "";
+  for (const block of blocks) {
+    if (block.kind === "spawn") {
+      spawnKey += `${block.childId}\0${block.role}\0${block.provider}\n`;
+    }
+  }
   const { roleOf, providerOf } = useMemo(() => {
-    const spawns = JSON.parse(spawned) as Array<[string, string, ProviderId]>;
-    const roles = new Map(spawns.map(([id, role]) => [id, role]));
-    const providers = new Map(spawns.map(([id, , provider]) => [id, provider]));
+    const roles = new Map<string, string>();
+    const providers = new Map<string, ProviderId>();
+    if (spawnKey !== "") {
+      for (const line of spawnKey.split("\n")) {
+        if (line === "") continue;
+        const [childId, role, provider] = line.split("\0");
+        if (childId !== undefined && role !== undefined && provider !== undefined) {
+          roles.set(childId, role);
+          providers.set(childId, provider as ProviderId);
+        }
+      }
+    }
     return {
       roleOf: (agentId: string) => roles.get(agentId) ?? "An agent",
       providerOf: (agentId: string) => providers.get(agentId),
     };
-  }, [spawned]);
+  }, [spawnKey]);
   // Messages waiting for the agent's session read as sent, with its progress below them. Ones that
   // wait behind a running turn, or for an ended agent to start again, wait in the message box.
   // Other threads' messages for its next turn show where they came in.
-  const shown = holdsQueue(queued, activity)
-    ? [...blocks, ...queued.held]
-    : [...blocks, ...queued.held, ...queued.messages];
-  const items = layout(shown);
+  const holdQueue = holdsQueue(queued, activity);
+  const shown = useMemo(
+    () => (holdQueue ? [...blocks, ...queued.held] : [...blocks, ...queued.held, ...queued.messages]),
+    [blocks, queued.held, queued.messages, holdQueue],
+  );
+  const items = useMemo(() => layout(shown), [shown]);
+  const itemIds = useMemo(() => items.flatMap(idsOf), [items]);
   // What comes in while the thread is open rises into place; what it opened with or loaded from
   // earlier history stays still.
-  const arrived = useArrivals(items.flatMap(idsOf), { tailOnly: true });
+  const arrived = useArrivals(itemIds, { tailOnly: true });
   const latestUser = blocks.findLast((block) => block.kind === "user");
   const pinKey =
     queued.messages.at(-1)?.id ?? (latestUser && arrived(latestUser.id) ? latestUser.id : undefined);
@@ -433,9 +463,9 @@ export function Transcript({
     );
 
   return (
-    <LiveText value={live ?? emptyLive}>
+    <LiveText value={activeLiveStore}>
       <WorkDisclosures threadId={threadId}>
-        <ThreadContext folder={folder} messageBox={messageBox} actions={actions}>
+        <ThreadContext threadId={threadId} folder={folder} messageBox={messageBox} actions={actions}>
           {/* An image opened from the conversation steps through all of the thread's others. */}
           <ImageGallery images={() => threadImages(shown)}>
             <div
@@ -512,7 +542,7 @@ export function Transcript({
                 cloudKey={searchCloudKey}
                 focused={focused}
                 blocks={shown}
-                live={live}
+                liveStore={activeLiveStore}
                 history={history}
               />
             </div>
@@ -521,7 +551,7 @@ export function Transcript({
       </WorkDisclosures>
     </LiveText>
   );
-}
+});
 
 function WorkingLine({ show, onVisible }: { show: boolean; onVisible: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -578,17 +608,26 @@ const Actions = createContext<TranscriptActions>({
 
 /** What the transcript's chips, messages and cards work from. */
 function ThreadContext({
+  threadId,
   folder,
   messageBox,
   actions,
   children,
 }: {
+  threadId: string | undefined;
   folder: string | undefined;
   messageBox: MessageBox | undefined;
   actions: TranscriptActions;
   children: ReactNode;
 }) {
-  const [enteredItems] = useState(() => new Set<string>());
+  const [enteredState, setEnteredState] = useState(() => ({
+    threadId,
+    items: new Set<string>(),
+  }));
+  if (enteredState.threadId !== threadId) {
+    setEnteredState({ threadId, items: new Set<string>() });
+  }
+  const enteredItems = enteredState.items;
   return (
     <EnteredItems value={enteredItems}>
       <WorkspaceFolder value={folder}>
@@ -975,8 +1014,18 @@ function SpawnCards({ spawns }: { spawns: ReadonlyArray<Block<"spawn">> }) {
   );
 }
 
-const emptyLive: ReadonlyMap<string, AgentEvent> = new Map();
-const LiveText = createContext(emptyLive);
+const LiveText = createContext<LiveTextStore>(emptyLiveStore);
+const subscribeNever = () => () => undefined;
+const returnUndefined = () => undefined;
+
+/** Subscribes a single streaming block to its live text overlay; settled blocks subscribe to nothing. */
+function useLiveBlockText(blockId: string, streaming: boolean): string | undefined {
+  const store = use(LiveText);
+  return useSyncExternalStore(
+    streaming ? (listener) => store.subscribeBlock(blockId, listener) : subscribeNever,
+    streaming ? () => store.textOf(blockId) : returnUndefined,
+  );
+}
 
 /** `quiet` for a message the agent wrote along the way, which sits in its work under the final one. */
 function ResponseBlock({
@@ -990,9 +1039,8 @@ function ResponseBlock({
   quiet: boolean;
   replaced: boolean;
 }) {
-  const payload = use(LiveText).get(block.id)?.payload;
-  const text =
-    payload?._tag === "MessageDelta" || payload?._tag === "ReasoningDelta" ? payload.text : undefined;
+  const streaming = (block.kind === "message" || block.kind === "reasoning") && block.streaming;
+  const text = useLiveBlockText(block.id, streaming);
   switch (block.kind) {
     case "notice":
       return <NoticeBlock block={block} />;
@@ -1046,12 +1094,14 @@ function ReplyMessage({
       </MessageMenuArea>
       {fork.dialog}
       {canImplement && implementOpen ? (
-        <MoveToWorkDialog
-          open={implementOpen}
-          onOpenChange={setImplementOpen}
-          message={text}
-          actions={moveToWork}
-        />
+        <Suspense fallback={null}>
+          <MoveToWorkDialog
+            open={implementOpen}
+            onOpenChange={setImplementOpen}
+            message={text}
+            actions={moveToWork}
+          />
+        </Suspense>
       ) : null}
     </>
   );
@@ -1137,14 +1187,16 @@ function EditableMessage({ block, replaced }: { block: Block<"user">; replaced: 
       />
       {fork.dialog}
       {canImplement && implementOpen ? (
-        <MoveToWorkDialog
-          open={implementOpen}
-          onOpenChange={setImplementOpen}
-          message={block.text.trim()}
-          actions={moveToWork}
-        />
+        <Suspense fallback={null}>
+          <MoveToWorkDialog
+            open={implementOpen}
+            onOpenChange={setImplementOpen}
+            message={block.text.trim()}
+            actions={moveToWork}
+          />
+        </Suspense>
       ) : null}
-      {restorable ? (
+      {restorable && restoreOpen ? (
         <RestoreDialog
           open={restoreOpen}
           onOpenChange={setRestoreOpen}

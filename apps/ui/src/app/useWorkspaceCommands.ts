@@ -48,7 +48,7 @@ import { appearanceCommands, projectCommands } from "../features/palette/workspa
 import { themeAtom } from "../features/settings/preferences.ts";
 import { paletteAtom } from "../features/settings/palettes.ts";
 import { useDesktopColors } from "../features/settings/desktopColors.ts";
-import { settingsPages } from "../features/settings/Settings.tsx";
+import { settingsPages } from "../features/settings/categories.ts";
 import { useShownTheme } from "../features/settings/theme.ts";
 import { workedChoiceAtom } from "../features/transcript/workToggles.ts";
 import { useThreadExport } from "../features/export/useThreadExport.ts";

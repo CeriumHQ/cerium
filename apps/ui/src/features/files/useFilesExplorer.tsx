@@ -2,6 +2,8 @@ import type { AgentEvent } from "@cerium/protocol";
 import { RegistryContext } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import {
+  lazy,
+  Suspense,
   useContext,
   useEffect,
   useEffectEvent,
@@ -13,8 +15,9 @@ import {
 
 import { applyChanges, expandedAtom, watchAtom } from "../../backend/explorer.ts";
 import type { MessageBox } from "../composer/messageBox.ts";
-import { FilesPanel } from "./FilesPanel.tsx";
 import { noTouched, sameTouched, touchedFiles, type OpenFile } from "./model.ts";
+
+const FilesPanel = lazy(() => import("./FilesPanel.tsx").then((m) => ({ default: m.FilesPanel })));
 
 /**
  * The files panel of a thread's folder `root`, while it is open, kept current: the machine says what
@@ -101,14 +104,16 @@ export function useFilesExplorer({
     : undefined;
 
   return active ? (
-    <FilesPanel
-      root={root}
-      touched={touched}
-      messageBox={messageBox}
-      onOpenFile={openFile}
-      activePath={activePath}
-      onClose={onClose}
-      {...(onShowChanges === undefined ? {} : { onShowChanges })}
-    />
+    <Suspense fallback={null}>
+      <FilesPanel
+        root={root}
+        touched={touched}
+        messageBox={messageBox}
+        onOpenFile={openFile}
+        activePath={activePath}
+        onClose={onClose}
+        {...(onShowChanges === undefined ? {} : { onShowChanges })}
+      />
+    </Suspense>
   ) : undefined;
 }

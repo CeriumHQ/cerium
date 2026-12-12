@@ -1,7 +1,7 @@
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import { Check, ChevronRight, type LucideIcon } from "lucide-react";
-import type { ReactElement, ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 
 import { keyLabel } from "../../lib/keys.ts";
 
@@ -231,15 +231,40 @@ const finalFocus = () => {
 };
 
 /** A menu that opens at the pointer when `children` (a single element) is right-clicked. */
-export function ContextMenuArea({ children, menu }: { children: ReactElement; menu: ReactNode }) {
+export function ContextMenuArea({
+  children,
+  menu,
+}: {
+  children: ReactElement;
+  menu: ReactNode | (() => ReactNode);
+}) {
+  const openRef = useRef(false);
+  const [rendered, setRendered] = useState(typeof menu !== "function");
+  useEffect(
+    () => () => {
+      if (openRef.current) {
+        openRef.current = false;
+        document.removeEventListener("focusin", trackFocus);
+        movedFocus = undefined;
+      }
+    },
+    [],
+  );
   return (
-    <ContextMenu.Root onOpenChange={watchFocus}>
+    <ContextMenu.Root
+      onOpenChange={(open) => {
+        if (open && !rendered) setRendered(true);
+        openRef.current = open;
+        watchFocus(open);
+        if (!open) document.removeEventListener("focusin", trackFocus);
+      }}
+    >
       <ContextMenu.Trigger render={children} />
       <ContextMenu.Portal>
         <ContextMenu.Backdrop className="phone-sheet-scrim" />
         <ContextMenu.Positioner className={`z-50 outline-none ${phoneSheetPositioner}`}>
           <ContextMenu.Popup finalFocus={finalFocus} className={menuPopupClass}>
-            {menu}
+            {typeof menu === "function" ? (rendered ? menu() : null) : menu}
           </ContextMenu.Popup>
         </ContextMenu.Positioner>
       </ContextMenu.Portal>

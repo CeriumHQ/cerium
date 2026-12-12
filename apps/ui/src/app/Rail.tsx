@@ -1,5 +1,5 @@
 import { Button } from "@base-ui/react/button";
-import type { ProviderId, UsageSnapshot } from "@cerium/protocol";
+import { harnessName, type ProviderId, type UsageSnapshot } from "@cerium/protocol";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import {
@@ -16,7 +16,6 @@ import { usageAtom } from "../backend/usage.ts";
 import { ProviderLogo } from "../components/ProviderLogo.tsx";
 import { SlidingHighlight } from "../components/SlidingHighlight.tsx";
 import { Tooltip } from "../components/ui/Tooltip.tsx";
-import { harnessName } from "../features/settings/Harnesses.tsx";
 import { leftLabel, planName, resetLabel } from "../features/settings/usageModel.ts";
 import type { ThreadSummary } from "../features/threads/model.ts";
 import type { HarnessIndicator } from "../features/threads/Sidebar.tsx";
