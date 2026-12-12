@@ -17,27 +17,49 @@ outputs:
 runs:
   using: composite
   steps:
-    # GitHub lets a PR restore from its base branch, while main cannot restore from a PR merge ref.
-    # Only this repository's main pushes save snapshots. Stable releases and PRs restore only.
+    # GitHub lets a PR and merge queue restore from the base branch, while main cannot restore from
+    # a PR merge ref. Only this repository's main pushes save snapshots. Stable releases, merge groups
+    # and PRs restore only.
+    # Key prefix includes the same toolchain/config fingerprint that apps/ui/scripts/reactCompiler.ts
+    # checks internally (Node/V8 versions, lockfile, Vite & compiler config), so a runner Node patch
+    # bump or lockfile update never hits a stale same-day entry and causes 0/550 hits.
     - id: scope
       if: >-
         github.repository == 'CeriumHQ/cerium' &&
         ((github.ref == 'refs/heads/main' &&
           (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) ||
-        (github.event_name == 'pull_request' && github.base_ref == 'main'))
+        (github.event_name == 'pull_request' && github.base_ref == 'main') ||
+        github.event_name == 'merge_group')
       shell: bash
       env:
         MODE: ${{ inputs.mode }}
       run: |
-        prefix="cerium-react-compiler-v1-main-$RUNNER_OS-$RUNNER_ARCH-$MODE-"
-        {
-          echo "file=$RUNNER_TEMP/cerium-react-compiler-$MODE.cache"
-          echo "prefix=$prefix"
-          echo "key=$prefix$(date -u '+%Y-%m-%d')"
-        } >> "$GITHUB_OUTPUT"
+        # shellcheck disable=SC2016 # JavaScript template literals inside single quotes.
+        node --input-type=module -e '
+          import { execFileSync } from "node:child_process";
+          import { createHash } from "node:crypto";
+          import { appendFileSync, readFileSync } from "node:fs";
+          const sha = (data) => createHash("sha256").update(data).digest("hex");
+          const files = [
+            "bun.lock",
+            "package.json",
+            "apps/ui/package.json",
+            "apps/ui/vite.config.ts",
+            "apps/ui/scripts/reactCompiler.ts",
+          ];
+          const envFp = sha(JSON.stringify([files.map((f) => sha(readFileSync(f))), process.versions])).slice(0, 12);
+          const uiTree = execFileSync("git", ["ls-tree", "-r", "HEAD", "--", "apps/ui/src"], { encoding: "utf8" });
+          const uiFp = sha(uiTree).slice(0, 12);
+          const { MODE, RUNNER_OS, RUNNER_ARCH, RUNNER_TEMP, GITHUB_OUTPUT } = process.env;
+          const prefix = `cerium-react-compiler-v2-main-${RUNNER_OS}-${RUNNER_ARCH}-${MODE}-${envFp}-`;
+          appendFileSync(
+            GITHUB_OUTPUT,
+            `file=${RUNNER_TEMP}/cerium-react-compiler-${MODE}.cache\nprefix=${prefix}\nkey=${prefix}${uiFp}\n`,
+          );
+        '
 
-    # Each snapshot is capped at 16 MiB in Vite. Older daily snapshots expire under GitHub's
-    # standard eviction policy. Vite checks transform inputs and integrity after every restore.
+    # Each snapshot is capped at 16 MiB in Vite. Older snapshots expire under GitHub's standard
+    # eviction policy. Vite checks transform inputs and integrity after every restore.
     # actions/cache's save happens after the run block, which never sees the path this composite's
     # own output names, so the build's caller runs actions/cache/save itself when save-key names one.
     - id: restore
@@ -57,5 +79,7 @@ runs:
         HIT: ${{ steps.restore.outputs.cache-hit }}
       run: |
         key=
-        if [ "$GITHUB_EVENT_NAME" = push ] && [ "$HIT" != true ]; then key=$KEY; fi
+        if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ] && [ "$HIT" != true ]; then
+          key=$KEY
+        fi
         echo "key=$key" >> "$GITHUB_OUTPUT"

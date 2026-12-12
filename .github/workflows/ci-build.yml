@@ -79,7 +79,38 @@ jobs:
           sparse-checkout: |
             /scripts/*.ts
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - id: node-toolcache
+        name: Find preinstalled Node 24
+        run: |
+          arch=$(printf '%s' "$RUNNER_ARCH" | tr '[:upper:]' '[:lower:]')
+          best_dir=
+          best_minor=-1
+          best_patch=-1
+          for candidate in "$RUNNER_TOOL_CACHE"/node/24.*; do
+            [ -d "$candidate" ] || continue
+            ver=${candidate##*/}
+            IFS=. read -r major minor patch <<<"$ver"
+            case "$major:$minor:$patch" in
+              24:[0-9]*:[0-9]*) ;;
+              *) continue ;;
+            esac
+            if [ "$minor" -lt 11 ]; then continue; fi
+            bin_dir="$candidate/$arch/bin"
+            [ -x "$bin_dir/node" ] || continue
+            if [ "$minor" -gt "$best_minor" ] || { [ "$minor" -eq "$best_minor" ] && [ "$patch" -gt "$best_patch" ]; }; then
+              best_minor=$minor
+              best_patch=$patch
+              best_dir=$bin_dir
+            fi
+          done
+          if [ -n "$best_dir" ]; then
+            printf '%s\n' "$best_dir" >> "$GITHUB_PATH"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.node-toolcache.outputs.found != 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
       - name: Check the commit messages
@@ -126,8 +157,8 @@ jobs:
           gh release create "$TAG" --draft --prerelease --target "$COMMIT" --title "$TITLE" --notes ""
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-  # The platform-independent gates, once, on the fastest and cheapest runner. Each step after setup
-  # runs even when an earlier one fails, so one run reports every problem.
+  # The platform-independent gates, once, on the fastest and cheapest runner. Format, lint, and
+  # workflow lint run concurrently so one run reports every problem in minimum wall-clock time.
   lint:
     name: Lint
     needs: plan
@@ -140,14 +171,62 @@ jobs:
           persist-credentials: false
       - id: setup
         uses: ./.github/actions/setup
-      - name: Format and lint
-        run: bun run check
-      # actionlint and zizmor; zizmor's online audits read the pinned actions with the job's token.
-      - name: Lint the workflows
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && needs.plan.outputs.lint_workflows == 'true' }}
-        run: bun run lint:workflows
+        with:
+          prepare: "true"
+      - id: workflow-linters-cache
+        if: ${{ needs.plan.outputs.lint_workflows == 'true' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/workflow-linters
+          key: workflow-linters-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lint-workflows.ts') }}
+      # Format, oxlint, and (when workflows changed) actionlint/zizmor are independent read-only
+      # checks; running them concurrently hides fmt + workflow-lint latency behind oxlint.
+      - name: Format, lint, and workflow checks
         env:
+          LINT_WORKFLOWS: ${{ needs.plan.outputs.lint_workflows }}
           GH_TOKEN: ${{ github.token }}
+        run: |
+          bun fmt --check > "$RUNNER_TEMP/fmt.log" 2>&1 &
+          pid_fmt=$!
+          bun run lint > "$RUNNER_TEMP/lint.log" 2>&1 &
+          pid_lint=$!
+          pid_wf=
+          if [ "$LINT_WORKFLOWS" = true ]; then
+            bun run lint:workflows > "$RUNNER_TEMP/lint-workflows.log" 2>&1 &
+            pid_wf=$!
+          fi
+          failed=0
+          if wait "$pid_fmt"; then
+            echo "::group::Format check" && cat "$RUNNER_TEMP/fmt.log" && echo "::endgroup::"
+          else
+            failed=1
+            cat "$RUNNER_TEMP/fmt.log"
+            echo "::error::Format check failed."
+          fi
+          if wait "$pid_lint"; then
+            echo "::group::Lint" && cat "$RUNNER_TEMP/lint.log" && echo "::endgroup::"
+          else
+            failed=1
+            cat "$RUNNER_TEMP/lint.log"
+            echo "::error::Lint failed."
+          fi
+          if [ -n "$pid_wf" ]; then
+            if wait "$pid_wf"; then
+              echo "::group::Workflow lint" && cat "$RUNNER_TEMP/lint-workflows.log" && echo "::endgroup::"
+            else
+              failed=1
+              cat "$RUNNER_TEMP/lint-workflows.log"
+              echo "::error::Workflow lint failed."
+            fi
+          fi
+          [ "$failed" = 0 ]
+      - name: Save workflow linters cache
+        if: ${{ !cancelled() && needs.plan.outputs.lint_workflows == 'true' && github.event_name != 'pull_request' && steps.workflow-linters-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: node_modules/.cache/workflow-linters
+          key: workflow-linters-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/lint-workflows.ts') }}
 
   typecheck:
     name: Typecheck
@@ -158,37 +237,89 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/apps/site/src/media/
+            !/.github/media/
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          prepare: "true"
+      # Incremental composite TypeScript build info (.tsbuild): main pushes publish snapshots, and
+      # PRs/merge groups restore read-only without evicting main's cache.
+      - id: tsbuild-cache
+        if: >-
+          github.repository == 'CeriumHQ/cerium' &&
+          ((github.ref == 'refs/heads/main' &&
+            (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) ||
+          (github.event_name == 'pull_request' && github.base_ref == 'main') ||
+          github.event_name == 'merge_group')
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: |
+            packages/*/.tsbuild
+            packages/adapters/*/.tsbuild
+            apps/*/.tsbuild
+          key: tsbuild-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'tsconfig*.json', 'packages/*/tsconfig.json', 'packages/adapters/*/tsconfig.json', 'apps/*/tsconfig.json') }}-${{ github.sha }}
+          restore-keys: |
+            tsbuild-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'tsconfig*.json', 'packages/*/tsconfig.json', 'packages/adapters/*/tsconfig.json', 'apps/*/tsconfig.json') }}-
       - run: bun run typecheck
+      - name: Save TypeScript build cache
+        if: >-
+          github.repository == 'CeriumHQ/cerium' &&
+          github.ref == 'refs/heads/main' &&
+          github.event_name == 'push' &&
+          steps.tsbuild-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            packages/*/.tsbuild
+            packages/adapters/*/.tsbuild
+            apps/*/.tsbuild
+          key: tsbuild-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'tsconfig*.json', 'packages/*/tsconfig.json', 'packages/adapters/*/tsconfig.json', 'apps/*/tsconfig.json') }}-${{ github.sha }}
 
   test-linux:
-    name: Test (Linux)
+    name: Test (Linux${{ matrix.name != 'selected' && format(', {0}', matrix.name) || '' }})
     needs: plan
     if: ${{ needs.plan.outputs.test_linux == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.tests == '[]' && '{"include":[{"name":"unit-1","shard":"unit:1/2","browser":false},{"name":"unit-2","shard":"unit:2/2+loopback","browser":false},{"name":"browser","shard":"browser","browser":true}]}' || '{"include":[{"name":"selected","shard":"","browser":true}]}') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/apps/site/src/media/
+            !/.github/media/
           persist-credentials: false
       - uses: ./.github/actions/setup
       # Ubuntu's AppArmor keeps unprivileged processes out of user namespaces, which Edge's sandbox
       # needs; the browser tests drive a real Edge.
       - name: Let Edge sandbox itself
+        if: matrix.browser
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - id: test
         name: Test
         run: node scripts/ci-tests.ts
         env:
           TEST_FILTERS: ${{ needs.plan.outputs.tests }}
+          TEST_SHARD: ${{ matrix.shard }}
           CERIUM_BROWSER_LOGS: ${{ runner.temp }}/browser-logs
       # Everything each browser printed, and a screenshot of a failing test's page.
       - name: Save verified per-file timings
         if: needs.plan.outputs.tests == '[]'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-file-times-${{ runner.os }}
+          name: test-file-times-${{ runner.os }}-${{ matrix.name }}
           path: ${{ runner.temp }}/test-file-times.json
           if-no-files-found: error
           retention-days: 14
@@ -196,20 +327,29 @@ jobs:
         if: ${{ failure() && steps.test.outcome == 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-logs-Linux
+          name: browser-logs-Linux-${{ matrix.name }}
           path: ${{ runner.temp }}/browser-logs
           if-no-files-found: ignore
           retention-days: 7
 
   test-windows:
-    name: Test (Windows)
+    name: Test (Windows${{ matrix.name != 'selected' && format(', {0}', matrix.name) || '' }})
     needs: plan
     if: ${{ needs.plan.outputs.test_windows == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.tests == '[]' && '{"include":[{"name":"shard-1","shard":"unit:1/2+loopback"},{"name":"shard-2","shard":"unit:2/2+browser"}]}' || '{"include":[{"name":"selected","shard":""}]}') }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/apps/site/src/media/
+            !/.github/media/
           persist-credentials: false
       - uses: ./.github/actions/setup
       - id: test
@@ -217,6 +357,7 @@ jobs:
         run: node scripts/ci-tests.ts
         env:
           TEST_FILTERS: ${{ needs.plan.outputs.tests }}
+          TEST_SHARD: ${{ matrix.shard }}
           # Use the fast checkout drive and the long path (C:'s temporary path contains RUNNER~1).
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
@@ -225,7 +366,7 @@ jobs:
         if: needs.plan.outputs.tests == '[]'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-file-times-${{ runner.os }}
+          name: test-file-times-${{ runner.os }}-${{ matrix.name }}
           path: ${{ runner.temp }}/test-file-times.json
           if-no-files-found: error
           retention-days: 14
@@ -233,7 +374,7 @@ jobs:
         if: ${{ failure() && steps.test.outcome == 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: browser-logs-Windows
+          name: browser-logs-Windows-${{ matrix.name }}
           path: ${{ runner.temp }}/browser-logs
           if-no-files-found: ignore
           retention-days: 7
@@ -249,6 +390,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/apps/site/src/media/
+            !/.github/media/
           persist-credentials: false
       - uses: ./.github/actions/setup
       - id: test
@@ -284,6 +431,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.github/media/
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -323,6 +475,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/apps/site/src/media/
+            !/.github/media/
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -350,6 +508,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/apps/site/src/media/
+            !/.github/media/
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -379,6 +543,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/apps/site/src/media/
+            !/.github/media/
           persist-credentials: false
       - id: setup
         uses: ./.github/actions/setup

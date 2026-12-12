@@ -55,6 +55,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit }}
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/apps/site/src/media/
+            !/.github/media/
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -79,6 +85,7 @@ jobs:
         with:
           name: local-ui-${{ inputs.version }}
           path: apps/ui/dist-local
+          compression-level: 1
           if-no-files-found: error
           retention-days: 1
 
@@ -101,6 +108,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit }}
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/apps/site/src/media/
+            !/.github/media/
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
@@ -114,12 +127,34 @@ jobs:
           VERSION: ${{ inputs.version }}
           TARGETS: ${{ matrix.targets }}
           CERIUM_CLI_UI_DIR: ${{ runner.temp }}/cli-ui
+          # Reuse the same-drive Bun package cache populated by ./.github/actions/setup instead of
+          # re-downloading ~214 packages into ~/.bun (which sits on the slow C: drive on Windows).
+          BUN_INSTALL_CACHE_DIR: ${{ runner.temp }}/bun-cache
         working-directory: apps/cli
         run: |
           bun run build
-          for target in $TARGETS; do
-            node scripts/package.ts --target="$target" --version="$VERSION" --out="$RUNNER_TEMP/cli-release"
-          done
+          read -ra targets <<<"$TARGETS"
+          if [ "${#targets[@]}" -eq 1 ]; then
+            node scripts/package.ts --target="${targets[0]}" --version="$VERSION" --out="$RUNNER_TEMP/cli-release"
+          else
+            pids=()
+            for target in "${targets[@]}"; do
+              node scripts/package.ts --target="$target" --version="$VERSION" --out="$RUNNER_TEMP/cli-release" \
+                > "$RUNNER_TEMP/package-$target.log" 2>&1 &
+              pids+=("$!")
+            done
+            failed=0
+            for i in "${!targets[@]}"; do
+              if wait "${pids[$i]}"; then
+                echo "::group::${targets[$i]}" && cat "$RUNNER_TEMP/package-${targets[$i]}.log" && echo "::endgroup::"
+              else
+                failed=1
+                cat "$RUNNER_TEMP/package-${targets[$i]}.log"
+                echo "::error::Packaging ${targets[$i]} failed."
+              fi
+            done
+            [ "$failed" = 0 ]
+          fi
       - name: Install Rosetta for the x64 Mac archive
         if: ${{ runner.os == 'macOS' && runner.arch == 'ARM64' && contains(matrix.targets, 'darwin-x64') }}
         run: /usr/bin/arch -x86_64 /usr/bin/true 2> /dev/null || sudo softwareupdate --install-rosetta --agree-to-license
@@ -138,28 +173,77 @@ jobs:
           cp "$RUNNER_TEMP/cli-release/${2##*/}" "$4"
           SH
           chmod +x "$RUNNER_TEMP/offline/curl"
-          for target in $TARGETS; do
-            # Each target gets its own install, since an install keeps an existing bootstrap runtime.
+          verify_target() {
+            # Each target gets its own HOME and host dir so multi-target runners (darwin-arm64 +
+            # darwin-x64) install and smoke-test concurrently without colliding on ~/.local/bin.
             # The x64 Mac archive runs as on an Intel Mac: under arch -x86_64, through Rosetta.
-            arch=${target#*-}
-            emulate=()
+            local target=$1
+            local arch=${target#*-}
+            local emulate=()
             if [ "$RUNNER_OS" = macOS ] && [ "$arch" = x64 ] && [ "$(uname -m)" = arm64 ]; then
               emulate=(/usr/bin/arch -x86_64)
             fi
-            export CERIUM_HOST_DIR="$RUNNER_TEMP/installed host $target"
-            "${emulate[@]}" env PATH="$RUNNER_TEMP/offline:$PATH" sh apps/site/public/install.sh --version "$VERSION"
-            reported=$("${emulate[@]}" "$HOME/.local/bin/cerium-host" --version) ||
-              { echo "::error::The installed $target host exited with $?"; exit 1; }
-            [ "$reported" = "$VERSION" ] ||
-              { echo "::error::The installed $target host reports '$reported', not $VERSION"; exit 1; }
-            runtime=$("${emulate[@]}" "$CERIUM_HOST_DIR/runtime/bin/node" -p process.arch) ||
-              { echo "::error::The installed $target runtime exited with $?"; exit 1; }
-            [ "$runtime" = "$arch" ] ||
-              { echo "::error::The installed $target runtime is $runtime, not $arch"; exit 1; }
-          done
+            local home="$RUNNER_TEMP/home-$target"
+            local host_dir="$RUNNER_TEMP/installed host $target"
+            mkdir -p "$home"
+            "${emulate[@]}" env HOME="$home" CERIUM_HOST_DIR="$host_dir" PATH="$RUNNER_TEMP/offline:$PATH" \
+              sh apps/site/public/install.sh --version "$VERSION"
+            # Run the installed CLI check and bundled runtime arch check concurrently so Rosetta
+            # translates both x86_64 binaries in parallel on Apple Silicon.
+            "${emulate[@]}" env HOME="$home" CERIUM_HOST_DIR="$host_dir" \
+              "$home/.local/bin/cerium-host" --version > "$RUNNER_TEMP/reported-$target.txt" &
+            local reported_pid=$!
+            "${emulate[@]}" env HOME="$home" CERIUM_HOST_DIR="$host_dir" \
+              "$host_dir/runtime/bin/node" -p process.arch > "$RUNNER_TEMP/runtime-$target.txt" &
+            local runtime_pid=$!
+            local reported_status=0 runtime_status=0
+            wait "$reported_pid" || reported_status=$?
+            wait "$runtime_pid" || runtime_status=$?
+            if [ "$reported_status" -ne 0 ]; then
+              echo "::error::The installed $target host exited with $reported_status"
+              return 1
+            fi
+            local reported
+            reported=$(cat "$RUNNER_TEMP/reported-$target.txt")
+            if [ "$reported" != "$VERSION" ]; then
+              echo "::error::The installed $target host reports '$reported', not $VERSION"
+              return 1
+            fi
+            if [ "$runtime_status" -ne 0 ]; then
+              echo "::error::The installed $target runtime exited with $runtime_status"
+              return 1
+            fi
+            local runtime
+            runtime=$(cat "$RUNNER_TEMP/runtime-$target.txt")
+            if [ "$runtime" != "$arch" ]; then
+              echo "::error::The installed $target runtime is $runtime, not $arch"
+              return 1
+            fi
+          }
+          read -ra targets <<<"$TARGETS"
+          if [ "${#targets[@]}" -eq 1 ]; then
+            verify_target "${targets[0]}"
+          else
+            pids=()
+            for target in "${targets[@]}"; do
+              verify_target "$target" > "$RUNNER_TEMP/install-$target.log" 2>&1 &
+              pids+=("$!")
+            done
+            failed=0
+            for i in "${!targets[@]}"; do
+              if wait "${pids[$i]}"; then
+                echo "::group::Install ${targets[$i]}" && cat "$RUNNER_TEMP/install-${targets[$i]}.log" && echo "::endgroup::"
+              else
+                failed=1
+                cat "$RUNNER_TEMP/install-${targets[$i]}.log"
+                echo "::error::Verifying ${targets[$i]} failed."
+              fi
+            done
+            [ "$failed" = 0 ]
+          fi
       - name: Install and start the Windows archive
         if: runner.os == 'Windows'
-        shell: powershell
+        shell: pwsh
         env:
           VERSION: ${{ inputs.version }}
           CERIUM_HOST_DIR: ${{ runner.temp }}/installed host

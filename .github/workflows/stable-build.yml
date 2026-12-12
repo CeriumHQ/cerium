@@ -51,8 +51,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit }}
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/.github/media/
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          filter: "cerium @cerium/relay @cerium/site @cerium/ui"
       - uses: ./.github/actions/web
         env:
           CERIUM_STABLE_CANDIDATE: ${{ inputs.candidate != '' }}
@@ -82,6 +89,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.commit }}
+          filter: blob:none
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/apps/site/src/media/
+            !/.github/media/
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
