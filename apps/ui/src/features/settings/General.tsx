@@ -576,7 +576,7 @@ function CliRow() {
 }
 
 /**
- * Anonymous crash reports from this computer (apps/desktop/src/crashReports.ts), on until turned off;
+ * Anonymous crash reports from this computer (apps/desktop/src/crashReports.ts), off until turned on;
  * absent from builds that send none, such as development's.
  */
 function CrashReportsRow({

@@ -11,14 +11,14 @@ import { scrubEvent } from "./scrub.ts";
 // Anonymous crash reports, to Sentry: the failures of the shell itself, and those the UI and the
 // backend hand it (crashReport.ts), which is the only process that sends any. Only a packaged build
 // given a DSN when it was built sends reports, and only while Settings → General → Send crash reports
-// is on (the default). What a report may hold is scrub.ts's to decide; nothing else is collected:
+// is on (off by default). What a report may hold is scrub.ts's to decide; nothing else is collected:
 // no native crash dumps, screenshots, breadcrumbs, local variables, sessions or performance data.
 
 /** Set by the release workflows when they build the shell (vite.config.ts); absent anywhere else. */
 declare const __CERIUM_SENTRY_DSN__: string | undefined;
 
 const DSN = typeof __CERIUM_SENTRY_DSN__ === "string" ? __CERIUM_SENTRY_DSN__ : "";
-/** Where the user's choice is kept, only once they turned reports off or back on. */
+/** Where the user's choice is kept, only once they turned reports on or back off. */
 const SETTING_FILE = "crash-reports.json";
 
 export interface CrashReportsState {
@@ -29,7 +29,7 @@ export interface CrashReportsState {
 
 type SentryMain = typeof import("@sentry/electron/main");
 
-let enabled = true;
+let enabled = false;
 let started = false;
 let sentry: SentryMain | undefined;
 const pendingReports: CrashReport[] = [];
@@ -40,9 +40,9 @@ const settingFile = () => join(app.getPath("userData"), SETTING_FILE);
 const readEnabled = (): boolean => {
   try {
     const saved = JSON.parse(readFileSync(settingFile(), "utf8")) as { enabled?: unknown };
-    return saved.enabled !== false;
+    return saved.enabled === true;
   } catch {
-    return true;
+    return false;
   }
 };
 
@@ -142,7 +142,7 @@ const start = (channel: string) => {
   );
 };
 
-/** Starts reporting, unless the user turned it off; call before the app is ready. */
+/** Prepares reporting and starts it only if the user opted in; call before the app is ready. */
 export const startCrashReports = (channel: string) => {
   enabled = readEnabled();
   if (enabled) start(channel);

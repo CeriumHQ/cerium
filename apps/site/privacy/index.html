@@ -6,7 +6,7 @@
     <title>Privacy | Cerium</title>
     <meta
       name="description"
-      content="How Cerium handles your data: local SQLite storage, optional remote sync, self-service export and deletion, scrubbed crash reports, and no usage analytics."
+      content="How Cerium handles your data: local SQLite storage, optional remote sync, self-service export and deletion, optional scrubbed crash reports, and no usage analytics."
     />
     <meta name="theme-color" content="#1b1a18" />
     <meta property="og:type" content="website" />
@@ -14,7 +14,7 @@
     <meta property="og:title" content="Privacy | Cerium" />
     <meta
       property="og:description"
-      content="How Cerium handles your data: local SQLite storage, optional remote sync, self-service export and deletion, scrubbed crash reports, and no usage analytics."
+      content="How Cerium handles your data: local SQLite storage, optional remote sync, self-service export and deletion, optional scrubbed crash reports, and no usage analytics."
     />
     <meta property="og:site_name" content="Cerium" />
     <meta property="og:image" content="https://cerium.nonlooped.xyz/og.jpg" />
@@ -28,7 +28,7 @@
     <meta name="twitter:title" content="Privacy | Cerium" />
     <meta
       name="twitter:description"
-      content="How Cerium handles your data: local SQLite storage, optional remote sync, self-service export and deletion, scrubbed crash reports, and no usage analytics."
+      content="How Cerium handles your data: local SQLite storage, optional remote sync, self-service export and deletion, optional scrubbed crash reports, and no usage analytics."
     />
     <meta name="twitter:image" content="https://cerium.nonlooped.xyz/og.jpg" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -61,7 +61,7 @@
 
     <main class="privacy wrap">
       <section class="p-head" aria-labelledby="privacy-title">
-        <p class="p-date">Last updated December 2, 2026</p>
+        <p class="p-date">Last updated December 12, 2026</p>
         <h1 class="display page-title" id="privacy-title">Privacy</h1>
         <p class="lede">
           Cerium collects no usage analytics or ad tracking. Below is what Cerium stores locally, what it
@@ -107,10 +107,10 @@
               <circle cx="12" cy="12" r="4" />
             </svg>
           </span>
-          <h2>Crash reports you control</h2>
+          <h2>Crash reports are opt-in</h2>
           <p>
-            Anonymous scrubbed crash reporting is on by default in packaged desktop builds and can be turned
-            off in Settings.
+            Anonymous scrubbed crash reporting is off by default in packaged desktop builds and only runs if
+            you turn it on in Settings.
           </p>
         </li>
       </ul>
@@ -311,8 +311,8 @@
             <p>
               <strong>International transfers:</strong> Our infrastructure subprocessors (Cloudflare, Clerk,
               and Sentry) operate globally, including in the United States and the European Union. If you sign
-              in or keep crash reporting enabled, data may be processed outside your country under those
-              providers' transfer safeguards.
+              in or enable crash reporting, data may be processed outside your country under those providers'
+              transfer safeguards.
             </p>
             <p>
               <strong>Your rights:</strong> You may access, export, correct, or delete your synced data using
@@ -338,14 +338,15 @@
             <div class="requests">
               <article class="request request-wide pane" aria-labelledby="req-crash">
                 <header class="request-head">
-                  <h3 id="req-crash">Crash reports</h3>
+                  <h3 id="req-crash">Crash reports (opt-in)</h3>
                   <p class="request-to">
                     <a href="https://sentry.io/privacy/">Sentry</a>
                   </p>
                 </header>
                 <p>
-                  On unexpected failures (UI render errors, backend crashes, unexpected harness exits, or
-                  failed updates), packaged desktop builds send an anonymized, scrubbed report to Sentry.
+                  Off by default. If you opt in, packaged desktop builds send an anonymized, scrubbed report
+                  to Sentry on unexpected failures (UI render errors, backend crashes, unexpected harness
+                  exits, or failed updates).
                 </p>
                 <div class="compare">
                   <div class="compare-col">
@@ -368,7 +369,8 @@
                   </div>
                 </div>
                 <p class="request-foot">
-                  Disable anytime in <kbd>Settings</kbd> → <kbd>General</kbd> → <kbd>Send crash reports</kbd>.
+                  Enable or disable anytime in <kbd>Settings</kbd> → <kbd>General</kbd> →
+                  <kbd>Send crash reports</kbd>.
                 </p>
               </article>
 
