@@ -6,6 +6,8 @@ import {
 } from "@cerium/backend/runtime";
 import type { Channel } from "@cerium/protocol";
 import { RPC_VERSION } from "@cerium/rpc";
+import { statSync } from "node:fs";
+import { join } from "node:path";
 
 import type { BackendFailure } from "./backendFailure.ts";
 import {
@@ -50,6 +52,33 @@ const DEFAULT_ACTION_WAIT_MS = 15_000;
 
 const sameRecord = (a: RuntimeConnection | undefined, b: RuntimeConnection | undefined): boolean =>
   a !== undefined && b !== undefined && a.pid === b.pid && a.url === b.url && a.token === b.token;
+
+interface FileStamp {
+  readonly mtimeMs: number;
+  readonly size: number;
+  readonly ino: number;
+}
+
+const statStamp = (file: string): FileStamp | undefined => {
+  try {
+    const stat = statSync(file);
+    return { mtimeMs: stat.mtimeMs, size: stat.size, ino: stat.ino };
+  } catch {
+    return undefined;
+  }
+};
+
+const sameStamp = (a: FileStamp | undefined, b: FileStamp | undefined): boolean =>
+  a !== undefined && b !== undefined && a.mtimeMs === b.mtimeMs && a.size === b.size && a.ino === b.ino;
+
+const isPidAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
 
 const versionLabel = (version: string) => (version === "dev" ? "dev" : `v${version}`);
 
@@ -202,6 +231,17 @@ export const createAttachedBackend = (options: AttachedBackendOptions) => {
   let lostAt: number | undefined;
   let pollTimer: ReturnType<typeof setTimeout> | undefined;
   let syncing: Promise<void> | undefined;
+  let verifiedConnStamp: FileStamp | undefined;
+  let verifiedLockStamp: FileStamp | undefined;
+
+  const clearVerifiedStamps = () => {
+    verifiedConnStamp = undefined;
+    verifiedLockStamp = undefined;
+  };
+  const captureVerifiedStamps = (directory: string) => {
+    verifiedConnStamp = statStamp(join(directory, "connection.json"));
+    verifiedLockStamp = statStamp(join(directory, "daemon.lock"));
+  };
 
   interface Waiter {
     readonly resolve: (connection: AttachedConnection) => void;
@@ -292,10 +332,25 @@ export const createAttachedBackend = (options: AttachedBackendOptions) => {
   const syncHost = (syncOptions: { readonly forceProbe?: boolean } = {}): Promise<void> => {
     if (stopping) return Promise.resolve();
     if (syncing !== undefined) return syncing;
+    if (
+      !syncOptions.forceProbe &&
+      busy === undefined &&
+      failure === undefined &&
+      active !== undefined &&
+      verifiedConnStamp !== undefined &&
+      verifiedLockStamp !== undefined &&
+      isPidAlive(active.pid) &&
+      sameStamp(statStamp(join(dataDirectory, "connection.json")), verifiedConnStamp) &&
+      sameStamp(statStamp(join(dataDirectory, "daemon.lock")), verifiedLockStamp)
+    ) {
+      schedulePoll();
+      return Promise.resolve();
+    }
     const run = (async () => {
       try {
         const runningDir = findLiveDirectory();
         if (runningDir === undefined) {
+          clearVerifiedStamps();
           const hadActive = active !== undefined;
           active = undefined;
           unreachableRecord = undefined;
@@ -310,14 +365,15 @@ export const createAttachedBackend = (options: AttachedBackendOptions) => {
         }
 
         dataDirectory = runningDir;
-        const record = readRuntimeConnection(runningDir);
+        const record = readRuntimeConnection(runningDir, { verifiedRunning: true });
         if (record === undefined) {
+          clearVerifiedStamps();
           const hadActive = active !== undefined;
           active = undefined;
           unreachableRecord = undefined;
           if (hadActive && lostAt === undefined) lostAt = Date.now();
           if (busy !== undefined) return;
-          const runtime = readRuntimeStatus(runningDir);
+          const runtime = readRuntimeStatus(runningDir, { verifiedRunning: true });
           if (runtime !== undefined && (lostAt === undefined || Date.now() - lostAt >= restartGraceMs)) {
             lastIncompatible = { version: runtime.version };
             if (failure?.kind !== "hostOutdated" || failure.host?.busy !== undefined) {
@@ -335,6 +391,7 @@ export const createAttachedBackend = (options: AttachedBackendOptions) => {
 
         const compatibility = checkRpcCompatibility(record.rpcVersion, expectedRpcVersion);
         if (compatibility !== "compatible") {
+          clearVerifiedStamps();
           active = undefined;
           unreachableRecord = undefined;
           lostAt = undefined;
@@ -369,12 +426,14 @@ export const createAttachedBackend = (options: AttachedBackendOptions) => {
         }
 
         if (sameRecord(record, active) && !syncOptions.forceProbe && failure === undefined) {
+          captureVerifiedStamps(runningDir);
           return;
         }
 
         const live = await probe(record.url, record.token);
         if (stopping) return;
         if (!live) {
+          clearVerifiedStamps();
           active = undefined;
           unreachableRecord = record;
           if (lostAt === undefined) lostAt = Date.now();
@@ -390,12 +449,14 @@ export const createAttachedBackend = (options: AttachedBackendOptions) => {
         }
 
         active = record;
+        captureVerifiedStamps(runningDir);
         unreachableRecord = undefined;
         lostAt = undefined;
         lastIncompatible = undefined;
         if (failure !== undefined) setFailure(undefined);
         resolveWaiters({ url: record.url, token: record.token });
       } catch (error) {
+        clearVerifiedStamps();
         // ENOENT and SQLITE_BUSY transitions are already benign results inside the runtime readers;
         // anything thrown here is unexpected rather than a reason to keep retrying quietly.
         const next = hostSyncFailure(serviceInstalled, errorDetail(error));

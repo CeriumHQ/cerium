@@ -1,10 +1,13 @@
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+
+const execFileAsync = promisify(execFile);
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { archiveName, compareVersions, layoutName, releaseVersion, target } from "./release.ts";
-import { checksum, download, extract, sha256 } from "./download.ts";
+import { checksum, download, extract } from "./download.ts";
 import { manageService, serviceInstalled } from "./service.ts";
 
 const STALE_LOCK_MS = 15 * 60_000;
@@ -113,17 +116,20 @@ export async function prepareRelease(
   try {
     const url = `https://github.com/CeriumHQ/cerium/releases/download/v${version}/${asset}`;
     const file = join(work, asset);
-    await download(url + ".sha256", file + ".sha256", undefined, signal);
-    await download(url, file, progress, signal);
-    if ((await sha256(file)) !== checksum(await readFile(file + ".sha256", "utf8"), asset))
+    const [, digest] = await Promise.all([
+      download(url + ".sha256", file + ".sha256", undefined, signal),
+      download(url, file, progress, signal),
+    ]);
+    if (digest !== checksum(await readFile(file + ".sha256", "utf8"), asset))
       throw new Error(`The SHA-256 of ${asset} does not match the release checksum.`);
-    extract(file, work);
+    await extract(file, work);
     const extracted = join(work, layoutName(version, platform));
     const node = join(extracted, "runtime", process.platform === "win32" ? "node.exe" : "bin/node");
-    const actual = execFileSync(node, [join(extracted, "dist", "cli.mjs"), "--version"], {
+    const { stdout } = await execFileAsync(node, [join(extracted, "dist", "cli.mjs"), "--version"], {
       encoding: "utf8",
       timeout: 30_000,
-    }).trim();
+    });
+    const actual = stdout.trim();
     if (actual !== version)
       throw new Error(`Downloaded host reports version ${actual} (expected ${version}).`);
     return {

@@ -1,6 +1,6 @@
 import type { RemoteUpdates, UpdateChannel, UpdateCommand, UpdateStatus, Updates } from "@cerium/rpc";
 import { app, BrowserWindow, net, shell } from "electron";
-import electronUpdater, { type BaseUpdater, type UpdateInfo } from "electron-updater";
+import type { AppUpdater, BaseUpdater, UpdateInfo } from "electron-updater";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -32,8 +32,6 @@ import { updateDownload } from "./updateDownload.ts";
 // neither waits for its processes nor kills them, and it runs with its window: a progress page that
 // says Cerium is updating and closes by itself (build/installer.nsh), whether Cerium quit or
 // restarted for it.
-
-const { autoUpdater } = electronUpdater;
 
 export type { InstallResult } from "./updateDownload.ts";
 
@@ -188,7 +186,7 @@ export const startUpdater = (host: UpdaterHost) => {
           await rm(folder, { recursive: true, force: true });
         }
       } else {
-        await autoUpdater.downloadUpdate();
+        await (await loadAutoUpdater()).downloadUpdate();
       }
     },
     failed: (error) => {
@@ -206,7 +204,7 @@ export const startUpdater = (host: UpdaterHost) => {
           () => app.quit(),
           () => undefined,
         );
-      else autoUpdater.quitAndInstall(true, true);
+      else loadedUpdater?.quitAndInstall(true, true);
     },
   });
 
@@ -221,30 +219,45 @@ export const startUpdater = (host: UpdaterHost) => {
         })
       : Promise.resolve();
 
-  autoUpdater.logger = { info: log("info"), warn: log("warn"), error: log("error"), debug: () => undefined };
-  // Downloads start here, so the status knows who started each.
-  autoUpdater.autoDownload = false;
-  // A downloaded update the user didn't restart for installs as Cerium quits: on Windows from
-  // installOnExit, once the backend has stopped, and elsewhere through electron-updater's own handler.
-  autoUpdater.autoInstallOnAppQuit = !windows;
-  // electron-updater emits each failure before rethrowing it, and an emitter nobody listens to throws
-  // it instead. An install that couldn't start (the package manager's password prompt declined, say)
-  // leaves the update waiting for a restart again.
-  autoUpdater.on("error", () => {
-    if (status.kind === "installing") set({ kind: "ready", version: status.version });
-  });
-
   /** Points electron-updater at the channel's feed. */
-  const follow = (next: UpdateChannel) => {
+  const follow = (updater: AppUpdater, next: UpdateChannel) => {
     // Stable reads the repository's latest release and its latest.yml; nightly the newest
     // prerelease tagged `-nightly.` and its nightly.yml.
-    autoUpdater.allowPrerelease = next === "nightly";
-    autoUpdater.channel = next === "nightly" ? "nightly" : "latest";
+    updater.allowPrerelease = next === "nightly";
+    updater.channel = next === "nightly" ? "nightly" : "latest";
     // Setting the channel allows downgrades. A newer build's database migrations can't be undone, so
     // a nightly that moves to stable waits until stable passes it.
-    autoUpdater.allowDowngrade = false;
+    updater.allowDowngrade = false;
   };
-  follow(channel);
+
+  let loadedUpdater: AppUpdater | undefined;
+  let updaterLoading: Promise<AppUpdater> | undefined;
+  const loadAutoUpdater = (): Promise<AppUpdater> => {
+    if (loadedUpdater !== undefined) return Promise.resolve(loadedUpdater);
+    if (updaterLoading !== undefined) return updaterLoading;
+    updaterLoading = import("electron-updater").then(({ default: electronUpdater }) => {
+      const updater = electronUpdater.autoUpdater;
+      updater.logger = { info: log("info"), warn: log("warn"), error: log("error"), debug: () => undefined };
+      // Downloads start here, so the status knows who started each.
+      updater.autoDownload = false;
+      // A downloaded update the user didn't restart for installs as Cerium quits: on Windows from
+      // installOnExit, once the backend has stopped, and elsewhere through electron-updater's own handler.
+      updater.autoInstallOnAppQuit = !windows;
+      // electron-updater emits each failure before rethrowing it, and an emitter nobody listens to throws
+      // it instead. An install that couldn't start (the package manager's password prompt declined, say)
+      // leaves the update waiting for a restart again.
+      updater.on("error", () => {
+        if (status.kind === "installing") set({ kind: "ready", version: status.version });
+      });
+      updater.on("download-progress", (progress: { percent: number }) => {
+        if (status.kind === "downloading") set({ ...status, percent: progress.percent });
+      });
+      follow(updater, channel);
+      loadedUpdater = updater;
+      return updater;
+    });
+    return updaterLoading;
+  };
 
   /** Downloading, downloaded or installing: that build is what there is to offer until it installs. */
   const settled = () =>
@@ -255,8 +268,8 @@ export const startUpdater = (host: UpdaterHost) => {
     if (!updatable || settled()) return Promise.resolve();
     if (checking !== undefined) return checking;
     set({ kind: "checking" });
-    checking = modeReady
-      .then(() => autoUpdater.checkForUpdates())
+    checking = Promise.all([modeReady, loadAutoUpdater()])
+      .then(([, updater]) => updater.checkForUpdates())
       .then(
         (result) => {
           if (result?.isUpdateAvailable !== true) return set({ kind: "current", checkedAt: Date.now() });
@@ -274,10 +287,6 @@ export const startUpdater = (host: UpdaterHost) => {
       });
     return checking;
   };
-
-  autoUpdater.on("download-progress", (progress: { percent: number }) => {
-    if (status.kind === "downloading") set({ ...status, percent: progress.percent });
-  });
 
   if (updatable) {
     setTimeout(() => void check(), LAUNCH_CHECK_DELAY_MS);
@@ -319,7 +328,7 @@ export const startUpdater = (host: UpdaterHost) => {
       if (next !== channel && !settled()) {
         channel = next;
         writeFileSync(preferenceFile, next);
-        follow(next);
+        if (loadedUpdater !== undefined) follow(loadedUpdater, next);
         await check();
       }
       return snapshot();
@@ -344,7 +353,7 @@ export const startUpdater = (host: UpdaterHost) => {
         return;
       }
       if (!windows || (status.kind !== "ready" && status.kind !== "installing")) return;
-      (autoUpdater as BaseUpdater).install(false, status.kind === "installing");
+      (loadedUpdater as BaseUpdater | undefined)?.install(false, status.kind === "installing");
     },
   };
 };

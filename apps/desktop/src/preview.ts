@@ -69,6 +69,7 @@ interface Preview {
   parent: BaseWindow | undefined;
   size: { width: number; height: number };
   parkedUntil: number;
+  parkTimer: ReturnType<typeof setTimeout> | undefined;
   page: Promise<Page> | undefined;
   inspector?: PreviewInspector;
   error: string | undefined;
@@ -284,6 +285,7 @@ export const previews = (window: () => BrowserWindow | undefined) => {
       parent: undefined,
       size: FIRST_SIZE,
       parkedUntil: 0,
+      parkTimer: undefined,
       page: undefined,
       error: undefined,
       calls: 0,
@@ -353,6 +355,8 @@ export const previews = (window: () => BrowserWindow | undefined) => {
     if (!remember) saved.delete(threadId);
     const preview = all.get(threadId);
     if (preview === undefined) return;
+    clearTimeout(preview.parkTimer);
+    preview.parkTimer = undefined;
     all.delete(threadId);
     retiredThreads.delete(threadId);
     if (remember && !preview.view.webContents.isDestroyed()) {
@@ -494,7 +498,9 @@ export const previews = (window: () => BrowserWindow | undefined) => {
       )
         close(threadId, true);
       else cleanup();
-      setTimeout(() => {
+      clearTimeout(preview.parkTimer);
+      preview.parkTimer = setTimeout(() => {
+        preview.parkTimer = undefined;
         if (all.get(threadId) === preview) place(preview);
       }, PARKED_MS + 100);
     }
@@ -596,6 +602,7 @@ export const previews = (window: () => BrowserWindow | undefined) => {
   });
 
   const updateThreads = (known: ReadonlyArray<PreviewThread>) => {
+    const previousActive = activeThreads;
     activeThreads = new Set(known.filter((thread) => thread.active).map((thread) => thread.id));
     const archived = new Set(known.filter((thread) => thread.retired).map((thread) => thread.id));
     for (const thread of known) {
@@ -609,7 +616,9 @@ export const previews = (window: () => BrowserWindow | undefined) => {
     knownThreads = ids;
     lifecycleKnown = true;
     cleanup();
-    for (const preview of all.values()) place(preview);
+    for (const preview of all.values()) {
+      if (previousActive.has(preview.threadId) !== activeThreads.has(preview.threadId)) place(preview);
+    }
   };
 
   /** What the page shows now, as a PNG data URL, for the pane to draw while something covers it. */

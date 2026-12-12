@@ -308,27 +308,44 @@ export const startMuseSession = Effect.fn("MuseAdapter.startSession")(function* 
     if (frame.params?.["sessionId"] === sessionId) apply(live, frame);
   }
 
-  // The selected model's catalog row says which effort tiers it offers.
+  // The selected model's catalog row says which effort tiers it offers. Cache the model list once
+  // per session so switching models doesn't re-fetch and re-decode the entire catalog each time.
   let offeredEfforts: ReadonlyArray<string> | undefined;
-  const loadEfforts = (model: string) =>
-    Effect.tryPromise({
-      try: () => connection.request("model/list", { sessionId }),
-      catch: (cause) => new MuseCallError({ cause }),
-    }).pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(ModelList)),
-      Effect.map((list) => {
-        const row =
-          list.models.find((entry) => entry.isActive === true) ??
-          list.models.find((entry) => entry.modelId === model);
-        offeredEfforts = Array.isArray(row?.variants) ? row.variants : undefined;
-        translator.window(row?.contextLimit ?? undefined);
-      }),
-      Effect.ignore,
-    );
+  let cachedModels: ReadonlyArray<(typeof ModelList.Type.models)[number]> | undefined;
+  const applyModelRow = (
+    models: ReadonlyArray<(typeof ModelList.Type.models)[number]>,
+    model: string,
+    preferActive: boolean,
+  ) => {
+    const row =
+      (preferActive ? models.find((entry) => entry.isActive === true) : undefined) ??
+      models.find((entry) => entry.modelId === model) ??
+      models.find((entry) => entry.isActive === true);
+    offeredEfforts = Array.isArray(row?.variants) ? row.variants : undefined;
+    translator.window(row?.contextLimit ?? undefined);
+  };
+  const loadEfforts = (model: string, preferActive = true) =>
+    Effect.suspend(() => {
+      if (cachedModels !== undefined && cachedModels.some((entry) => entry.modelId === model)) {
+        applyModelRow(cachedModels, model, preferActive);
+        return Effect.void;
+      }
+      return Effect.tryPromise({
+        try: () => connection.request("model/list", { sessionId }),
+        catch: (cause) => new MuseCallError({ cause }),
+      }).pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(ModelList)),
+        Effect.map((list) => {
+          cachedModels = list.models;
+          applyModelRow(list.models, model, preferActive);
+        }),
+        Effect.ignore,
+      );
+    });
   const setModel = (model: string) =>
     command("session/setModel", { sessionId, model: { modelId: model } }).pipe(
       Effect.mapError(failure("Could not switch the Muse model")),
-      Effect.andThen(loadEfforts(model)),
+      Effect.andThen(loadEfforts(model, false)),
     );
   const setEffort = (effort: ReasoningEffort) =>
     command("session/setReasoningEffort", {

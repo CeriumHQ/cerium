@@ -47,9 +47,17 @@ export const probeClaude = Effect.gen(function* () {
     return { _tag: "HarnessMissing", provider: "claude", installHint: INSTALL_HINT } satisfies HarnessStatus;
   }
 
-  const versionOutput = yield* spawner
-    .string(ChildProcess.make(executable.value, ["--version"]))
-    .pipe(Effect.mapError(failure("Could not run `claude --version`")));
+  const [versionOutput, authOutput] = yield* Effect.all(
+    [
+      spawner
+        .string(ChildProcess.make(executable.value, ["--version"]))
+        .pipe(Effect.mapError(failure("Could not run `claude --version`"))),
+      spawner
+        .string(ChildProcess.make(executable.value, ["auth", "status", "--json"]))
+        .pipe(Effect.mapError(failure("Could not run `claude auth status`"))),
+    ],
+    { concurrency: 2 },
+  );
   const version = parseVersion(versionOutput);
   if (version === undefined) {
     return yield* new HarnessFailure({
@@ -58,10 +66,6 @@ export const probeClaude = Effect.gen(function* () {
       cause: versionOutput,
     });
   }
-
-  const authOutput = yield* spawner
-    .string(ChildProcess.make(executable.value, ["auth", "status", "--json"]))
-    .pipe(Effect.mapError(failure("Could not run `claude auth status`")));
   const cliAuth = yield* decodeCliAuthStatus(authOutput.trim()).pipe(
     Effect.mapError(failure("Unexpected `claude auth status` output")),
   );

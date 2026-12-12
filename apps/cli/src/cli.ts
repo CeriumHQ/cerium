@@ -3,11 +3,9 @@ import { closeSync, existsSync, openSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
-import { isDaemonRunning, readRuntimeConnection } from "@cerium/backend/runtime";
-import { DEFAULT_RELAY_URL } from "@cerium/account";
 import { parse, help } from "./args.ts";
-import { manageService, serviceInstalled } from "./service.ts";
 
+const DEFAULT_RELAY_URL = "https://cerium.nonlooped.xyz";
 const root = resolve(import.meta.dirname, "..");
 const version: string = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version;
 const installRoot = process.env["CERIUM_HOST_INSTALL_ROOT"];
@@ -30,6 +28,7 @@ async function main() {
     ...(args.name ? [`--name=${args.name}`] : []),
   ];
   if (args.command === "service") {
+    const { manageService } = await import("./service.ts");
     const launcher = installRoot
       ? [
           join(installRoot, "runtime", process.platform === "win32" ? "node.exe" : "bin/node"),
@@ -65,7 +64,10 @@ async function main() {
       check: args.check,
     });
   } else if (args.command === "status") {
-    const { status } = await import("./status.ts");
+    const [{ status }, { serviceInstalled }] = await Promise.all([
+      import("./status.ts"),
+      import("./service.ts"),
+    ]);
     const state = status(args.dataDirectory, relayUrl, serviceInstalled());
     console.log(
       args.json
@@ -101,10 +103,11 @@ async function main() {
         return;
       }
     }
+    const runtime = args.command === "ui" ? await import("@cerium/backend/runtime") : undefined;
     // A service may already hold the lock while its backend is still starting.
     const attach =
-      args.command === "ui" &&
-      (readRuntimeConnection(args.dataDirectory) || isDaemonRunning(args.dataDirectory));
+      runtime !== undefined &&
+      (runtime.readRuntimeConnection(args.dataDirectory) || runtime.isDaemonRunning(args.dataDirectory));
     const ui = args.ui
       ? await (await import("./localUi.ts")).startLocalUi({ directory: join(root, "ui"), ...args })
       : undefined;
@@ -117,11 +120,11 @@ async function main() {
       if (hint) console.log(hint);
       if (!manualLogin(args.noBrowser, process.env, process.platform)) openBrowser(ui.url);
     };
-    if (attach && ui) {
+    if (attach && ui && runtime !== undefined) {
       try {
         const deadline = Date.now() + 30_000;
-        while (!readRuntimeConnection(args.dataDirectory)) {
-          if (!isDaemonRunning(args.dataDirectory) || Date.now() >= deadline)
+        while (!runtime.readRuntimeConnection(args.dataDirectory)) {
+          if (!runtime.isDaemonRunning(args.dataDirectory) || Date.now() >= deadline)
             throw new Error("The running Cerium host did not publish its connection.");
           await delay(100);
         }
@@ -135,7 +138,6 @@ async function main() {
       return;
     }
     try {
-      const { remoteUpdates, agentsWorking } = await import("./remoteUpdates.ts");
       const log = process.env["CERIUM_HOST_SERVICE_LOG"];
       const fd = log ? openSync(log, "a", 0o600) : undefined;
       const backend = fork(
@@ -162,20 +164,30 @@ async function main() {
         if (backend.connected) backend.send("stop", () => {});
       };
       let connection: { url: string; token: string } | undefined;
-      const updates = remoteUpdates({
-        root: installRoot,
-        version,
-        channel: channel === "nightly" ? channel : "stable",
-        working: () => (connection ? agentsWorking(connection) : Promise.resolve(true)),
-        canRestart: () => !stopping && supervised(),
-        restart: () => {
-          relaunch = true;
-          stop();
-        },
-        send: (updates) => {
-          if (backend.connected) backend.send({ type: "desktopUpdateState", updates }, () => {});
-        },
-      });
+      let updatesPromise:
+        | Promise<ReturnType<(typeof import("./remoteUpdates.ts"))["remoteUpdates"]>>
+        | undefined;
+      const getUpdates = () => {
+        updatesPromise ??= import("./remoteUpdates.ts").then(({ remoteUpdates, agentsWorking }) =>
+          remoteUpdates({
+            root: installRoot,
+            version,
+            channel: channel === "nightly" ? channel : "stable",
+            working: () => (connection ? agentsWorking(connection) : Promise.resolve(true)),
+            canRestart: () => !stopping && supervised(),
+            restart: () => {
+              relaunch = true;
+              stop();
+            },
+            send: (updates) => {
+              if (backend.connected) backend.send({ type: "desktopUpdateState", updates }, () => {});
+            },
+          }),
+        );
+        return updatesPromise;
+      };
+      // Start loading remote update watcher after backend fork so backend boot begins immediately.
+      if (installRoot !== undefined) void getUpdates().catch((error) => console.error(error));
       backend.on("message", (message) => {
         if (
           message &&
@@ -188,7 +200,11 @@ async function main() {
           const starting = connection === undefined;
           connection = { url: message.url, token: message.token };
           if (starting && !stopping) void announce().catch((error) => console.error(error));
-        } else void updates.receive(message).catch((error) => console.error(error));
+        } else {
+          void getUpdates()
+            .then((updates) => updates.receive(message))
+            .catch((error) => console.error(error));
+        }
       });
       process.once("SIGINT", stop);
       process.once("SIGTERM", stop);
@@ -199,7 +215,9 @@ async function main() {
       });
       backend.once("exit", (code, signal) => {
         ui?.close();
-        void updates.close().catch((error) => console.error(error));
+        if (updatesPromise !== undefined) {
+          void updatesPromise.then((updates) => updates.close()).catch((error) => console.error(error));
+        }
         process.exitCode = relaunch ? 75 : stopping ? 0 : (code ?? (signal ? 1 : 0));
       });
     } catch (error) {

@@ -141,6 +141,7 @@ export const backgroundMode = (options: {
   let attached = false;
   let quitting = false;
   let tray: Tray | undefined;
+  let lastTooltip: string | undefined;
   let blocker: number | undefined;
   let onBattery: boolean | undefined;
 
@@ -208,13 +209,21 @@ export const backgroundMode = (options: {
     const keepInTray = signedIn && !attached;
     if (keepInTray && tray === undefined) {
       tray = new Tray(options.icon);
+      lastTooltip = undefined;
       tray.setContextMenu(trayMenu());
       tray.on("click", options.show);
     } else if (!keepInTray && tray !== undefined) {
       tray.destroy();
       tray = undefined;
+      lastTooltip = undefined;
     }
-    tray?.setToolTip(blocker === undefined ? REACHABLE_TOOLTIP : AWAKE_TOOLTIP);
+    if (tray !== undefined) {
+      const tooltip = blocker === undefined ? REACHABLE_TOOLTIP : AWAKE_TOOLTIP;
+      if (tooltip !== lastTooltip) {
+        lastTooltip = tooltip;
+        tray.setToolTip(tooltip);
+      }
+    }
   };
 
   const syncBlocker = () => {
@@ -295,15 +304,18 @@ export const backgroundMode = (options: {
       return true;
     },
     setAttached: (next: boolean) => {
+      if (next === attached) return;
       attached = next;
       syncBlocker();
     },
     attached: () => attached,
     setSignedIn: (next: boolean) => {
+      if (next === signedIn) return;
       signedIn = next;
       syncBlocker();
     },
     setWorking: (next: boolean) => {
+      if (next === working) return;
       working = next;
       syncBlocker();
     },

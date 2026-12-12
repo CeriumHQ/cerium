@@ -69,12 +69,13 @@ export const startCodexSession = Effect.fn("CodexAdapter.startSession")(function
   const translator = new CodexTranslator();
   const policy = accessPolicy(options.access);
 
-  const user = yield* readUserConfig(server, options.cwd).pipe(
-    Effect.mapError(failure("Could not read the Codex config")),
-  );
-  // Efforts are clamped per model, so the catalog is read once up front.
-  const catalog = yield* listAllModels(server, true).pipe(
-    Effect.mapError(failure("Could not list Codex models")),
+  const [user, catalog] = yield* Effect.all(
+    [
+      readUserConfig(server, options.cwd).pipe(Effect.mapError(failure("Could not read the Codex config"))),
+      // Efforts are clamped per model, so the catalog is read once up front.
+      listAllModels(server, true).pipe(Effect.mapError(failure("Could not list Codex models"))),
+    ],
+    { concurrency: 2 },
   );
   const efforts = new Map(
     catalog.map((model) => [

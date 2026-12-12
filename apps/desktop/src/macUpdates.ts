@@ -25,10 +25,25 @@ export const signedWithDeveloperId = (report: string): boolean =>
 /** The running app's bundle: execPath is Cerium.app/Contents/MacOS/Cerium. */
 export const macBundlePath = () => join(process.execPath, "..", "..", "..");
 
+/** Cached `codesign -dv` output for the running bundle, shared by `vault.ts` and `updater.ts`. */
+let runningBundleCodesign: { readonly bundle: string; readonly report: Promise<string> } | undefined;
+
+const codesignReport = (bundle: string): Promise<string> => {
+  const current = macBundlePath();
+  if (bundle === current) {
+    if (runningBundleCodesign?.bundle === bundle) return runningBundleCodesign.report;
+    const report = exec("/usr/bin/codesign", ["-dv", "--verbose=2", bundle]).then((r) => r.stderr);
+    // Avoid unhandled rejection if a caller rejects before another attaches; callers catch.
+    report.catch(() => undefined);
+    runningBundleCodesign = { bundle, report };
+    return report;
+  }
+  return exec("/usr/bin/codesign", ["-dv", "--verbose=2", bundle]).then((r) => r.stderr);
+};
+
 export const hasDeveloperIdSignature = async (bundle: string = macBundlePath()): Promise<boolean> => {
   try {
-    const { stderr } = await exec("/usr/bin/codesign", ["-dv", "--verbose=2", bundle]);
-    return signedWithDeveloperId(stderr);
+    return signedWithDeveloperId(await codesignReport(bundle));
   } catch {
     return false;
   }
@@ -43,7 +58,7 @@ export type MacUpdateMode = "native" | "adhoc" | "manual";
  */
 export const macUpdateMode = async (bundle: string): Promise<MacUpdateMode> => {
   try {
-    const { stderr } = await exec("/usr/bin/codesign", ["-dv", "--verbose=2", bundle]);
+    const stderr = await codesignReport(bundle);
     if (signedWithDeveloperId(stderr)) return "native";
     if (!/^Signature=adhoc$/m.test(stderr)) return "manual";
     await Promise.all([access(dirname(bundle), constants.W_OK), access(bundle, constants.W_OK)]);

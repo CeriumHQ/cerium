@@ -16,7 +16,7 @@ import {
   type SessionOptions,
 } from "@cerium/harness";
 import type { HarnessStatus } from "@cerium/protocol";
-import { Clock, Context, Deferred, Duration, Effect, FileSystem, Layer, Path } from "effect";
+import { Clock, Context, Deferred, Duration, Effect, Exit, FileSystem, Layer, Path } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 
 import { makeDevinHub } from "./hub.ts";
@@ -57,7 +57,16 @@ export const makeDevinAdapter = (executable?: string, userConfig?: string) =>
       return yield* connectDevin(path, cwd, userConfig);
     });
     const discover = discoverDevin(executable).pipe(Effect.provide(platform));
-    const probes = yield* shareProbe(discover.pipe(Effect.map(({ status }) => status)));
+    const [keptDiscover, forgetDiscover] = yield* Effect.cachedInvalidateWithTTL(discover, (exit) =>
+      Exit.isSuccess(exit) &&
+      exit.value.status._tag === "HarnessInstalled" &&
+      exit.value.status.auth._tag === "LoggedIn"
+        ? "5 minutes"
+        : 0,
+    );
+    const probes = yield* shareProbe(
+      Effect.andThen(forgetDiscover, keptDiscover).pipe(Effect.map(({ status }) => status)),
+    );
 
     /** The installed, signed-in CLI status, or why there is none. */
     const usableStatus = (status: HarnessStatus) => acpUsableStatus(devinHarness, status);
@@ -105,7 +114,7 @@ export const makeDevinAdapter = (executable?: string, userConfig?: string) =>
       }).pipe(Effect.uninterruptible);
 
     const listModels = Effect.gen(function* () {
-      const { status, config } = yield* discover;
+      const { status, config } = yield* keptDiscover;
       const path = yield* usable(status);
       const models = modelIds(config);
       const pending = yield* ensureSweep(path, models);

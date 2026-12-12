@@ -1,17 +1,4 @@
-import {
-  childProcessIntegration,
-  dedupeIntegration,
-  electronContextIntegration,
-  init,
-  IPCMode,
-  linkedErrorsIntegration,
-  normalizePathsIntegration,
-  onUncaughtExceptionIntegration,
-  onUnhandledRejectionIntegration,
-  withScope,
-  captureException,
-  type ErrorEvent,
-} from "@sentry/electron/main";
+import type { ErrorEvent } from "@sentry/electron/main";
 import { app } from "electron";
 import { readFileSync } from "node:fs";
 import { release } from "node:os";
@@ -40,8 +27,13 @@ export interface CrashReportsState {
   readonly enabled: boolean;
 }
 
+type SentryMain = typeof import("@sentry/electron/main");
+
 let enabled = true;
 let started = false;
+let sentry: SentryMain | undefined;
+const pendingReports: CrashReport[] = [];
+const MAX_PENDING_REPORTS = 16;
 const allowed = reportLimiter();
 const settingFile = () => join(app.getPath("userData"), SETTING_FILE);
 
@@ -74,50 +66,80 @@ const beforeSend = (event: ErrorEvent): ErrorEvent | null => {
   return scrubEvent(event);
 };
 
+const sendReport = (mod: SentryMain, report: CrashReport) => {
+  mod.withScope((scope) => {
+    scope.setTags({
+      process: report.process,
+      category: report.category,
+      ...(report.kind === undefined ? {} : { kind: report.kind }),
+      ...(typeof report.context?.["harness"] === "string" ? { harness: report.context["harness"] } : {}),
+    });
+    if (report.context !== undefined) scope.setContext("cerium", report.context);
+    scope.setFingerprint(fingerprintOf(report));
+    mod.captureException(errorOf(report), {
+      mechanism: { type: `cerium.${report.category}`, handled: true },
+    });
+  });
+};
+
 const start = (channel: string) => {
   if (started || !available()) return;
   started = true;
-  init({
-    dsn: DSN,
-    release: `cerium@${app.getVersion()}`,
-    environment: channel,
-    // Renderers report through the preload bridge, never Sentry's own channel, so no protocol of its own.
-    ipcMode: IPCMode.Classic,
-    // No user, IP address, headers, cookies or bodies, whatever an integration would collect.
-    dataCollection: {
-      userInfo: false,
-      cookies: false,
-      httpHeaders: false,
-      httpBodies: [],
-      urlQueryParams: false,
+  void import("@sentry/electron/main").then(
+    (mod) => {
+      mod.init({
+        dsn: DSN,
+        release: `cerium@${app.getVersion()}`,
+        environment: channel,
+        // Renderers report through the preload bridge, never Sentry's own channel, so no protocol of its own.
+        ipcMode: mod.IPCMode.Classic,
+        // No user, IP address, headers, cookies or bodies, whatever an integration would collect.
+        dataCollection: {
+          userInfo: false,
+          cookies: false,
+          httpHeaders: false,
+          httpBodies: [],
+          urlQueryParams: false,
+        },
+        sendClientReports: false,
+        maxBreadcrumbs: 0,
+        beforeBreadcrumb: () => null,
+        beforeSendTransaction: () => null,
+        beforeSend,
+        // Only what a crash report needs: the system and versions, crashed child processes, and errors
+        // nothing caught. The defaults would add native dumps, screenshots, breadcrumbs of windows (whose
+        // titles are threads'), network requests and local variables.
+        defaultIntegrations: false,
+        integrations: [
+          mod.electronContextIntegration(),
+          mod.childProcessIntegration({
+            breadcrumbs: false,
+            events: ["crashed", "oom", "launch-failed", "integrity-failure"],
+          }),
+          mod.onUncaughtExceptionIntegration(),
+          mod.onUnhandledRejectionIntegration(),
+          mod.linkedErrorsIntegration(),
+          mod.dedupeIntegration(),
+          mod.normalizePathsIntegration(),
+        ],
+        // The system and processor, without the Node integration's host name, memory and boot time.
+        initialScope: {
+          tags: { process: "main", channel },
+          contexts: { os: { name: systemName(), version: release() }, device: { arch: process.arch } },
+        },
+      });
+      sentry = mod;
+      if (enabled) {
+        for (const report of pendingReports.splice(0)) sendReport(mod, report);
+      } else {
+        pendingReports.length = 0;
+      }
     },
-    sendClientReports: false,
-    maxBreadcrumbs: 0,
-    beforeBreadcrumb: () => null,
-    beforeSendTransaction: () => null,
-    beforeSend,
-    // Only what a crash report needs: the system and versions, crashed child processes, and errors
-    // nothing caught. The defaults would add native dumps, screenshots, breadcrumbs of windows (whose
-    // titles are threads'), network requests and local variables.
-    defaultIntegrations: false,
-    integrations: [
-      electronContextIntegration(),
-      childProcessIntegration({
-        breadcrumbs: false,
-        events: ["crashed", "oom", "launch-failed", "integrity-failure"],
-      }),
-      onUncaughtExceptionIntegration(),
-      onUnhandledRejectionIntegration(),
-      linkedErrorsIntegration(),
-      dedupeIntegration(),
-      normalizePathsIntegration(),
-    ],
-    // The system and processor, without the Node integration's host name, memory and boot time.
-    initialScope: {
-      tags: { process: "main", channel },
-      contexts: { os: { name: systemName(), version: release() }, device: { arch: process.arch } },
+    () => {
+      started = false;
+      pendingReports.length = 0;
     },
-  });
+  );
 };
 
 /** Starts reporting, unless the user turned it off; call before the app is ready. */
@@ -145,15 +167,9 @@ export const startCrashReports = (channel: string) => {
 /** Sends a failure one of Cerium's processes reported, as reports allow. */
 export const reportCrash = (report: CrashReport) => {
   if (!started || !enabled || !allowed(`report|${limitKeyOf(report)}`, Date.now())) return;
-  withScope((scope) => {
-    scope.setTags({
-      process: report.process,
-      category: report.category,
-      ...(report.kind === undefined ? {} : { kind: report.kind }),
-      ...(typeof report.context?.["harness"] === "string" ? { harness: report.context["harness"] } : {}),
-    });
-    if (report.context !== undefined) scope.setContext("cerium", report.context);
-    scope.setFingerprint(fingerprintOf(report));
-    captureException(errorOf(report), { mechanism: { type: `cerium.${report.category}`, handled: true } });
-  });
+  if (sentry === undefined) {
+    if (pendingReports.length < MAX_PENDING_REPORTS) pendingReports.push(report);
+    return;
+  }
+  sendReport(sentry, report);
 };

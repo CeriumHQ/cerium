@@ -608,8 +608,19 @@ export class Computer extends Context.Service<
                 codes: code === undefined ? [] : [code],
               } satisfies Answer;
             }
-            const original = Buffer.from(data.data, "base64");
-            const fitted = yield* Effect.promise(() => fitPng(original, SCREENSHOT_EDGE, SCREENSHOT_EDGE));
+            const encoded = data.data;
+            const alreadyFits =
+              typeof data.width === "number" &&
+              typeof data.height === "number" &&
+              Number.isFinite(data.width) &&
+              Number.isFinite(data.height) &&
+              data.width <= SCREENSHOT_EDGE &&
+              data.height <= SCREENSHOT_EDGE;
+            const fitted = alreadyFits
+              ? undefined
+              : yield* Effect.promise(() =>
+                  fitPng(Buffer.from(encoded, "base64"), SCREENSHOT_EDGE, SCREENSHOT_EDGE),
+                );
             const captured = `${data.width ?? "?"}×${data.height ?? "?"}`;
             const scale = data.scale_factor === undefined ? "" : `, display scale ${data.scale_factor}`;
             return {
@@ -617,7 +628,7 @@ export class Computer extends Context.Service<
                 fitted === undefined
                   ? `Screenshot, ${captured} pixels${scale}.`
                   : `Screenshot shrunk to ${fitted.width}×${fitted.height} from ${captured} pixels${scale}: multiply a point in it by ${(Number(data.width) / fitted.width).toFixed(3)} for the capture's pixels. Act on refs from snapshot rather than on points where you can.`,
-              image: (fitted?.png ?? original).toString("base64"),
+              image: fitted === undefined ? encoded : fitted.png.toString("base64"),
               ok: true,
               codes: [],
             } satisfies Answer;

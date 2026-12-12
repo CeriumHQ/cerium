@@ -1,5 +1,5 @@
 import { HarnessFailure } from "@cerium/harness";
-import { Deferred, Duration, Effect, Option, Queue, Schema, Stream, type Cause } from "effect";
+import { Deferred, Duration, Effect, Exit, Queue, Schema, Stream, type Cause } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import type { InitializeParams } from "./protocol/InitializeParams.ts";
@@ -103,16 +103,16 @@ export interface AppServer {
 const failure = (message: string) => (cause: unknown) =>
   new HarnessFailure({ provider: "codex", message, cause });
 
-const isRequest = Schema.is(
-  Schema.Struct({ id: Schema.Union([Schema.String, Schema.Finite]), method: Schema.String }),
-);
-const isNotification = Schema.is(Schema.Struct({ method: Schema.String }));
-/** Responses to the adapter's own requests, whose ids are numbers. */
-const isResponse = Schema.is(Schema.Struct({ id: Schema.Finite }));
-const isError = Schema.is(
-  Schema.Struct({ error: Schema.Struct({ code: Schema.Finite, message: Schema.String }) }),
-);
-const parseLine = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
+const parseLine = (line: string): Record<string, unknown> | undefined => {
+  try {
+    const parsed: unknown = JSON.parse(line);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 /** High-volume notifications the translator never reads. */
 const OPTED_OUT = [
@@ -152,30 +152,45 @@ export const connect = Effect.fn("CodexAdapter.connect")(function* (executablePa
   const send = (message: object) => Queue.offer(outgoing, JSON.stringify(message)).pipe(Effect.asVoid);
 
   // Messages are typed by the generated protocol once their envelope is recognised.
-  const dispatch = (line: string) =>
-    Effect.suspend((): Effect.Effect<unknown> => {
-      const message: unknown = Option.getOrUndefined(parseLine(line));
-      if (isRequest(message)) {
-        return Queue.offer(incoming, { _tag: "Request", message: message as unknown as ServerRequest });
+  const dispatchBatch = (lines: ReadonlyArray<string>) =>
+    Effect.sync(() => {
+      for (let i = 0; i < lines.length; i++) {
+        const message = parseLine(lines[i]!);
+        if (message === undefined) continue;
+        const method = message["method"];
+        const id = message["id"];
+        if (typeof method === "string") {
+          if (typeof id === "string" || (typeof id === "number" && Number.isFinite(id))) {
+            Queue.offerUnsafe(incoming, { _tag: "Request", message: message as unknown as ServerRequest });
+          } else {
+            Queue.offerUnsafe(incoming, {
+              _tag: "Notification",
+              message: message as unknown as ServerNotification,
+            });
+          }
+          continue;
+        }
+        if (typeof id !== "number" || !Number.isFinite(id)) continue;
+        const waiting = pending.get(id);
+        pending.delete(id);
+        if (waiting === undefined) continue;
+        const err = message["error"];
+        if (
+          typeof err === "object" &&
+          err !== null &&
+          typeof (err as { code?: unknown }).code === "number" &&
+          Number.isFinite((err as { code: number }).code) &&
+          typeof (err as { message?: unknown }).message === "string"
+        ) {
+          const { code, message: text } = err as { code: number; message: string };
+          Deferred.doneUnsafe(
+            waiting.response,
+            Exit.fail(new RpcError({ method: waiting.method, code, message: text, response: message })),
+          );
+        } else {
+          Deferred.doneUnsafe(waiting.response, Exit.succeed(message["result"]));
+        }
       }
-      if (isNotification(message)) {
-        return Queue.offer(incoming, {
-          _tag: "Notification",
-          message: message as unknown as ServerNotification,
-        });
-      }
-      if (!isResponse(message)) return Effect.void;
-      const waiting = pending.get(message.id);
-      pending.delete(message.id);
-      if (waiting === undefined) return Effect.void;
-      if (isError(message)) {
-        const { code, message: text } = message.error;
-        return Deferred.fail(
-          waiting.response,
-          new RpcError({ method: waiting.method, code, message: text, response: message }),
-        );
-      }
-      return Deferred.succeed(waiting.response, (message as { readonly result?: unknown }).result);
     });
 
   const closed = Effect.gen(function* () {
@@ -200,7 +215,7 @@ export const connect = Effect.fn("CodexAdapter.connect")(function* (executablePa
   yield* handle.stdout.pipe(
     Stream.decodeText(),
     Stream.splitLines,
-    Stream.runForEach(dispatch),
+    Stream.runForEachArray(dispatchBatch),
     Effect.ignore,
     Effect.ensuring(closed),
     Effect.forkScoped,

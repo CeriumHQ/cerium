@@ -191,12 +191,17 @@ export const makeCodexHub = (
 
   const listing = (server: AppServer, project: string) =>
     Effect.gen(function* () {
-      const config = yield* configOf(server, project);
-      const layers = config.layers ?? [];
-      const skills = yield* server.request("skills/list", { cwds: [project], forceReload: true }).pipe(
-        Effect.map(({ data }) => data.flatMap((entry) => entry.skills)),
-        Effect.mapError(failure("Could not list Codex's skills")),
+      const [config, skills] = yield* Effect.all(
+        [
+          configOf(server, project),
+          server.request("skills/list", { cwds: [project], forceReload: true }).pipe(
+            Effect.map(({ data }) => data.flatMap((entry) => entry.skills)),
+            Effect.mapError(failure("Could not list Codex's skills")),
+          ),
+        ],
+        { concurrency: 2 },
       );
+      const layers = config.layers ?? [];
       const untrusted = layers.find(
         (layer) => layer.name.type === "project" && Boolean(layer.disabledReason),
       );

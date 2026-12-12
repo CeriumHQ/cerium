@@ -11,6 +11,7 @@ export default defineConfig({
       entry: { main: "src/main.ts" },
       format: "esm",
       platform: "node",
+      minify: true,
       deps: {
         neverBundle: ["electron", "koffi", "electron-updater", /^@sentry\//],
         alwaysBundle: [/^@cerium\//],
@@ -22,6 +23,7 @@ export default defineConfig({
       entry: { preload: "src/preload.ts" },
       format: "cjs",
       platform: "node",
+      minify: true,
       deps: { neverBundle: ["electron"] },
       dts: false,
     },
@@ -33,6 +35,7 @@ export default defineConfig({
       entry: { backend: "../backend/src/main.ts" },
       format: "esm",
       platform: "node",
+      minify: true,
       deps: {
         neverBundle: true,
         alwaysBundle: [/^@cerium\//, /^@effect\/platform-node/],

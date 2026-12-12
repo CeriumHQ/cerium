@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
-import { createReadStream } from "node:fs";
+import { createReadStream, statSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import { createServer, request, STATUS_CODES, type IncomingMessage, type ServerResponse } from "node:http";
 import { isIP, type Socket } from "node:net";
@@ -151,8 +151,32 @@ export async function startLocalUi(options: {
       return 403;
     return authenticated(req) ? 200 : 401;
   };
-  function backend(url: URL, origin: string) {
+  const connectionFile = join(dataDirectory, "connection.json");
+  let cachedLive:
+    | {
+        readonly checkedAt: number;
+        readonly mtimeMs: number;
+        readonly live: ReturnType<typeof readRuntimeConnection>;
+      }
+    | undefined;
+  const currentConnection = () => {
+    const now = Date.now();
+    const stat = statSync(connectionFile, { throwIfNoEntry: false });
+    const mtimeMs = stat?.mtimeMs ?? -1;
+    if (
+      cachedLive !== undefined &&
+      cachedLive.live !== undefined &&
+      cachedLive.mtimeMs === mtimeMs &&
+      now - cachedLive.checkedAt < 1_500
+    ) {
+      return cachedLive.live;
+    }
     const live = readRuntimeConnection(dataDirectory);
+    cachedLive = { checkedAt: now, mtimeMs, live };
+    return live;
+  };
+  function backend(url: URL, origin: string) {
+    const live = currentConnection();
     if (!live) return { status: 503 } as const;
     // The browser gets a proxy credential scoped to this UI and daemon launch.
     const token = createHmac("sha256", session).update(live.token).digest("hex");

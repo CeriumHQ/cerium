@@ -47,7 +47,7 @@ async function stageRuntime() {
     await Promise.all([download(url + "/SHASUMS256.txt", sums), download(url + "/" + asset, archive)]);
     if ((await sha256(archive)) !== checksum(await readFile(sums, "utf8"), asset))
       throw new Error(`Node runtime checksum failed for ${asset}.`);
-    extract(archive, work);
+    await extract(archive, work);
     await copyFile(join(work, dist, windows ? "node.exe" : "bin/node"), node);
     await copyFile(join(work, dist, "LICENSE"), join(runtime, "LICENSE"));
   }
