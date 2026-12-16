@@ -138,6 +138,7 @@ jobs:
             /apps/cli/src/release.ts
             /apps/site/public/install.sh
             /apps/site/public/install.ps1
+            /.github/actions/collect-cli/
           persist-credentials: false
       - id: node-toolcache
         name: Find preinstalled Node 24
