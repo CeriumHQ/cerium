@@ -8,13 +8,13 @@ const star = (
 );
 
 /** To the repository, where a star is one press away. In the bar it is small, and elsewhere as tall as what it stands beside. */
-export function Star({ bar, weight = "soft" }: { bar?: boolean; weight?: "soft" | "bare" }) {
+export function Star({ bar }: { bar?: boolean }) {
   return (
     <Button
       href={repo}
       target="_blank"
       rel="noopener"
-      weight={weight}
+      weight="soft"
       icon={star}
       className={bar ? "star" : "star tall"}
     >

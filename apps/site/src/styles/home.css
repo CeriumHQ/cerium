@@ -82,16 +82,25 @@
   flex-wrap: wrap;
   gap: 10px;
 }
-.hero-star {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 6px;
-  margin-top: -12px;
-  font-size: 16px;
+/* The bar has it in sight, where there is room for it there. */
+.hero-get .star {
+  display: none;
 }
-.hero-star .star {
-  padding-inline: 10px;
+@media (max-width: 560px) {
+  .hero-get {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .hero-get > :first-child {
+    grid-column: 1 / -1;
+  }
+  .hero-get .star {
+    display: inline-flex;
+  }
+  .hero-get .as-button {
+    width: 100%;
+    padding-inline: 8px;
+  }
 }
 .command {
   padding-top: 12px;
@@ -406,7 +415,7 @@
 }
 @media (max-width: 900px) {
   .team {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .team-apps {
     grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
@@ -889,5 +898,15 @@ main:has(> .end:last-child) + .foot {
 @media (max-width: 700px) {
   .hero > .fog {
     mask-image: linear-gradient(transparent 14%, rgb(0 0 0 / 0.18) 46%, #000 74%);
+  }
+}
+@media (max-width: 359px) {
+  .hero-get {
+    grid-template-columns: 1fr;
+  }
+  .team-sheet li {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
   }
 }
