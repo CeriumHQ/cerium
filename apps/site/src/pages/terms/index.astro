@@ -1,0 +1,39 @@
+---
+import Reading from "../../legal/Reading.astro";
+import { repo } from "../../shell/links";
+---
+<Reading title="Terms of Service"
+  description="Cerium is free and open source. Use it locally on your computer without an account, or sign in to reach it from another device."
+  contents={[
+    ["license", "Software license"], ["agents", "Coding agents"], ["control", "Your permissions"],
+    ["relay", "Remote access"], ["availability", "Availability"], ["leaving", "Leaving Cerium"]
+  ]}>
+  <section id="license">
+    <h2>Software license</h2>
+    <p>You are free to use, modify, and share Cerium under the <a href={repo + "/blob/main/LICENSE"}>Apache License 2.0</a>. If you distribute your own copy, include the license, keep the required notices intact, and mark any files you changed.</p>
+    <p>That license sets out your rights to the software, including distribution and patent terms. You can find the licenses for other projects included with Cerium in our <a href="/notices/">third party notices</a>.</p>
+  </section>
+  <section id="agents">
+    <h2>Coding agents</h2>
+    <p>You decide which coding agents to connect. Every provider’s own terms, pricing, and usage limits apply to the work you send them, and a subscription with one provider does not cover another. If you turn on the optional effort router, it uses your own OpenRouter key and may incur charges.</p>
+  </section>
+  <section id="control">
+    <h2>Your permissions</h2>
+    <p>Only give agents access to projects, accounts, and data that you have permission to use and share. Depending on the permissions you grant, an agent may edit files, run commands, publish changes, or operate other apps without stopping to ask each time.</p>
+    <p>Review an agent’s changes and test the result before relying on it. Keep a separate backup of any work you need to recover.</p>
+  </section>
+  <section id="relay">
+    <h2>Remote access</h2>
+    <p>Our free relay connects devices signed in to your Cerium account. Use it only to reach computers you are allowed to control, and do not interfere with the service or try to access anyone else’s account or data.</p>
+    <p>Keep your sign in private. If you lose a device, remove it in <strong>Settings → Account</strong>. Our <a href="/privacy/#sync">Privacy Policy</a> explains what data gets copied to the relay.</p>
+  </section>
+  <section id="availability">
+    <h2>Availability</h2>
+    <p>Remote access depends on your computer, the relay, and other services staying online. There is no guarantee of uninterrupted access or recovery of synced data.</p>
+    <p>Cerium is provided as is, and the software license describes the limits on warranties and liability. Nothing in these terms takes away rights that the law gives you and does not allow you to waive.</p>
+  </section>
+  <section id="leaving">
+    <h2>Leaving Cerium</h2>
+    <p>You can stop using remote access at any time and keep using Cerium locally on your computer. To erase what is stored on the relay, follow the <a href="/privacy/#choices">export and deletion steps</a> before signing out. Disconnecting from the relay does not cancel subscriptions you hold with other providers.</p>
+  </section>
+</Reading>

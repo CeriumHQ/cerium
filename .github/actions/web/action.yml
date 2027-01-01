@@ -66,11 +66,16 @@ runs:
       env:
         CERIUM_VERSION: ${{ inputs.version }}
         CERIUM_REACT_COMPILER_CACHE: ${{ steps.react-compiler-cache.outputs.file }}
+        # The website asks GitHub for the newest release.
+        GH_TOKEN: ${{ github.token }}
 
     - name: Build the website
       if: inputs.mode == 'site'
       shell: bash
       run: bun run --cwd apps/site build
+      env:
+        # The website asks GitHub for the newest release.
+        GH_TOKEN: ${{ github.token }}
 
     - name: Save the React compiler cache
       if: inputs.mode == 'full' && steps.react-compiler-cache.outputs.save-key != ''

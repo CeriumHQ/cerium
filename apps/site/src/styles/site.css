@@ -1,0 +1,129 @@
+@layer theme, base, components, app;
+
+:root {
+  color-scheme: light dark;
+  --as-radius: 10px;
+  --gutter: clamp(20px, 4vw, 64px);
+  --wide: clamp(1360px, 66vw, 1840px);
+  --gap: clamp(112px, 13vw, 200px);
+
+  /* One critically damped spring, for the few things here that as-one does not move itself. */
+  --spring: linear(0, 0.09 7%, 0.32 16%, 0.59 28%, 0.8 42%, 0.92 58%, 0.98 78%, 1);
+
+  background: var(--ground);
+  color: var(--as-ink);
+  font-family: var(--font-sans);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  scroll-padding-top: 88px;
+}
+:root[data-mode="light"] {
+  color-scheme: light;
+}
+:root[data-mode="dark"] {
+  color-scheme: dark;
+}
+::selection {
+  background: color-mix(in oklab, var(--bright) 26%, transparent);
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  body {
+    margin: 0;
+    font-size: 17px;
+    line-height: 27px;
+  }
+  h1,
+  h2,
+  h3 {
+    margin: 0;
+    font-family: var(--font-display);
+    font-weight: 500;
+    text-wrap: balance;
+  }
+  h1 {
+    font-size: clamp(42px, 5.9vw, 88px);
+    line-height: 1;
+    letter-spacing: -0.04em;
+  }
+  h2 {
+    font-size: clamp(34px, 4.1vw, 60px);
+    line-height: 1.04;
+    letter-spacing: -0.034em;
+  }
+  h3 {
+    font-size: 21px;
+    line-height: 28px;
+    letter-spacing: -0.015em;
+  }
+  p {
+    margin: 0;
+    text-wrap: pretty;
+  }
+  img,
+  video {
+    display: block;
+    max-width: 100%;
+    height: auto;
+  }
+  a {
+    color: inherit;
+    text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+  a:hover {
+    text-decoration-color: currentColor;
+  }
+  :focus-visible {
+    outline: 2px solid var(--as-ink);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+  code {
+    font-size: 0.9em;
+  }
+}
+code,
+.as-code code {
+  font-family: var(--font-mono);
+}
+
+/* As wide as the page goes, with its margins. */
+.wide {
+  width: 100%;
+  max-width: calc(var(--wide) + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+.quiet {
+  color: var(--as-quiet);
+}
+/* The sentence under a large heading. */
+.lead {
+  max-width: 36em;
+  color: var(--as-quiet);
+  font-size: clamp(18px, 1.45vw, 21px);
+  line-height: 1.5;
+}
+
+/* Code that was coloured while the page was built. */
+:root {
+  --astro-code-foreground: var(--as-ink);
+  --astro-code-background: transparent;
+  --astro-code-token-constant: var(--bright);
+  --astro-code-token-string: var(--as-success);
+  --astro-code-token-comment: var(--as-quiet);
+  --astro-code-token-keyword: var(--bright);
+  --astro-code-token-parameter: var(--as-ink);
+  --astro-code-token-function: var(--as-ink);
+  --astro-code-token-string-expression: var(--as-success);
+  --astro-code-token-punctuation: var(--as-quiet);
+  --astro-code-token-link: var(--as-ink);
+}

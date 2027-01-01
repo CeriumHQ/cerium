@@ -8,6 +8,7 @@ All notable changes to Cerium are recorded here. The format follows
 
 ### Changed
 
+- The website is new: a home page that shows the app and lets you try parts of it, a downloads page that finds the right file for your computer and says what to do with it, and rewritten Privacy Policy and Terms of Service.
 - Anonymous crash reports in packaged desktop builds are now off by default (opt-in under **Settings → General → Send crash reports**).
 - Improved end-to-end performance across the desktop shell, CLI, backend store, protocol layer, web/desktop UI, and website: faster cold startup, smaller initial JS/CSS/worker payloads with on-demand loading, smoother transcript streaming and typing, indexed SQLite queries, and worker-offloaded PNG scaling.
 

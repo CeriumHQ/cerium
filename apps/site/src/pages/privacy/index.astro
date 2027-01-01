@@ -1,0 +1,63 @@
+---
+import Reading from "../../legal/Reading.astro";
+---
+<Reading title="Privacy Policy"
+  description="You can use Cerium without an account. Your coding agents still talk to their own providers, and signing in copies your threads to Cerium’s relay."
+  contents={[
+    ["local","On your computer"], ["providers","Agent providers"], ["sync","Remote access"], ["alerts","Notifications"],
+    ["extras","Connected apps"], ["reports","Crash reports"], ["website","This website"], ["choices","Export and delete"], ["contact","Contact"]
+  ]}>
+  <section id="local">
+    <h2>On your computer</h2>
+    <p>Both the desktop app and the command line host save your work in a local database so you can pick up where you left off. That database stores your threads, messages, agent replies, and actions, which may contain file paths, code, and command output.</p>
+    <p>Your threads remain on your computer until you delete them. Removing a thread only deletes the conversation record. It does not undo changes made to your project files. When you open the local host in a browser, a session cookie gives that browser access.</p>
+    <p>If you use voice dictation, Cerium downloads a speech model from Hugging Face and converts your audio into text right on your device. That text then becomes part of the message you send.</p>
+    <p>Cerium stores your sign in credential and any effort router key on the computer where you use them. Depending on your operating system and how you run Cerium, they are kept in your system credential store or in a private, unencrypted file.</p>
+  </section>
+  <section id="providers">
+    <h2>Agent providers</h2>
+    <p>The coding agents you connect can send your prompts, project files, and tool output to their own providers. If you allow an agent to control your computer, that can also include screenshots and text from open windows. Switching agents partway through a thread or asking another model to review a change can share your work with a second provider.</p>
+    <p>If you turn on <strong>Suggest with another harness</strong> in <strong>Settings → General</strong>, a separate agent can read your last few messages to suggest what to type next.</p>
+    <p>If you enable the effort router, Cerium uses your own key to ask OpenRouter how much reasoning a task needs. That request can include your message, the task description, up to two recent exchanges, pending tasks, the model name, and details like how many tools failed. If you pasted code into your message, that code can be included too. To delete your key, select <strong>Remove</strong> in <strong>Settings → Capabilities → Effort router</strong>.</p>
+    <p>Each provider follows its own policies for storing and deleting the data you send it.</p>
+  </section>
+  <section id="sync">
+    <h2>Remote access</h2>
+    <p>Cerium uses Clerk to handle sign in, and sign in links expire after ten minutes. Our relay stores your account ID along with your name, email address, and profile picture URL when available. It also records each connected device’s name, platform, app version, and last connection time.</p>
+    <p>The relay runs on Cloudflare. It links your devices together, forwards live requests to the computer running your agents, and uses network addresses and device identifiers to limit requests.</p>
+    <p><strong>Synced history is not end to end encrypted.</strong> While connections to the relay are encrypted, the relay itself can read the data it stores. That includes your thread history, any code or tool output inside those threads, drafts, tasks, and reading positions. The relay holds this data so you can read your threads even when your computer is offline.</p>
+    <p>Account records and synced history on the relay do not expire automatically. Deleting a synced thread removes it from the relay. Empty markers that let other devices know a draft or task was deleted may be cleared after 30 days. Replies waiting for an offline computer to reconnect stay in the browser you sent them from until they are delivered or removed.</p>
+  </section>
+  <section id="alerts">
+    <h2>Notifications</h2>
+    <p>When you allow web notifications, the relay saves your browser’s push address, subscription keys, and notification preferences. Alerts can include a thread title, activity details, and the name of your computer.</p>
+    <p>The relay encrypts each notification for your browser and asks your browser’s push service to hold it for up to 24 hours if you are offline. You can remove your subscription at any time by turning off push notifications in <strong>Settings → Notifications</strong>.</p>
+  </section>
+  <section id="extras">
+    <h2>Connected apps</h2>
+    <p><strong>GitHub.</strong> App downloads and update checks connect to GitHub. When you use GitHub features inside Cerium, the app uses Git and the GitHub command line tool to read or publish commits, issues, and pull requests. Check results and logs from those runs can become part of your thread.</p>
+    <p><strong>Discord.</strong> If you turn on Rich Presence, Cerium shares which coding agents are active and how many are running. You can also choose to show your project folder name. Thread titles and message contents are never included.</p>
+    <p><strong>External assistants.</strong> If you connect an outside assistant through MCP, it can read thread details and request work on any computer you allow. The relay stores that permission. To revoke access, select <strong>Disconnect</strong> under <strong>Settings → Integrations → External MCP</strong>.</p>
+  </section>
+  <section id="reports">
+    <h2>Crash reports</h2>
+    <p>Crash reporting is off by default. If you turn on <strong>Settings → General → Send crash reports</strong>, the desktop app sends error details to Sentry to help diagnose bugs. Those reports can include software versions, your operating system, processor type, error messages, and the part of Cerium where the problem happened.</p>
+    <p>Before anything is sent, Cerium removes account details along with patterns like email addresses and file paths. Turning reporting off stops future reports from being sent, though it does not delete reports Sentry has already received.</p>
+  </section>
+  <section id="website">
+    <h2>This website</h2>
+    <p>When you visit this site, your browser sends the page address and standard connection details, including your IP address, to the web host so the page can load. This site serves its own fonts and images and does not use advertising or analytics trackers.</p>
+    <p>How long hosting logs and crash reports are kept depends on the hosting and error reporting services used. Deleting your synced Cerium data does not clear those records.</p>
+    <p>Your browser saves your light or dark theme preference locally until you change it or clear site data. Clicking an external link takes you to another service, which handles your visit under its own privacy policy.</p>
+  </section>
+  <section id="choices">
+    <h2>Export and delete</h2>
+    <p>While your device is connected, open <strong>Settings → Account → Your synced data</strong>. Select <strong>Export JSON</strong> to download a copy of the records stored on the relay. The export leaves out secrets such as push keys.</p>
+    <p>Select <strong>Delete synced data</strong> and confirm to erase your account records from the relay, including synced threads, drafts, tasks, push subscriptions, and external assistant permissions. This signs out all of your devices. If you remove just one computer instead, only that computer’s synced threads are deleted from the relay.</p>
+    <p>Deleting synced data leaves local threads untouched on each computer, and they can sync again if you sign back in. Delete them locally as well if you want them gone completely. Clearing relay data does not close your Clerk sign in account or erase copies held by other services.</p>
+  </section>
+  <section id="contact">
+    <h2>Contact</h2>
+    <p>Questions about your data, or about this policy? Write to <a href="mailto:privacy@nonlooped.xyz">privacy@nonlooped.xyz</a>.</p>
+  </section>
+</Reading>

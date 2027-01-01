@@ -1,0 +1,59 @@
+---
+import Reading from "../../legal/Reading.astro";
+import { websiteLicenses } from "../../legal/licenses";
+import { compiledContent, getHeadings } from "../../../../../THIRD_PARTY_NOTICES.md";
+
+// The same text, where the app links to it. Both are made by scripts/generate-third-party-notices.ts.
+const source = "/THIRD_PARTY_NOTICES.txt";
+
+const headings = getHeadings();
+const id = (name: string) => {
+  const match = headings.find(heading => heading.text.startsWith(name));
+  if (!match) throw new Error("Notice heading changed: " + name);
+  return match.slug;
+};
+const licenses = headings.filter(h => h.depth === 3 && h.text.includes("License"));
+const app = (await compiledContent()).replace(/<(\/?)h1\b/g, "<$1h2");
+---
+<Reading title="Third party notices"
+  description="Credits and open source licenses for the software, fonts, icons, and photos used in Cerium and on this site."
+  contents={[
+    ["website", "This website"], ["packages", "Site packages"], [id("Third-party"), "Cerium"],
+    [id("Fonts"), "Fonts"], [id("Icons"), "Icons and marks"], [id("Dictation"), "Dictation"],
+    [id("Eclipse Public License 2.0 source"), "Source code"], [id("Bundled"), "App packages"],
+    [id("Upstream"), "Upstream notices"], [id("License texts"), "License texts"]
+  ]}>
+  <section id="website">
+    <h2>This website</h2>
+    <p>Use your browser’s find tool to search for a specific package, or <a href={source} download="THIRD_PARTY_NOTICES.txt">download Cerium’s original notice file</a>.</p>
+    <nav aria-label="Jump to a license">
+      {licenses.map(h => <a href={'#' + h.slug}>{h.text}</a>)}
+    </nav>
+    <h3>Photography</h3>
+    <p><a href="https://unsplash.com/photos/uAcrEhN8JEQ">Joshua Sortino</a> photographed <a href="https://commons.wikimedia.org/wiki/File:Sunset_beyond_the_fog_(Unsplash).jpg">Mount Tamalpais in the fog</a>. <a href="https://unsplash.com/photos/0TnQ3BQKKyA">Luke Ellis-Craven</a> photographed <a href="https://commons.wikimedia.org/wiki/File:Hiking_Past_Hills_(Unsplash).jpg">the walk through the hills</a>. Both photographs come from Wikimedia Commons under CC0 and were resized for this site. The screenshots show Cerium itself.</p>
+    <h3>Type and marks</h3>
+    <p>Red Hat Display, Red Hat Text and Red Hat Mono are copyright 2024 <a href="https://github.com/RedHatOfficial/RedHatFont">The Red Hat Project Authors</a>. They use the <a href={'#' + id("SIL Open")}>SIL Open Font License 1.1</a>.</p>
+    <p>The agent icons come from <a href="https://github.com/lobehub/lobe-icons">LobeHub Icons</a>, copyright 2023 LobeHub, under the <a href={'#' + id("MIT License")}>MIT License</a>. The Linux mascot, Tux, was drawn by Larry Ewing and comes from <a href="https://commons.wikimedia.org/wiki/File:Tux.svg">Wikimedia Commons</a>. The Apple mark comes from <a href="https://simpleicons.org">Simple Icons</a>, under CC0. The marks belong to their respective owners.</p>
+  </section>
+  <section id="packages">
+    <h2>Site packages</h2>
+    {websiteLicenses().map(({names,text}) => <div class="license"><h3>{names.join(", ")}</h3><pre>{text}</pre></div>)}
+  </section>
+  <section class="original">
+    <Fragment set:html={app} />
+  </section>
+</Reading>
+<style>
+  .original { margin-top: 5rem; }
+  .original :global(ul) { padding-left: 1.1em; }
+  .original :global(li) { margin-block: .65em; }
+  .original, .license { font-size: 16px; }
+  pre, .original :global(pre) {
+    font: 14px/1.65 var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere;
+    padding: clamp(14px, 2vw, 24px); border-radius: 12px; background: var(--sunk) !important;
+  }
+  .original :global(pre code) { font: inherit; }
+  .original :global(li), .license { content-visibility: auto; contain-intrinsic-size: auto 5em; }
+  .license { contain-intrinsic-size: auto 42em; }
+  nav { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 16px; margin-top: 1em; }
+</style>

@@ -1,0 +1,74 @@
+---
+import { Image } from "astro:assets";
+import icon from "../../download/icon.webp";
+import { Downloads, Steps } from "../../download/Downloads";
+import { Elsewhere } from "../../download/Elsewhere";
+import mine from "../../download/mine.js?raw";
+import { More } from "../../download/More";
+import { newest } from "../../download/release";
+import { powershell, unix } from "../../download/systems";
+import Site from "../../layouts/Site.astro";
+import fog from "../../media/fog.jpg";
+import { releases, repo } from "../../shell/links";
+import "../../download/download.css";
+
+const release = await newest();
+const first = [
+  ["Mac", "mac"],
+  ["Windows", "windows"],
+  ["Ubuntu, Mint, and Debian", "deb"],
+  ["Fedora and Red Hat", "rpm"],
+  ["Other Linux", "appimage"],
+] as const;
+---
+
+<Site title="Download Cerium" description="Download Cerium free for Mac, Windows, or Linux, with simple setup steps for your computer.">
+  <Fragment slot="head">
+    <script is:inline set:html={mine} />
+    <noscript><style>.sheets .as-button[data-weight="bare"], .more-in { display: none !important; }</style></noscript>
+  </Fragment>
+
+  <section class="get">
+    <Image class="get-fog" src={fog} alt="" widths={[900, 1600, 2400, 3200]} sizes="100vw" quality={72} loading="eager" />
+    <div class="wide">
+      <div class="get-words">
+        <h1>Download Cerium</h1>
+        <p class="lead">Free and open source for Mac, Windows, and Linux.</p>
+      </div>
+      <Elsewhere client:load />
+      <Downloads files={release.files} icon={icon.src} client:load />
+    </div>
+  </section>
+
+  <noscript>
+    <section class="wide plain">
+      <h2>How to install</h2>
+      <div class="plain-all">
+        {first.map(([name, kind]) => (
+          <div>
+            <h3>{name}</h3>
+            {kind !== "mac" && kind !== "windows" && <p><a href={release.files[kind].href}>Download</a></p>}
+            <Steps kind={kind} />
+          </div>
+        ))}
+      </div>
+      <div>
+        <h3>Install from a terminal</h3>
+        <p class="quiet">Run the full app in your browser. Use the first command on Mac or Linux, or the second on Windows, then run the last line.</p>
+        <pre><code>{`${unix}\n${powershell}\ncerium-host ui`}</code></pre>
+      </div>
+      <p>All release files are on <a href={releases}>GitHub</a>. Running into trouble? <a href={`${repo}/issues`}>Open an issue</a> and mention which computer you use.</p>
+    </section>
+  </noscript>
+
+  <section class="wide more more-in">
+    <div class="more-words">
+      <h2>Other ways to install</h2>
+      <p class="lead">Use the command line, run Cerium on a server, or pick a specific download.</p>
+      <p class="quiet">
+        Running into trouble? <a href={`${repo}/issues`}>Open an issue on GitHub</a> and let us know what computer you use.
+      </p>
+    </div>
+    <More {...release} all={releases} client:visible={{ rootMargin: "400px" }} />
+  </section>
+</Site>

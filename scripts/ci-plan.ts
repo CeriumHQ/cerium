@@ -121,8 +121,7 @@ export const workspaceDependencies = {
   "apps/desktop": ["apps/backend", "packages/browser", "packages/protocol", "packages/rpc"],
   "apps/cli": ["apps/backend", "packages/account", "packages/protocol", "packages/rpc"],
   "apps/relay": ["packages/protocol"],
-  // These are development-time screenshot dependencies; the website build itself has no workspace input.
-  "apps/site": ["packages/browser", "packages/protocol", "packages/store"],
+  "apps/site": [],
 } satisfies Record<string, readonly string[]>;
 
 /** The dependents a source change can reach at runtime. Build-only consumers don't make a test leaf. */

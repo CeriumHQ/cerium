@@ -1,0 +1,96 @@
+---
+/**
+ * The shell of every page: head, bar, footer, and the theme.
+ *
+ *   <Site title="Cerium" description="One sentence, for search results.">
+ *     <section class="wide">…</section>
+ *   </Site>
+ *
+ * - The slot is inside <main>. What you put in it is full width; `class="wide"` gives it the page's margins.
+ *   `lead` and `quiet` are in styles/site.css.
+ * - Colours: --ground (the page), --as-paper (on it), --sunk (under it), --as-ink, --as-quiet, --bright (the
+ *   accent as text or a line). Use no others, so that light and dark keep working.
+ * - Components come from "as-one". The Toaster is here already.
+ * - What the bar leads to is in shell/links.ts.
+ */
+import { Font } from "astro:assets";
+import { Look } from "../shell/Look";
+import { Nav } from "../shell/Nav";
+import { Toaster } from "../shell/Toasts";
+import { Wordmark } from "../shell/Wordmark";
+import { repo } from "../shell/links";
+import "../styles/palette.css";
+import "../styles/site.css";
+import "../styles/shell.css";
+
+interface Props {
+  /** "Cerium" is added to it, unless it is there. */
+  title: string;
+  description: string;
+}
+const { title, description } = Astro.props;
+const name = title.includes("Cerium") ? title : `${title} · Cerium`;
+const address = new URL(Astro.url.pathname, Astro.site);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>{name}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={address} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Cerium" />
+    <meta property="og:title" content={name} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={address} />
+    <meta property="og:image" content={new URL("/og.jpg", Astro.site)} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Cerium, with a team of coding agents at work" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <Font cssVariable="--font-display" preload />
+    <Font cssVariable="--font-sans" preload />
+    <Font cssVariable="--font-mono" />
+    <script is:inline>
+      try {
+        const mode = localStorage.getItem("cerium:mode");
+        if (mode && mode !== "system") document.documentElement.dataset.mode = mode;
+      } catch {}
+    </script>
+    <slot name="head" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to main content</a>
+    <div class="page">
+      <Nav client:load />
+      <main id="main"><slot /></main>
+      <footer class="foot">
+        <div class="wide foot-in">
+          <div class="foot-name">
+            <Wordmark height={25} />
+            <p class="quiet">Free and open source under the Apache 2.0 license.</p>
+            <Look client:visible />
+          </div>
+          <nav aria-label="Site links">
+            <a href="/downloads/">Download</a>
+            <a href={repo}>GitHub</a>
+            <a href={`${repo}/blob/main/CHANGELOG.md`}>Changelog</a>
+            <a href={`${repo}/blob/main/LICENSE`}>License</a>
+            <a href="/privacy/">Privacy</a>
+            <a href="/terms/">Terms</a>
+            <a href="/notices/">Third party notices</a>
+          </nav>
+          <p class="quiet foot-note">
+            Cerium is an independent project. It is not affiliated with or endorsed by Anthropic, OpenAI, Anysphere, Anomaly, Meta, Google,
+            GitHub, xAI, or Cognition.
+          </p>
+        </div>
+      </footer>
+    </div>
+    <Toaster client:load />
+  </body>
+</html>

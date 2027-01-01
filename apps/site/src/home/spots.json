@@ -1,0 +1,26 @@
+[
+  {
+    "id": "ask",
+    "box": [640, 106, 864, 114],
+    "title": "Start with one request",
+    "text": "Describe the problem in plain English. The lead agent reads your project, finds the cause, and assigns the work."
+  },
+  {
+    "id": "agents",
+    "box": [492, 368, 1012, 312],
+    "title": "Four agents, one conversation",
+    "text": "Each specialist runs on the model you picked for that role. They share the same files and keep everything in a single thread."
+  },
+  {
+    "id": "working",
+    "box": [1552, 62, 440, 370],
+    "title": "Watch every step live",
+    "text": "Click any agent in the sidebar to see what it is doing, send a note, or stop it early."
+  },
+  {
+    "id": "team",
+    "box": [492, 1134, 1012, 88],
+    "title": "Pick a team like a single model",
+    "text": "This team is called Ship it. Set up a team and its roles once in Settings, and it appears right in your model picker."
+  }
+]

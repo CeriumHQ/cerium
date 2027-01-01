@@ -1,0 +1,89 @@
+---
+import { Button } from "as-one";
+import { Image } from "astro:assets";
+import walk from "../media/walk.jpg";
+import fog from "../media/fog.jpg";
+import { Artifact } from "../home/Artifact";
+import { Phone } from "../home/Phone";
+import { Questions } from "../home/Questions";
+import Hero from "../home/Hero.astro";
+import { piece, worn } from "../home/pictures";
+import { Review } from "../home/Review";
+import { Teams } from "../home/Teams";
+import { Star } from "../shell/Star";
+import Site from "../layouts/Site.astro";
+import "../styles/home.css";
+---
+
+<Site
+  title="Cerium: All your coding agents, working together"
+  description="A free, open source app that brings Claude Code, Codex, Cursor, and six other coding agents into one window so they can share the work."
+>
+  <Hero />
+
+  <section class="wide part" id="teams">
+    <div class="part-head">
+      <h2>Build a team from the tools you already pay for</h2>
+      <p class="lead">
+        Cerium connects to the coding agents already installed on your computer, using your existing accounts. Check the ones you use and
+        assign each role to the agent that handles it best.
+      </p>
+    </div>
+    <Teams menu={piece("menu")} client:visible={{ rootMargin: "400px" }} />
+  </section>
+
+  <section class="wide part review" id="review">
+    <Review picture={piece("review")} finding={piece("finding")} client:visible={{ rootMargin: "400px" }} />
+    <div class="review-words">
+      <h2>Get a second opinion from another model</h2>
+      <p class="lead">
+        Ask GPT to check what Claude wrote, or the other way around. Notes appear right next to the lines they point to, and you decide
+        which ones go back to the agent.
+      </p>
+    </div>
+  </section>
+
+  <section class="wide part answer" id="answers">
+    <div class="answer-words">
+      <h2>Answers you can test yourself</h2>
+      <p class="lead">
+        When plain text isn’t enough, an agent can reply with a small interactive chart right in the thread. Move the sliders to test how
+        settings play out, then send your numbers back.
+      </p>
+    </div>
+    <Artifact client:visible={{ rootMargin: "400px" }} />
+  </section>
+
+  <section class="part away" id="phone">
+    <Image class="fog" src={walk} alt="Two people walking along a road between misty hills" widths={[900, 1600, 2400, 2800]} sizes="100vw" quality={72} />
+    <div class="wide away-in">
+      <div class="part-head">
+        <h2>Keep things moving from your phone</h2>
+        <p class="lead">Your agents keep working on your computer at home. When one pauses for permission or asks a question, you can reply from your phone wherever you are.</p>
+      </div>
+      <Phone
+        inbox={piece("phone-inbox")}
+        row={piece("phone-row")}
+        thread={piece("phone-thread")}
+        allowed={piece("phone-allowed")}
+        client:visible={{ rootMargin: "400px" }} />
+    </div>
+  </section>
+
+  <section class="wide part ask" id="questions">
+    <h2>Common questions</h2>
+    <Questions client:visible={{ rootMargin: "400px" }} />
+  </section>
+
+  <section class="part end">
+    <Image class="fog" src={fog} alt="" widths={[900, 1600, 2400, 3200]} sizes="100vw" quality={72} />
+    <div class="wide end-in">
+      <h2>Try it with the agents you already use</h2>
+      <p class="lead">Cerium is free and open source. If you find it useful, starring it on GitHub helps more people discover it.</p>
+      <div class="end-get">
+        <Button href="/downloads/" className="tall">Download Cerium</Button>
+        <Star />
+      </div>
+    </div>
+  </section>
+</Site>

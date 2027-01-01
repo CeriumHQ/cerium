@@ -6,6 +6,7 @@ const ignored = [
   "**/dist/**",
   "**/dist-web/**",
   "**/.tsbuild/**",
+  "**/.astro/**",
   "vendor/**",
   ".agents/**",
   ".claude/**",

@@ -1,0 +1,87 @@
+.page {
+  isolation: isolate;
+}
+.skip {
+  position: fixed;
+  z-index: 30;
+  top: 12px;
+  left: 12px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--as-ink);
+  color: var(--ground);
+}
+.skip:not(:focus) {
+  translate: 0 -80px;
+}
+.wordmark {
+  color: light-dark(#171717, #f2f2f2);
+}
+
+@layer app {
+  .bar.as-top-nav {
+    min-height: 68px;
+    padding-inline: max(var(--gutter), calc((100% - var(--wide)) / 2));
+    background: var(--ground);
+    border-bottom-color: transparent;
+  }
+  .bar .as-top-nav-links > .in-drawer {
+    display: none;
+  }
+}
+.star .as-button-icon {
+  color: var(--bright);
+}
+@media (max-width: 560px) {
+  .bar .star {
+    display: none;
+  }
+}
+
+.foot {
+  margin-top: var(--gap);
+  border-top: 1px solid var(--as-line);
+}
+.foot-in {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 40px 32px;
+  padding-block: 56px 48px;
+  font-size: 15px;
+  line-height: 24px;
+}
+.foot-name {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+}
+.foot nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: 4px 28px;
+}
+.foot nav a {
+  padding-block: 4px;
+  color: var(--as-quiet);
+  text-decoration: none;
+}
+.foot nav a:hover {
+  color: var(--as-ink);
+}
+.foot-note {
+  grid-column: 1 / -1;
+  max-width: 60em;
+  font-size: 13px;
+  line-height: 20px;
+}
+@media (max-width: 720px) {
+  .foot-in {
+    grid-template-columns: 1fr;
+  }
+}
+@media (pointer: coarse) {
+  .foot nav a {
+    padding-block: 10px;
+  }
+}

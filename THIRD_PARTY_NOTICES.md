@@ -12,8 +12,9 @@ To read Chromium's full notices offline in the desktop app, open **Settings → 
 
 Shipped in the app, web client, relay, and website as unmodified web fonts packaged by [Fontsource](https://fontsource.org), under the SIL Open Font License 1.1 (text below):
 
-- **Anybody**: Copyright 2020 The Anybody Project Authors (https://github.com/Etcetera-Type-Co/Anybody) — App, site
+- **Anybody**: Copyright 2020 The Anybody Project Authors (https://github.com/Etcetera-Type-Co/Anybody) — App, relay
 - **Red Hat Text**: Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/RedHatFont) — App, artifacts, relay, site
+- **Red Hat Display**: Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/RedHatFont) — Site
 - **Red Hat Mono**: Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/RedHatFont) — App, artifacts, site
 
 ## Icons and marks
@@ -21,7 +22,8 @@ Shipped in the app, web client, relay, and website as unmodified web fonts packa
 - **Material Icon Theme** (file and folder icons, `apps/ui/src/components/fileIcons/svgs.ts`): Copyright (c) 2025 Material Extensions, https://github.com/material-extensions/vscode-material-icon-theme. MIT License (below).
 - **LobeHub Icons** (harness marks in the app and website, `apps/ui/src/components/ProviderLogo.tsx`, `apps/ui/src/assets/providers/`): Copyright (c) 2023 LobeHub, https://github.com/lobehub/lobe-icons. MIT License (below).
 - **Lucide** (interface icons, through `lucide-react`): Copyright (c) 2026 Lucide Icons and Contributors, https://lucide.dev. ISC License (below). Some Lucide icons derive from Feather, Copyright (c) 2013-present Cole Bemis, under the MIT License (below).
-- **Simple Icons** (Apple and Linux marks on the website): CC0 1.0, https://simpleicons.org.
+- **Simple Icons** (Apple mark on the website): CC0 1.0, https://simpleicons.org.
+- **Tux** (Linux mascot on the website): drawn by Larry Ewing, https://commons.wikimedia.org/wiki/File:Tux.svg.
 
 Third-party product names and logos identify those products and remain trademarks of their respective owners. Cerium is an independent project, not affiliated with or endorsed by them.
 
@@ -33,23 +35,26 @@ The desktop app uses ONNX Runtime Web, including its optional downloadable WebAs
 
 - **elkjs 0.9.3** is distributed unmodified in bundled UI assets under the Eclipse Public License 2.0 (full text below). Its source code is available from its upstream repository: https://github.com/kieler/elkjs.
 
-## Bundled third-party packages (313)
+## Bundled third-party packages (323)
 
 Every third-party package in the runtime dependency closure bundled into `apps/ui` (desktop UI, CLI local UI, and web client), `apps/site` (website), and the bundled backend packages (`@effect/platform-node*`):
 
 - `@antfu/install-pkg@2.1.0` — MIT (ui) — Copyright (c) 2021 Anthony Fu <https://github.com/antfu>
-- `@babel/runtime@7.29.10` — MIT (ui) — Copyright (c) 2014-present Sebastian McKenzie and other contributors
+- `@babel/runtime@7.29.10` — MIT (site, ui) — Copyright (c) 2014-present Sebastian McKenzie and other contributors
+- `@base-ui/react@1.10.0` — MIT (site) — Copyright (c) 2019 Material-UI SAS
 - `@base-ui/react@1.9.0` — MIT (ui) — Copyright (c) 2019 Material-UI SAS
 - `@base-ui/utils@0.5.0` — MIT (ui) — Copyright (c) 2019 Material-UI SAS
+- `@base-ui/utils@0.6.0` — MIT (site) — Copyright (c) 2019 Material-UI SAS
 - `@braintree/sanitize-url@7.1.2` — MIT (ui) — Copyright (c) 2017 Braintree
 - `@effect/atom-react@4.0.5` — MIT (ui) — Copyright (c) 2023-present The Contributors
 - `@effect/platform-node@4.0.5` — MIT (backend) — Copyright (c) 2023 Effectful Technologies Inc
 - `@effect/platform-node-shared@4.0.5` — MIT (backend) — Copyright (c) 2023 Effectful Technologies Inc
-- `@floating-ui/core@1.8.0` — MIT (ui) — Copyright (c) 2021-present Floating UI contributors
-- `@floating-ui/dom@1.8.0` — MIT (ui) — Copyright (c) 2021-present Floating UI contributors
-- `@floating-ui/react-dom@2.1.9` — MIT (ui) — Copyright (c) 2021-present Floating UI contributors
-- `@floating-ui/utils@0.2.12` — MIT (ui) — Copyright (c) 2021-present Floating UI contributors
-- `@fontsource-variable/anybody@5.3.0` — OFL-1.1 (site, ui) — Copyright 2020 The Anybody Project Authors (https://github.com/Etcetera-Type-Co/Anybody) Anybody-Italic[wdth,wght].ttf: Copyright 2020 The Anybody Project Authors (https://github.com/Etcetera-Type-Co/Anybody)
+- `@floating-ui/core@1.8.0` — MIT (site, ui) — Copyright (c) 2021-present Floating UI contributors
+- `@floating-ui/dom@1.8.0` — MIT (site, ui) — Copyright (c) 2021-present Floating UI contributors
+- `@floating-ui/react-dom@2.1.9` — MIT (site, ui) — Copyright (c) 2021-present Floating UI contributors
+- `@floating-ui/utils@0.2.12` — MIT (site, ui) — Copyright (c) 2021-present Floating UI contributors
+- `@fontsource-variable/anybody@5.3.0` — OFL-1.1 (ui) — Copyright 2020 The Anybody Project Authors (https://github.com/Etcetera-Type-Co/Anybody) Anybody-Italic[wdth,wght].ttf: Copyright 2020 The Anybody Project Authors (https://github.com/Etcetera-Type-Co/Anybody)
+- `@fontsource-variable/red-hat-display@5.3.0` — OFL-1.1 (site) — Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/RedHatFont) RedHatDisplay-Italic[wght].ttf: Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/RedHatFont)
 - `@fontsource-variable/red-hat-mono@5.3.0` — OFL-1.1 (site, ui) — Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/RedHatFont) RedHatMono-Italic[wght].ttf: Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/RedHatFont)
 - `@fontsource-variable/red-hat-text@5.3.0` — OFL-1.1 (site, ui) — Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/RedHatFont) RedHatText-Italic[wght].ttf: Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/RedHatFont)
 - `@huggingface/jinja@0.5.10` — MIT (ui) — Copyright (c) 2023 Hugging Face
@@ -123,6 +128,7 @@ Every third-party package in the runtime dependency closure bundled into `apps/u
 - `@xterm/addon-web-links@0.12.0` — MIT (ui) — Copyright (c) 2017, The xterm.js authors (https://github.com/xtermjs/xterm.js)
 - `@xterm/xterm@6.0.0` — MIT (ui) — Copyright (c) 2017-2019, The xterm.js authors (https://github.com/xtermjs/xterm.js); Copyright (c) 2014-2016, SourceLair Private Company (https://www.sourcelair.com)
 - `adm-zip@0.6.1` — MIT (ui) — Copyright (c) 2012 Another-D-Mention Software and other contributors
+- `as-one@0.0.0` — MIT (site) — Copyright (c) 2026 NonLooped
 - `bail@2.0.2` — MIT (ui) — Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
 - `ccount@2.0.1` — MIT (ui) — Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
 - `character-entities@2.0.2` — MIT (ui) — Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
@@ -197,6 +203,8 @@ Every third-party package in the runtime dependency closure bundled into `apps/u
 - `estree-util-is-identifier-name@3.0.0` — MIT (ui) — Copyright (c) 2020 Titus Wormer <tituswormer@gmail.com>
 - `extend@3.0.2` — MIT (ui) — Copyright (c) 2014 Stefan Thomas
 - `flatbuffers@25.9.23` — Apache-2.0 (ui) — Author: The FlatBuffers project
+- `framer-motion@15.0.4` — MIT (site) — Copyright (c) 2018 Framer B.V.
+- `framer-motion@15.1.0` — MIT (site) — Copyright (c) 2018 Framer B.V.
 - `global-agent@4.1.3` — BSD-3-Clause (ui) — Copyright (c) 2026, Gajus Kuizinas (https://gajus.com/)
 - `globalthis@1.0.4` — MIT (ui) — Copyright (c) 2016 Jordan Harband
 - `gopd@1.2.0` — MIT (ui) — Copyright (c) 2022 Jordan Harband
@@ -229,7 +237,6 @@ Every third-party package in the runtime dependency closure bundled into `apps/u
 - `khroma@2.1.0` — MIT (ui) — Copyright (c) 2019-present Fabio Spampinato, Andrew Maney
 - `layout-base@1.0.2` — MIT (ui) — Copyright (c) 2019 iVis@Bilkent
 - `layout-base@2.0.1` — MIT (ui) — Copyright (c) 2019 iVis@Bilkent
-- `lenis@1.3.26` — MIT (site) — Copyright (c) 2024 darkroom.engineering
 - `lodash-es@4.18.1` — MIT (ui) — Copyright OpenJS Foundation and other contributors <https://openjsf.org/>; Copyright and related rights for sample code are waived via CC0. Sample
 - `long@5.3.2` — Apache-2.0 (ui) — Author: Daniel Wirtz <dcode@dcode.io>
 - `longest-streak@3.1.0` — MIT (ui) — Copyright (c) 2015 Titus Wormer <mailto:tituswormer@gmail.com>
@@ -284,6 +291,11 @@ Every third-party package in the runtime dependency closure bundled into `apps/u
 - `micromark-util-subtokenize@2.1.0` — MIT (ui) — Copyright (c) Titus Wormer <tituswormer@gmail.com>
 - `micromark-util-symbol@2.0.1` — MIT (ui) — Copyright (c) Titus Wormer <tituswormer@gmail.com>
 - `micromark-util-types@2.0.3` — MIT (ui) — Copyright (c) Titus Wormer <tituswormer@gmail.com>
+- `motion@15.0.4` — MIT (site) — Copyright (c) 2024 [Motion](https://motion.dev) B.V.
+- `motion@15.1.0` — MIT (site) — Copyright (c) 2024 [Motion](https://motion.dev) B.V.
+- `motion-dom@15.0.4` — MIT (site) — Copyright (c) 2024 [Motion](https://motion.dev) B.V.
+- `motion-dom@15.1.0` — MIT (site) — Copyright (c) 2024 [Motion](https://motion.dev) B.V.
+- `motion-utils@15.0.4` — MIT (site) — Copyright (c) 2024 [Motion](https://motion.dev) B.V.
 - `ms@2.1.3` — MIT (ui) — Copyright (c) 2020 Vercel, Inc.
 - `object-keys@1.1.1` — MIT (ui) — Copyright (C) 2013 Jordan Harband
 - `oniguruma-to-es@4.3.6` — MIT (ui) — Copyright (c) 2024-2026 Steven Levithan
@@ -301,8 +313,8 @@ Every third-party package in the runtime dependency closure bundled into `apps/u
 - `points-on-path@0.2.1` — MIT (ui) — Copyright (c) 2020 Preet
 - `property-information@7.2.0` — MIT (ui) — Copyright (c) Titus Wormer <mailto:tituswormer@gmail.com>
 - `protobufjs@7.6.6` — BSD-3-Clause (ui) — Copyright (c) 2016, Daniel Wirtz All rights reserved.
-- `react@19.3.1` — MIT (ui) — Copyright (c) Meta Platforms, Inc. and affiliates.
-- `react-dom@19.3.1` — MIT (ui) — Copyright (c) Meta Platforms, Inc. and affiliates.
+- `react@19.3.1` — MIT (site, ui) — Copyright (c) Meta Platforms, Inc. and affiliates.
+- `react-dom@19.3.1` — MIT (site, ui) — Copyright (c) Meta Platforms, Inc. and affiliates.
 - `react-markdown@10.1.0` — MIT (ui) — Copyright (c) Espen Hovlandsdal
 - `regex@6.1.0` — MIT (ui) — Copyright (c) 2025 Steven Levithan
 - `rehype-raw@7.0.0` — MIT (ui) — Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
@@ -312,12 +324,12 @@ Every third-party package in the runtime dependency closure bundled into `apps/u
 - `remark-parse@11.0.0` — MIT (ui) — Copyright (c) 2014 Titus Wormer <tituswormer@gmail.com>
 - `remark-rehype@11.1.2` — MIT (ui) — Copyright (c) Titus Wormer <tituswormer@gmail.com>
 - `remark-stringify@11.0.0` — MIT (ui) — Copyright (c) 2014 Titus Wormer <tituswormer@gmail.com>
-- `reselect@5.3.0` — MIT (ui) — Copyright (c) 2015-2018 Reselect Contributors
+- `reselect@5.3.0` — MIT (site, ui) — Copyright (c) 2015-2018 Reselect Contributors
 - `robust-predicates@3.0.3` — Unlicense (ui) — Author: Vladimir Agafonkin
 - `roughjs@4.6.6` — MIT (ui) — Copyright (c) 2019 Preet Shihn
 - `rw@1.3.3` — BSD-3-Clause (ui) — Copyright (c) 2014-2016, Michael Bostock
 - `safer-buffer@2.1.2` — MIT (ui) — Copyright (c) 2018 Nikita Skovoroda <chalkerx@gmail.com>
-- `scheduler@0.28.0` — MIT (ui) — Copyright (c) Meta Platforms, Inc. and affiliates.
+- `scheduler@0.28.0` — MIT (site, ui) — Copyright (c) Meta Platforms, Inc. and affiliates.
 - `semver@7.8.5` — ISC (ui) — Copyright (c) Isaac Z. Schlueter and Contributors
 - `serialize-error@8.1.0` — MIT (ui) — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 - `sharp@0.35.4` — Apache-2.0 (ui) — Author: Lovell Fuller <npm@lovell.info>
@@ -342,7 +354,7 @@ Every third-party package in the runtime dependency closure bundled into `apps/u
 - `unist-util-stringify-position@4.0.0` — MIT (ui) — Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
 - `unist-util-visit@5.1.0` — MIT (ui) — Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
 - `unist-util-visit-parents@6.0.2` — MIT (ui) — Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>
-- `use-sync-external-store@1.7.0` — MIT (ui) — Copyright (c) Meta Platforms, Inc. and affiliates.
+- `use-sync-external-store@1.7.0` — MIT (site, ui) — Copyright (c) Meta Platforms, Inc. and affiliates.
 - `uuid@14.0.3` — MIT (ui) — Copyright (c) 2010-2020 Robert Kieffer and other contributors
 - `vfile@6.0.3` — MIT (ui) — Copyright (c) 2015 Titus Wormer <tituswormer@gmail.com>
 - `vfile-location@5.0.3` — MIT (ui) — Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com>

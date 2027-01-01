@@ -1,468 +1,893 @@
-/* The home page's own rhythm: bands a little closer than the other pages', so the story stays short. */
-main {
-  --band: clamp(4.5rem, 10vh, 7rem);
+/* A picture for each scheme. */
+.by-night {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode="light"]) .by-night {
+    display: block;
+  }
+  :root:not([data-mode="light"]) .by-day {
+    display: none;
+  }
+}
+:root[data-mode="dark"] .by-night {
+  display: block;
+}
+:root[data-mode="dark"] .by-day {
+  display: none;
 }
 
-/* ── Hero: the pitch, then the app itself under it, inside the first screen. ── */
+.as-button.tall {
+  height: 44px;
+  padding-inline: 20px;
+  font-size: 16px;
+}
 
+/* ---- hero ---- */
+/* The fog comes out of the page, so the words stand in it, and the app on the hill. */
 .hero {
   position: relative;
   isolation: isolate;
-  padding-top: clamp(6.25rem, 12vh, 8rem);
+  padding-block: clamp(40px, 5.5vw, 88px) clamp(56px, 7vw, 120px);
 }
-
-/* The light the page is lit by: a soft wash from above, as on the app's glass. */
-.hero::before {
-  content: "";
+.fog {
   position: absolute;
-  inset: 0 0 auto;
-  height: 56rem;
   z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(48% 30rem at 50% -8rem, oklch(from var(--fg-primary) l c h / 0.07), transparent 72%),
-    radial-gradient(
-      36% 22rem at 82% 10rem,
-      color-mix(in oklab, var(--accent) 7%, transparent),
-      transparent 70%
-    );
+  inset: -68px 0 0;
+  width: 100%;
+  height: calc(100% + 68px);
+  object-fit: cover;
+  object-position: 70% 78%;
+  mask-image: linear-gradient(transparent 4%, rgb(0 0 0 / 0.35) 26%, #000 52%);
 }
-
-/* The headline takes the width its two lines need and the pitch the rest, so the pitch's buttons stay
-   on one row; both columns rest on the headline's baseline. */
-.hero-head {
-  --title: clamp(3rem, 0.25rem + 6vw, 6.5rem);
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode="light"]) .fog {
+    filter: brightness(0.55);
+  }
+}
+:root[data-mode="dark"] .fog {
+  filter: brightness(0.55);
+}
+:is(.hero-get, .end-get) .as-button[data-weight="soft"] {
+  background: color-mix(in oklab, var(--as-paper) 78%, transparent);
+}
+.hero-words {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 1.25rem clamp(2rem, 5vw, 5rem);
-  align-items: end;
+  gap: 24px;
 }
-
-.hero-copy {
+.hero h1 {
+  max-width: 13em;
+}
+/* Two lines at every width. "All your coding agents," is a little under 10.6em wide. */
+@media (max-width: 480px) {
+  .hero h1 {
+    font-size: min(40px, calc((100vw - 2 * var(--gutter)) / 10.6));
+  }
+}
+@media (min-width: 1180px) and (max-width: 1439px) {
+  .hero h1 {
+    font-size: calc((100vw - 2 * var(--gutter) - 490px) / 10.6);
+  }
+}
+.hero-say {
   display: grid;
-  justify-items: start;
+  gap: 28px;
 }
-
-.hero-title {
-  display: grid;
-  font-size: var(--title);
+.hero .lead {
+  max-width: 33em;
+  color: color-mix(in oklab, var(--as-ink) 82%, transparent);
 }
-
-.hero-title > span {
-  display: block;
-  white-space: nowrap;
-}
-
-/* Lifted by the display face's descent, so the buttons' foot sits on the headline's baseline. */
-.hero-side {
-  display: grid;
-  gap: 1.25rem;
-  padding-bottom: calc(var(--title) * 0.19);
-}
-
-.hero-side .lede {
-  max-width: 38ch;
-}
-
-.hero-actions {
+.hero-get {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.625rem;
+  gap: 10px;
+}
+.hero-star {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  margin-top: -12px;
+  font-size: 16px;
+}
+.hero-star .star {
+  padding-inline: 10px;
+}
+.command {
+  padding-top: 12px;
+}
+/* Side by side, so that the agents at work in the picture are on the first screen. */
+@media (min-width: 1180px) {
+  .hero-words {
+    grid-template-columns: minmax(0, 1fr) 450px;
+    gap: 40px;
+    align-items: end;
+  }
 }
 
-/* ── The stage: the app's window, a tablist of its views, and the ten themes it comes in. ── */
-
-.stage {
-  margin-top: clamp(2rem, 4.5vh, 3rem);
-  scroll-margin-top: 5rem;
+.window {
+  margin-top: clamp(40px, 4.5vw, 72px);
+  border-radius: 14px;
+  overflow: clip;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.14),
+    0 8px 24px rgb(0 0 0 / 0.14),
+    0 48px 96px -24px rgb(0 0 0 / 0.5);
+}
+.window-in {
+  position: relative;
+}
+.window-in > img {
+  width: 100%;
+}
+.spots {
+  position: absolute;
+  inset: 0;
+}
+.spot {
+  position: absolute;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  cursor: zoom-in;
+  -webkit-tap-highlight-color: transparent;
+}
+.spot img {
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+}
+.spot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--as-ink);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.spot:is(:hover, :focus-visible)::after {
+  opacity: 0.75;
+}
+.spot:focus-visible {
+  outline: none;
+}
+.spot-mark {
+  position: absolute;
+  z-index: 1;
+  top: -13px;
+  right: -13px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--as-accent, var(--as-ink));
+  color: var(--ground);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.28);
+  transition: scale 0.4s var(--spring);
+}
+.spot-mark svg {
+  width: 16px;
+}
+.spot[data-spot="working"] .spot-mark {
+  top: 42%;
+  right: auto;
+  left: -15px;
+}
+@media (hover: hover) {
+  .spot:hover .spot-mark {
+    scale: 1.18;
+  }
 }
 
-.stage-bar {
+.as-panel.closer {
+  width: min(920px, 100vw - 32px);
+  padding: 0;
+  overflow: hidden;
+}
+.closer-picture {
+  padding: 28px 28px 0;
+}
+.closer-picture:not([data-spot="working"]) img {
+  width: 100%;
+}
+.closer-picture[data-spot="working"] img {
+  width: min(100%, 560px);
+  margin-inline: auto;
+}
+.closer-picture img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+}
+.closer-words {
+  padding: 28px 32px 0;
+}
+.closer-words h2 {
+  font-size: clamp(25px, 2.6vw, 34px);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+.closer-words p {
+  max-width: 36em;
+  margin-top: 10px;
+  color: var(--as-quiet);
+  font-size: 17px;
+  line-height: 26px;
+}
+.closer footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 28px 28px 32px;
+}
+.closer footer > :first-child {
+  margin-inline-end: auto;
+  font-size: 15px;
+}
+
+@media (max-width: 700px) {
+  /* The thread, large enough to read. The rest of the window is off to the left. */
+  .window {
+    aspect-ratio: 0.98;
+    min-height: 0;
+  }
+  .window-in {
+    width: 300%;
+    translate: -24% -7%;
+  }
+  .window .spot:not([data-spot="agents"]) {
+    display: none;
+  }
+  .spot[data-spot="agents"] {
+    max-width: 32%;
+  }
+  .spot[data-spot="agents"] img {
+    object-fit: cover;
+    object-position: 0 0;
+  }
+  .spot[data-spot="agents"] .spot-mark {
+    top: 4px;
+    right: 4px;
+  }
+  .closer-picture {
+    padding: 12px 12px 0;
+  }
+  /* Wider than the phone, and can be pushed aside. */
+  .closer-picture:not([data-spot="working"]) {
+    overflow-x: auto;
+  }
+  .closer-picture:not([data-spot="working"]) img {
+    width: 620px;
+    max-width: none;
+  }
+  .closer-words {
+    padding: 20px 20px 0;
+  }
+  .closer footer {
+    padding: 20px;
+  }
+}
+
+/* ---- teams ---- */
+.part {
+  margin-top: var(--gap);
+}
+.part-head {
+  display: grid;
+  gap: 20px;
+  max-width: 46rem;
+}
+.logo {
+  display: block;
+  flex: none;
+}
+.team {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: clamp(32px, 6vw, 96px);
+  align-items: start;
+  margin-top: clamp(40px, 5vw, 72px);
+}
+.team fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.team legend {
+  padding: 0 0 12px;
+  font-weight: 600;
+}
+.team {
+  position: relative;
+}
+.flying {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+.team-sheet li[data-coming] .logo {
+  opacity: 0;
+}
+.team-apps.team-apps {
+  display: grid;
+  gap: 0;
+  align-items: stretch;
+  justify-items: stretch;
+}
+.team-app {
+  border-top: 1px solid var(--as-line);
+}
+.team-app .as-choice {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  padding-block: 11px;
+}
+.team-app-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 17px;
+  line-height: 26px;
+}
+.team-app .logo {
+  opacity: 0.45;
+  filter: grayscale(1);
+  transition:
+    opacity 0.25s,
+    filter 0.25s;
+}
+.team-app[data-on] .logo {
+  opacity: 1;
+  filter: none;
+}
+.team-sheet {
+  border-radius: 24px;
+  background: var(--as-paper);
+  box-shadow:
+    0 0 0 1px var(--as-line),
+    0 24px 64px -32px color-mix(in srgb, var(--as-shade) 30%, transparent);
+}
+.team-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2px 16px;
+  padding: 24px 28px 20px;
+}
+.team-head h3 {
+  font-size: 27px;
+  line-height: 32px;
+  letter-spacing: -0.025em;
+}
+.team-sheet ul {
+  margin: 0;
+  padding: 0 28px 12px;
+  list-style: none;
+}
+.team-sheet li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 14px;
+  border-top: 1px solid var(--as-line);
+}
+.team-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem 1.5rem;
-  margin-bottom: 0.875rem;
+  gap: 12px 16px;
+  margin: 0 28px;
+  padding-block: 16px 24px;
+  border-top: 1px solid var(--as-line);
+  font-size: 15px;
 }
-
-.views {
-  display: inline-flex;
-  max-width: 100%;
-  gap: 2px;
-  padding: 3px;
-  border-radius: 0.6875rem;
-  background: var(--surface-sunken);
-  box-shadow: inset 0 0 0 1px var(--line-subtle);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.views::-webkit-scrollbar {
-  display: none;
-}
-
-.view-tab {
-  flex: none;
-  padding: 0.4375rem 0.875rem;
-  border: 0;
-  border-radius: 0.5rem;
-  background: transparent;
-  color: var(--fg-secondary);
-  font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 520;
-  line-height: 1.25;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color 150ms var(--ease-out),
-    color 150ms var(--ease-out),
-    box-shadow 150ms var(--ease-out);
-}
-
-.view-tab:hover {
-  color: var(--fg-primary);
-}
-
-.view-tab[aria-selected="true"] {
-  background: var(--surface-raised);
-  color: var(--fg-primary);
-  box-shadow:
-    inset 0 1px 0 oklch(1 0 0 / 0.08),
-    0 1px 2px oklch(0 0 0 / 0.25);
-}
-
-.view-tab:focus-visible {
-  outline-offset: -2px;
-}
-
-/* Each swatch draws itself in its own theme: the page's glass, cut by its accent. */
-.swatches {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-}
-
-.swatch-name {
-  min-width: 5.5em;
-  margin-right: 0.375rem;
-  color: var(--fg-tertiary);
-  font-size: 0.8125rem;
-  text-align: right;
-}
-
-.swatch {
-  display: grid;
-  place-items: center;
-  width: 1.625rem;
-  height: 1.625rem;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  cursor: pointer;
-  transition: box-shadow 200ms var(--ease-out);
-}
-
-.swatch i {
-  width: 1.125rem;
-  height: 1.125rem;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--page) 0 50%, var(--accent) 50% 100%);
-  box-shadow:
-    inset 0 0 0 1px oklch(1 0 0 / 0.16),
-    0 0 0 1px oklch(0 0 0 / 0.3);
-  transition: scale 200ms var(--ease-out);
-}
-
-.swatch:hover i {
-  scale: 1.14;
-}
-
-.swatch[aria-checked="true"] {
-  box-shadow: 0 0 0 1.5px var(--fg-primary);
-}
-
-.swatch:focus-visible {
-  border-radius: 50%;
-}
-
-/* The window, lit from behind by the spectrum a prism splits white into: the brand's light, kept low. */
-.window {
-  position: relative;
-  display: grid;
-  isolation: isolate;
-}
-
-.window::before {
-  content: "";
-  position: absolute;
-  inset: -2.5rem 4% 45%;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(26% 60% at 14% 60%, var(--spectrum-1), transparent 72%),
-    radial-gradient(26% 60% at 32% 44%, var(--spectrum-2), transparent 72%),
-    radial-gradient(26% 60% at 50% 36%, var(--spectrum-3), transparent 72%),
-    radial-gradient(26% 60% at 68% 44%, var(--spectrum-4), transparent 72%),
-    radial-gradient(26% 60% at 86% 60%, var(--spectrum-5), transparent 72%);
-  filter: blur(3.5rem);
-  opacity: 0.2;
-}
-
-/* Where the light catches the glass's top edge. */
-.window::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 10%;
-  right: 10%;
-  height: 1px;
-  z-index: 1;
-  pointer-events: none;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    var(--spectrum-1) 18%,
-    var(--spectrum-2) 34%,
-    var(--spectrum-3) 50%,
-    var(--spectrum-4) 66%,
-    var(--spectrum-5) 82%,
-    transparent
-  );
-  opacity: 0.65;
-}
-
-.view {
-  grid-area: 1 / 1;
+.team-sheet h4 {
   margin: 0;
-  min-width: 0;
-  opacity: 0;
-  scale: 0.992;
-  transition:
-    opacity 420ms var(--ease-out),
-    scale 520ms var(--ease-out);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.team-sheet li p {
+  font-size: 15px;
+  line-height: 21px;
+}
+@media (max-width: 900px) {
+  .team {
+    grid-template-columns: 1fr;
+  }
+  .team-apps {
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    column-gap: 24px;
+  }
+}
+@media (max-width: 480px) {
+  .team-apps {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 12px;
+  }
+  .team-app-name {
+    gap: 8px;
+    font-size: 15px;
+  }
+  .team-app .logo {
+    width: 18px;
+  }
+  .team-head {
+    padding-inline: 20px;
+  }
+  .team-foot {
+    margin-inline: 20px;
+  }
+  .team-sheet ul {
+    padding-inline: 20px;
+  }
 }
 
-.view[data-on] {
-  opacity: 1;
-  scale: 1;
-}
-
-.view img {
-  width: 100%;
-  height: auto;
-  border-radius: clamp(0.5rem, 1vw, 0.875rem);
-  background: color-mix(in oklab, var(--window) 94%, transparent);
-  box-shadow:
-    0 0 0 1px var(--line-strong),
-    0 2px 0.375rem oklch(0 0 0 / 0.3),
-    0 3.125rem 6.25rem -2.5rem oklch(0 0 0 / 0.85);
-  transition: background-color 700ms var(--ease-out);
-}
-
-/* A card out of a thread, set on the window's glass at the same size as the whole-window views. */
-.view-card {
+/* ---- good to know ---- */
+.ask {
   display: grid;
-  place-items: center;
-  aspect-ratio: 3 / 2;
-  border-radius: clamp(0.5rem, 1vw, 0.875rem);
-  background:
-    radial-gradient(70% 60% at 50% 0%, oklch(from var(--fg-primary) l c h / 0.05), transparent 70%),
-    color-mix(in oklab, var(--window) 94%, transparent);
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 40px clamp(32px, 6vw, 96px);
+  align-items: start;
+}
+.ask-all p + p {
+  margin-top: 12px;
+}
+@media (max-width: 900px) {
+  .ask {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.ask-all :is(.as-accordion-title, .as-accordion-content) {
+  font-size: 16px;
+  line-height: 24px;
+}
+
+/* ---- an answer you can move ---- */
+.answer {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: 40px clamp(32px, 5vw, 80px);
+  align-items: center;
+}
+.answer-words {
+  display: grid;
+  gap: 20px;
+}
+.artifact {
+  padding: 32px;
+  border-radius: 24px;
+  background: var(--as-paper);
   box-shadow:
-    0 0 0 1px var(--line-strong),
-    0 2px 0.375rem oklch(0 0 0 / 0.3),
-    0 3.125rem 6.25rem -2.5rem oklch(0 0 0 / 0.85);
+    0 0 0 1px var(--as-line),
+    0 24px 64px -32px color-mix(in srgb, var(--as-shade) 30%, transparent);
 }
-
-.view-card picture {
-  display: contents;
-}
-
-.view-card img {
-  width: auto;
-  max-width: 82%;
-  height: 84%;
-  border-radius: 0.625rem;
-  background: var(--window);
-  box-shadow:
-    0 0 0 1px var(--line-subtle),
-    var(--shadow-raised);
-}
-
-/* How a thread runs, in three lines under the window. */
-.how {
+.artifact-set {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.5rem clamp(1.5rem, 4vw, 3.5rem);
-  margin: clamp(2.25rem, 5vh, 3.25rem) 0 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: how;
+  gap: 24px 32px;
+  font-size: 15px;
 }
-
-.how li {
+.artifact-set label {
   display: grid;
-  gap: 0.3125rem;
-  align-content: start;
-  padding-top: 1rem;
-  border-top: 1px solid var(--line-subtle);
-  counter-increment: how;
+  gap: 6px;
 }
-
-.how b {
+.artifact-bars {
+  position: relative;
+  display: grid;
+  grid-template-rows: repeat(24, 1fr);
+  gap: 3px;
+  height: 300px;
+  margin-top: 32px;
+  background: linear-gradient(90deg, var(--as-line) 1px, transparent 1px) 0 0 / 25% 100%;
+  border-right: 1px solid var(--as-line);
+}
+.artifact-bars i {
+  position: relative;
+  border-radius: 3px;
+  background: light-dark(#2a78d6, #3987e5); /* The app's own first colour for data. */
+  transition:
+    left 0.45s var(--spring),
+    width 0.45s var(--spring);
+}
+.artifact-axis {
   display: flex;
-  align-items: baseline;
-  gap: 0.625rem;
-  font-weight: 600;
+  justify-content: space-between;
+  margin-top: 8px;
+  color: var(--as-quiet);
+  font-size: 13px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
 }
-
-.how b::before {
-  content: counter(how, decimal-leading-zero);
-  color: var(--fg-tertiary);
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  font-weight: 500;
+.artifact-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: 24px;
 }
-
-.how span {
-  color: var(--fg-secondary);
-  font-size: 0.9375rem;
-  line-height: 1.55;
-  text-wrap: pretty;
+.artifact dl {
+  display: flex;
+  gap: 36px;
+  margin: 0;
 }
-
-/* ── Entrance ── */
-
-/* The headline's letters stretch out from narrow as they appear, as the app's welcome does. */
-[data-split] [data-letter] {
-  opacity: 0;
+.artifact dt {
+  color: var(--as-quiet);
+  font-size: 15px;
+  line-height: 22px;
 }
-
-.ready [data-split] [data-letter] {
-  animation: letter 1150ms var(--ease-out) calc(var(--i) * 26ms + 120ms) both;
+.artifact dd {
+  margin: 0;
+  min-width: 4.2em;
+  font: 500 27px/34px var(--font-display);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
-
-@keyframes letter {
-  from {
-    opacity: 0;
-    font-stretch: 50%;
-    translate: 0 0.12em;
-  }
-  45% {
-    opacity: 1;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-/* Hidden until it rises, only where the script is there to raise it. */
-.js [data-rise] {
-  opacity: 0;
-}
-
-.ready [data-rise] {
-  animation: rise 900ms var(--ease-out) 520ms both;
-}
-
-.ready .stage[data-rise] {
-  animation-duration: 1100ms;
-  animation-delay: 300ms;
-}
-
-@keyframes rise {
-  from {
-    opacity: 0;
-    translate: 0 1rem;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 @media (max-width: 1000px) {
-  .stage-bar {
-    flex-direction: column;
-    align-items: flex-start;
+  .answer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .artifact {
+    padding: 20px;
+  }
+  .artifact-set {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .artifact-bars {
+    height: 220px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .artifact-bars i {
+    transition: none;
   }
 }
 
-@media (max-width: 860px) {
-  .hero-head {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .hero-side {
-    padding-bottom: 0;
-  }
-  .how {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1rem;
-  }
+/* ---- the end, where the page began ---- */
+.end {
+  position: relative;
+  isolation: isolate;
+  padding-block: clamp(72px, 8vw, 128px) clamp(160px, 18vw, 300px);
+  margin-top: clamp(40px, 5vw, 80px);
+}
+.end > .fog {
+  inset: 0;
+  height: 100%;
+  object-position: 20% 60%;
+  mask-image: linear-gradient(transparent, #000 46%);
+}
+.end .lead {
+  color: color-mix(in oklab, var(--as-ink) 86%, transparent);
+}
+.end-in {
+  display: grid;
+  gap: 16px;
+  justify-items: start;
+}
+.end-get {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+main:has(> .end:last-child) + .foot {
+  margin-top: 0;
+  border-top: 0;
 }
 
+/* ---- on a phone ---- */
+.away {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+}
+.away > .fog {
+  inset: 0;
+  height: 100%;
+  object-position: 50% 100%;
+  mask-image: linear-gradient(transparent 6%, rgb(0 0 0 / 0.3) 30%, #000 62%);
+}
+.away .part-head {
+  align-content: start;
+}
+.away-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 40px clamp(32px, 6vw, 96px);
+  padding-block: clamp(40px, 5vw, 80px) clamp(56px, 7vw, 120px);
+}
+.away .lead {
+  max-width: 24em;
+  color: color-mix(in oklab, var(--as-ink) 86%, transparent);
+}
+/* An iPhone 16 Pro: a frame, a black edge, and a screen of 402 by 874 points. `--pt` is one of those points. */
+.iphone {
+  --screen: clamp(268px, min(25vw, (100svh - 250px) * 0.46), 402px);
+  --pt: calc(var(--screen) / 402);
+  position: relative;
+  padding: calc(8 * var(--pt));
+  border-radius: calc(70 * var(--pt));
+  background: linear-gradient(100deg, #8d8a85, #4b4946 12%, #5d5a57 50%, #45433f 88%, #7b7873);
+  box-shadow:
+    inset 0 0 0 calc(1.2 * var(--pt)) rgb(255 255 255 / 0.22),
+    0 48px 96px -16px rgb(0 0 0 / 0.6),
+    0 12px 32px -8px rgb(0 0 0 / 0.35);
+}
+.iphone-glass {
+  position: relative;
+  box-sizing: content-box;
+  width: var(--screen);
+  aspect-ratio: 402 / 874;
+  overflow: clip;
+  border: calc(7 * var(--pt)) solid #000;
+  border-radius: calc(62 * var(--pt));
+  background: #000;
+}
+.iphone-glass > .phone {
+  border-radius: calc(55 * var(--pt));
+  overflow: clip;
+}
+.iphone-key {
+  position: absolute;
+  z-index: -1;
+  left: calc(-2.5 * var(--pt));
+  width: calc(6 * var(--pt));
+  border-radius: calc(2 * var(--pt));
+  background: linear-gradient(90deg, #8d8a85, #3f3d3a);
+}
+.iphone {
+  isolation: isolate;
+}
+.iphone-key[data-key="action"] {
+  top: 19%;
+  height: 3.8%;
+}
+.iphone-key[data-key="up"] {
+  top: 26%;
+  height: 7%;
+}
+.iphone-key[data-key="down"] {
+  top: 34.5%;
+  height: 7%;
+}
+.iphone-key[data-key="side"] {
+  left: auto;
+  right: calc(-2.5 * var(--pt));
+  top: 29%;
+  height: 11.5%;
+  scale: -1 1;
+}
+.iphone-top {
+  position: absolute;
+  z-index: 950;
+  inset: 0 0 auto;
+  height: calc(62 * var(--pt));
+  pointer-events: none;
+  color: light-dark(#000, #fff);
+}
+.iphone-top span {
+  position: absolute;
+  left: 0;
+  top: calc(21 * var(--pt));
+  width: calc(138 * var(--pt));
+  text-align: center;
+  font:
+    600 calc(17 * var(--pt)) / calc(22 * var(--pt)) -apple-system,
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.01em;
+}
+.iphone-top svg {
+  position: absolute;
+  right: calc(31 * var(--pt));
+  top: calc(26 * var(--pt));
+  width: calc(78 * var(--pt));
+}
+.iphone-island {
+  position: absolute;
+  left: 50%;
+  top: calc(14 * var(--pt));
+  width: calc(125 * var(--pt));
+  height: calc(37 * var(--pt));
+  translate: -50% 0;
+  border-radius: 99px;
+  background: #000;
+}
+.iphone-home {
+  position: absolute;
+  z-index: 950;
+  left: 50%;
+  bottom: calc(8 * var(--pt));
+  width: calc(139 * var(--pt));
+  height: calc(5 * var(--pt));
+  translate: -50% 0;
+  border-radius: 99px;
+  background: light-dark(#000, #fff);
+  pointer-events: none;
+}
+.phone {
+  --app: light-dark(rgb(235 231 226), rgb(20 18 16)); /* What the app is written on. */
+  position: absolute;
+  inset: 0;
+}
+.phone img {
+  width: 100%;
+  height: 100%;
+}
+.as-panel.phone-thread {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: calc(55 * var(--pt));
+  overflow: hidden;
+  background: var(--app);
+}
+.phone > .spot .spot-mark {
+  top: 8px;
+  right: 8px;
+}
+/* What is allowed goes on: its buttons go, and the rows under it, which are in both pictures, move up to it. */
+.phone-by {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+  align-content: start;
+}
+.phone .spot {
+  background: var(--app);
+}
+.phone .spot[data-at="allow"],
+.phone .spot[data-at="back"] {
+  background: none;
+}
+/* Beside the button and not on it, so that it can be read. */
+.phone-thread .spot[data-at="allow"] .spot-mark {
+  top: calc(50% - 14px);
+  right: -36px;
+}
+.phone .spot[hidden] {
+  display: none;
+}
+/* Seen again, it comes back once the rows are out of its way. What is under it looks the same. */
+.phone > .spot[data-at="row"] {
+  animation: phone-row 0.15s 0.45s backwards;
+}
+@keyframes phone-row {
+  from {
+    opacity: 0;
+  }
+}
+.phone-after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.phone-after > * {
+  position: absolute;
+}
+.phone-after > img {
+  inset: 0;
+}
+.phone-fades {
+  transition: opacity 0.35s;
+}
+.phone:not([data-allowed]) .phone-fades {
+  opacity: 0;
+}
+.phone-ground {
+  left: 0;
+  right: 0;
+  background: var(--app);
+}
+.phone-rows {
+  transition: translate 0.6s var(--spring);
+}
+.phone:not([data-allowed]) .phone-rows {
+  translate: 0 calc(234 / 2622 * 100%);
+}
+.phone-again {
+  min-height: 36px;
+}
+.phone-again .as-button[data-weight="soft"] {
+  background: color-mix(in oklab, var(--as-paper) 88%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .phone-rows,
+  .spot-mark {
+    transition: none;
+  }
+  .spot:hover .spot-mark {
+    scale: none;
+  }
+}
 @media (max-width: 760px) {
-  .hero-title {
-    font-size: 13.4vw;
-    font-stretch: 104%;
+  .away-in {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .hero-side .lede {
-    max-width: none;
-  }
-  .hero-actions .button {
-    flex: 1 1 auto;
+  .phone-by {
+    justify-self: center;
   }
 }
 
-/* A phone shows the app as a phone runs it: one capture at a time, as tall as a phone's screen. */
+/* ---- another model reads it ---- */
+.review {
+  display: grid;
+  grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
+  gap: 40px clamp(32px, 5vw, 80px);
+  align-items: center;
+}
+.review-words {
+  display: grid;
+  gap: 20px;
+}
+.review-picture {
+  position: relative;
+  margin: 0;
+  border-radius: 16px;
+  box-shadow:
+    0 0 0 1px var(--as-line),
+    0 32px 80px -32px color-mix(in srgb, var(--as-shade) 45%, transparent);
+}
+.review-in {
+  position: relative;
+  border-radius: inherit;
+}
+.review-in > img {
+  width: 100%;
+  border-radius: inherit;
+}
+@media (max-width: 1000px) {
+  .review {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .review-words {
+    order: -1;
+  }
+}
 @media (max-width: 700px) {
-  .view-tab[data-wide-only] {
-    display: none;
+  /* The left of it, large enough to read. */
+  .review-picture {
+    overflow: clip;
+    aspect-ratio: 0.82;
+    min-height: 0;
   }
-  .stage-bar {
-    align-items: stretch;
+  .review-in {
+    width: 190%;
   }
-  .views {
-    align-self: flex-start;
+  .review-picture .spot {
+    max-width: 50.4%;
   }
-  .swatches {
-    gap: 0.125rem;
+  .review-picture .spot img {
+    object-fit: cover;
+    object-position: 0 0;
   }
-  .swatch-name {
-    display: none;
+  .review-picture .spot .spot-mark {
+    top: 6px;
+    right: 6px;
   }
-  .window {
-    width: min(100%, 22.5rem);
-    margin-inline: auto;
-    align-items: start;
-  }
-  .window::before {
-    inset: -2rem -12% 55%;
-    opacity: 0.24;
-  }
-  .window::after {
-    left: 16%;
-    right: 16%;
-  }
-  .view img,
-  .view-card {
-    border-radius: 1.5rem;
-  }
-  .view-card {
-    aspect-ratio: auto;
-    background: none;
-    box-shadow: none;
-  }
-  .view-card img {
-    width: 100%;
-    max-width: none;
-    height: auto;
-    border-radius: 1.5rem;
-    box-shadow:
-      0 0 0 1px var(--line-strong),
-      0 2px 0.375rem oklch(0 0 0 / 0.3),
-      0 3.125rem 6.25rem -2.5rem oklch(0 0 0 / 0.85);
+}
+/* The words are longer than the mist is high, on a phone. */
+@media (max-width: 700px) {
+  .hero > .fog {
+    mask-image: linear-gradient(transparent 14%, rgb(0 0 0 / 0.18) 46%, #000 74%);
   }
 }

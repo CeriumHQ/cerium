@@ -9,6 +9,7 @@ out/
 coverage/
 .vite/
 .vite-plus/
+.astro/
 
 # Development backend data and its connection file
 .cerium-dev/

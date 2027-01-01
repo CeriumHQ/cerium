@@ -4,12 +4,8 @@
     "lib": ["es2024", "dom", "dom.iterable"],
     "module": "esnext",
     "moduleResolution": "bundler",
-    "types": ["vite-plus/client", "node"]
+    "jsx": "react-jsx",
+    "types": ["astro/client", "node"]
   },
-  "include": ["src", "scripts", "vite.config.ts"],
-  "references": [
-    { "path": "../../packages/browser" },
-    { "path": "../../packages/protocol" },
-    { "path": "../../packages/store" }
-  ]
+  "include": ["src", "src/**/*.json"]
 }

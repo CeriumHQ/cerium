@@ -1,0 +1,421 @@
+.as-button.tall {
+  height: 44px;
+  padding-inline: 20px;
+  font-size: 16px;
+}
+
+/* ---- the sheets, in the fog the home page begins with ---- */
+.get {
+  position: relative;
+  isolation: isolate;
+  padding-block: clamp(40px, 5.5vw, 88px) clamp(64px, 8vw, 136px);
+}
+.get-fog {
+  position: absolute;
+  z-index: -1;
+  inset: -68px 0 0;
+  width: 100%;
+  height: calc(100% + 68px);
+  object-fit: cover;
+  object-position: 30% 70%;
+  mask-image: linear-gradient(transparent 4%, rgb(0 0 0 / 0.35) 26%, #000 56%);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode="light"]) .get-fog {
+    filter: brightness(0.55);
+  }
+}
+:root[data-mode="dark"] .get-fog {
+  filter: brightness(0.55);
+}
+.get-words {
+  display: grid;
+  gap: 20px;
+}
+.get-words .lead {
+  color: color-mix(in oklab, var(--as-ink) 82%, transparent);
+}
+
+.sheets {
+  position: relative;
+  margin-top: clamp(36px, 4.5vw, 72px);
+}
+.sheets astro-island,
+.sheets {
+  display: grid;
+}
+.sheets {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.sheet,
+.as-panel.next,
+.elsewhere {
+  border-radius: calc(26px * var(--as-corner, 1));
+  corner-shape: squircle;
+  background: var(--as-paper);
+}
+.as-panel.next,
+.place::before {
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.07),
+    0 32px 72px -28px rgb(0 0 0 / 0.4);
+}
+/* Under all three, so that none shades the next. */
+.sheets {
+  isolation: isolate;
+}
+.place {
+  position: relative;
+}
+.place::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: calc(26px * var(--as-corner, 1));
+  corner-shape: squircle;
+}
+.sheet {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 28px;
+  padding: 32px;
+}
+.mark {
+  display: block;
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  object-position: 0 50%;
+}
+.mark[data-of="windows"] {
+  color: #0078d4;
+  padding: 3px;
+}
+/* Tux is black, and so is the sheet at night. */
+img.mark {
+  filter: drop-shadow(0 0 0.6px light-dark(transparent, rgb(255 255 255 / 0.9)));
+}
+.sheet h2 {
+  font-size: clamp(30px, 2.8vw, 40px);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+.sheet-words p {
+  margin-top: 6px;
+}
+.sheet-yours,
+.sheet-size {
+  display: none;
+}
+.sheet-size {
+  margin-left: 10px;
+  font-size: 15px;
+}
+.sheet-get {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Theirs is wider. */
+@media (min-width: 1000px) {
+  [data-system="mac"] .sheets {
+    grid-template-columns: 1.5fr 1fr 1fr;
+  }
+  [data-system="windows"] .sheets {
+    grid-template-columns: 1fr 1.5fr 1fr;
+  }
+  [data-system="linux"] .sheets {
+    grid-template-columns: 1fr 1fr 1.5fr;
+  }
+}
+[data-sure][data-system="mac"] .sheet[data-system="mac"],
+[data-sure][data-system="windows"] .sheet[data-system="windows"] {
+  .sheet-needs {
+    display: none;
+  }
+  .sheet-yours,
+  .sheet-size {
+    display: block;
+  }
+  .sheet-size ~ .as-button {
+    display: none;
+  }
+}
+
+/* What to do next, over all three. */
+.as-panel.next {
+  position: absolute;
+  inset: 0 0 auto;
+  width: auto;
+  min-height: 100%;
+  padding: 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 32px clamp(32px, 5vw, 80px);
+}
+.next-file {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+}
+.next h2 {
+  font-size: clamp(30px, 2.8vw, 40px);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+.file {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--sunk);
+}
+.file p {
+  font-size: 15px;
+  line-height: 22px;
+}
+.file-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.next-again {
+  font-size: 15px;
+}
+.next-steps {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 24px;
+}
+.next footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.next footer p {
+  font-size: 15px;
+  line-height: 22px;
+}
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.steps li {
+  position: relative;
+  counter-increment: step;
+  padding: 18px 0 18px 48px;
+}
+.steps li + li {
+  border-top: 1px solid var(--as-line);
+}
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 18px;
+  font: 500 21px/28px var(--font-display);
+  color: var(--as-quiet);
+}
+.next .steps li:first-child,
+.next .steps li:first-child::before {
+  padding-top: 0;
+  top: 0;
+}
+
+/* For who can use none of them. */
+.elsewhere {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px 32px;
+  margin-top: clamp(28px, 3vw, 48px);
+  padding: 28px 32px;
+}
+[data-elsewhere="phone"] .elsewhere[data-for="phone"],
+[data-elsewhere="intel"] .elsewhere[data-for="intel"],
+[data-elsewhere="windows"] .elsewhere[data-for="windows"],
+[data-elsewhere="linux"] .elsewhere[data-for="linux"] {
+  display: flex;
+}
+[data-elsewhere] .sheets {
+  margin-top: 16px;
+}
+.elsewhere h2 {
+  font-size: clamp(24px, 2.2vw, 32px);
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+.elsewhere p {
+  margin-top: 6px;
+  max-width: 34em;
+  color: var(--as-quiet);
+}
+.elsewhere {
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.07),
+    0 32px 72px -28px rgb(0 0 0 / 0.4);
+}
+
+/* At the end of its step, so that the step is no taller for it. Where that is narrow, under the words. */
+.stuck {
+  margin: 4px 0 -8px -14px;
+}
+@media (min-width: 701px) {
+  .steps li:has(.stuck) {
+    padding-inline-end: 130px;
+  }
+  .stuck {
+    position: absolute;
+    top: 10px;
+    right: 0;
+    margin: 0;
+  }
+  .next .steps li:first-child .stuck {
+    top: -8px;
+  }
+}
+.which {
+  max-width: 360px;
+}
+.which-else {
+  margin-block: 12px;
+}
+.others {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.others li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding-block: 10px;
+}
+.others li + li {
+  border-top: 1px solid var(--as-line);
+}
+.in-dialog h3 {
+  font-size: 17px;
+  line-height: 26px;
+}
+.in-dialog .as-code {
+  margin-top: 10px;
+}
+.in-dialog .as-code + p {
+  margin-top: 10px;
+}
+.in-dialog li {
+  min-width: 0;
+  padding-left: 32px;
+}
+.in-dialog li::before {
+  font-size: 17px;
+  line-height: 26px;
+}
+
+/* ---- other ways ---- */
+.more {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 32px clamp(32px, 6vw, 96px);
+  align-items: start;
+  margin-top: clamp(72px, 8vw, 128px);
+}
+.more-words {
+  display: grid;
+  gap: 16px;
+}
+.more-all :is(.as-accordion-title, .as-accordion-content) {
+  font-size: 16px;
+  line-height: 24px;
+}
+.more-all .as-accordion-content {
+  display: grid;
+  gap: 16px;
+}
+.more-all h4 {
+  margin: 8px 0 -8px;
+  font-size: 16px;
+}
+.files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.files li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 16px;
+  padding-block: 10px;
+}
+.files li + li {
+  border-top: 1px solid var(--as-line);
+}
+.files-name {
+  grid-row: 2;
+  color: var(--as-quiet);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.files-size {
+  color: var(--as-quiet);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.plain {
+  margin-top: 72px;
+  display: grid;
+  gap: 32px;
+}
+.plain .as-code,
+.plain pre {
+  overflow-x: auto;
+}
+.plain-all {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 48px;
+}
+
+@media (max-width: 999px) {
+  .sheets {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sheet {
+    grid-template: auto auto / auto 1fr;
+    gap: 20px 24px;
+    align-items: center;
+    padding: 24px;
+  }
+  .sheet-get {
+    grid-column: 1 / -1;
+  }
+  .as-panel.next {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    padding: 24px;
+  }
+  .more {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .get {
+    padding-bottom: 120px;
+  }
+  .elsewhere {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 24px;
+  }
+}

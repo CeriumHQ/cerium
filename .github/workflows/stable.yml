@@ -386,6 +386,8 @@ jobs:
       - name: Build the main branch's website
         if: ${{ steps.notes.outputs.publish == 'true' }}
         run: bun run --cwd apps/site build
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Check the stable tag before deployment
         if: ${{ steps.notes.outputs.publish == 'true' }}
         env:
