@@ -73,7 +73,7 @@ jobs:
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.node-toolcache.outputs.found != 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - name: Prune expired candidate drafts
@@ -144,7 +144,7 @@ jobs:
         name: Find preinstalled Node 24
         run: *find-node-24
       - if: steps.node-toolcache.outputs.found != 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - uses: ./.github/actions/collect-cli
